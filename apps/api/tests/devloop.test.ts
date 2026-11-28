@@ -246,10 +246,13 @@ describe('the dev loop through Pono', () => {
       method: 'POST',
       body: { hours: 24 },
     });
-    expect(await shared.json()).toMatchObject({
-      shared: true,
-      url: expect.stringMatching(/token=t86400$/),
-    });
+    // At Pono's own address (035); opening it sends the browser to the provider's link.
+    const link = (await shared.json()) as { shared: boolean; url: string };
+    expect(link.shared).toBe(true);
+    expect(link.url.startsWith('http://console.test/s/v1.')).toBe(true);
+    const opened = await t.app.request(new URL(link.url).pathname);
+    expect(opened.status).toBe(302);
+    expect(opened.headers.get('location')).toMatch(/token=t\d+$/);
     const tooLong = await call(t, p.cookie, `/v1/projects/${p.id}/preview/share`, {
       method: 'POST',
       body: { hours: 500 },
@@ -350,7 +353,7 @@ describe('the agent sees what it builds (D-038)', () => {
     const img = Buffer.from('jpeg-bytes').toString('base64');
     expect(
       readShot(`noise\n<<<meta>>>{"status":200,"errors":["boom"]}\n<<<shot>>>${img}\n`),
-    ).toEqual({ ok: true, image: img, status: 200, errors: ['boom'] });
+    ).toEqual({ ok: true, image: img, status: 200, errors: ['boom'], facts: null });
     expect(readShot('<<<shot>>>no_browser\n')).toEqual({ ok: false, reason: 'no_browser' });
     expect(readShot('Traceback…')).toEqual({ ok: false, reason: 'no_answer' });
     expect(shotCommand({ port: 3000, path: '/blog', device: 'mobile' })).toContain(

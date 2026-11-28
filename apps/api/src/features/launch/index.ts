@@ -33,6 +33,12 @@ export interface LaunchInput {
   agent: Agent;
   private: boolean;
   sleepServerId?: string;
+  /**
+   * What the person wants, summed up from the whole conversation (035): who it is for, what it must
+   * do, the tone, the content they gave, what to avoid. Written as PRODUCT.md in the repository: the
+   * brief every later change starts from (the design skill reads it).
+   */
+  brief?: string | undefined;
 }
 
 export interface Launched {
@@ -41,6 +47,49 @@ export interface Launched {
   server: ServerView;
   /** From the request to the server answering: the product's one indicator (MANDAT). */
   durationMs: number;
+  /** What the agent does next, in order (035): never leave the template as it is. */
+  next: string[];
+}
+
+/** PRODUCT.md: the brief of a launched project, from the conversation (035). */
+export function briefFile(name: string, brief: string): string {
+  return [
+    `# ${name}`,
+    '',
+    '> The brief of this project, written by Pono at launch from the conversation with the person.',
+    '> Read it before any visible change; update it when the person changes their mind.',
+    '',
+    brief.trim(),
+    '',
+  ].join('\n');
+}
+
+/** The steps after a launch (035): the template becomes the person's site, then it is looked at. */
+export function nextSteps(input: {
+  hasBrief: boolean;
+  hasDemo: boolean;
+  design: boolean;
+}): string[] {
+  return [
+    ...(input.hasBrief
+      ? ['Read PRODUCT.md: it is the brief of this project, from the conversation.']
+      : [
+          'No brief was given: ask the person, in their words, who the site is for, what it must do and its tone, then write PRODUCT.md with write_file.',
+        ]),
+    ...(input.design
+      ? [
+          'Read the impeccable and frontend-design skills with get_skill before any visible change: real fonts, a palette, a layout specific to this subject.',
+        ]
+      : []),
+    ...(input.hasDemo
+      ? [
+          'Replace every text of the template’s demonstration (its name, its figures, its examples) with the brief: a release is refused while one remains. Never invent figures, reviews or clients.',
+        ]
+      : []),
+    'start_dev, then review_design (desktop and mobile): fix what it reports, then look again.',
+    'Call what_is_missing with this projectId: say plainly what will not work yet (a contact form without an email key, for example) and ask for it.',
+    'Give the person the preview address Pono answers, never another one.',
+  ];
 }
 
 /** The manifest written at the root of every launched project: the truth lives in the repository. */
@@ -52,6 +101,8 @@ export function manifest(input: {
   analytics?: { provider: 'umami' | 'posthog'; website: string };
   /** How the starter runs on its server, kept from its own pono.yaml (D-036). */
   dev?: { install?: string | undefined; command: string; port: number } | undefined;
+  /** The template's demonstration, refused at release while it remains (035). */
+  demo?: { files: string[]; markers: string[] } | undefined;
 }): string {
   return writeManifest({
     version: 1,
@@ -63,7 +114,7 @@ export function manifest(input: {
       development: { branch: 'dev', server: 'pono' },
     },
     skills: { use: input.skills, local: '.pono/skills/' },
-    release: { declared_destructions: [] },
+    release: { declared_destructions: [], ...(input.demo ? { demo: input.demo } : {}) },
     ...(input.analytics ? { analytics: input.analytics } : {}),
     ...(input.dev ? { dev: input.dev } : {}),
   });
@@ -141,8 +192,10 @@ export async function launchProject(
           skills: template.skills,
           agent: input.agent,
           dev: starterDev,
+          demo: template.demo,
           ...(site ? { analytics: { provider: site.provider, website: site.site } } : {}),
         }),
+        ...(input.brief?.trim() ? { 'PRODUCT.md': briefFile(input.name, input.brief) } : {}),
       },
     });
   } catch (error) {
@@ -177,7 +230,17 @@ export async function launchProject(
       detail: { template: template.id, durationMs },
     }),
   );
-  return { projectId, repository: repository.fullName, server, durationMs };
+  return {
+    projectId,
+    repository: repository.fullName,
+    server,
+    durationMs,
+    next: nextSteps({
+      hasBrief: !!input.brief?.trim(),
+      hasDemo: !!template.demo,
+      design: template.skills.includes('impeccable'),
+    }),
+  };
 }
 
 export const launchBody = z.object({
@@ -186,6 +249,7 @@ export const launchBody = z.object({
   agent: z.enum(['claude-code', 'codex', 'opencode', 'none']).default('claude-code'),
   private: z.boolean().default(true),
   sleepServerId: z.uuid().optional(),
+  brief: z.string().max(8000).optional(),
 });
 
 /** `POST /v1/launch`. */

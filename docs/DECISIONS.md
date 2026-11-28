@@ -750,3 +750,42 @@ réalignement écrit sur `dev` sans demander : il ne change aucun fichier.
 **Prouvé** : `tests/release-flow.test.ts` (deux mises en ligne de suite, réalignement, changement
 étranger refusé, proposition vide, conflit, « en ligne », retour arrière avec et sans version
 précédente, réponse vide, refus de fournisseur). À reprouver en réel : `scripts/release-live.ts`.
+
+## D-049 — Un site lancé devient celui de la personne avant d'être montré
+
+**Tranché le 2026-11-28**, après le premier tour réel (035).
+
+Un « site vitrine pour un cabinet d'avocats » lancé depuis ChatGPT est resté la démonstration du
+modèle (« Atelier Lumière », chiffres inventés). Pono lançait le modèle et ne disait pas à l'IA quoi
+faire ensuite ; les skills de design étaient sur le serveur, où une IA de chat ne les lit pas ;
+personne ne gardait ce que la personne voulait. ChatGPT a aussi installé un navigateur et inventé une
+adresse au lieu d'utiliser la capture de Pono.
+
+- **Le brief.** `launch_project` reçoit `brief` : le résumé de toute la conversation (pour qui, quoi,
+  ton, contenus donnés, ce qu'il faut éviter), écrit en `PRODUCT.md` dans le dépôt. L'IA le relit à
+  chaque reprise ; sans brief, elle le demande et l'écrit.
+- **La suite, dite par Pono.** Le lancement, la poussée et la proposition répondent `next` : lire le
+  brief et les skills Impeccable et frontend-design, remplacer toute la démonstration, regarder avec
+  `review_design`, dire ce qui manque.
+- **`review_design`.** Deux captures (ordinateur, mobile) et ce qu'une personne remarque d'abord :
+  polices du navigateur, page plus large que l'écran, images sans texte, titre ou description
+  absents, démonstration restante. L'IA corrige, puis regarde à nouveau.
+- **Le garde-fou « démonstration ».** Le modèle déclare dans le catalogue où vit sa démonstration et
+  ce qui la trahit ; le lancement l'écrit dans `pono.yaml` (`release.demo`). Une mise en ligne qui
+  la garde est refusée, comme un secret, sauf en mode sans validation (avertissement).
+- **Les consignes des IA** interdisent d'installer un navigateur et de fabriquer une adresse : les
+  seules adresses données sont celles que Pono répond. Un refus se dit avec ce que dit sa réponse.
+- **Des outils tolérants.** `what_is_missing` sans objectif vérifie tout ce que demande le modèle du
+  projet (dont les emails et les paiements) ; `search_code` accepte `query` ; `edit_file` accepte une
+  modification simple ; `check_secrets` vérifie un projet entier.
+- **Les liens de partage à l'adresse de Pono** (`/s/<scellé>`, AES-GCM, impossible à prolonger) :
+  la personne et son client voient le domaine de Pono, jamais celui du fournisseur de serveurs.
+  Une fois ouvert, le navigateur arrive sur le lien du fournisseur : masquer aussi la barre
+  d'adresse demande un sous-domaine générique et un relais, un geste d'exploitation à venir.
+
+**Ce que ça coûte.** Un appel de plus après chaque changement visible (`review_design`, environ 20 s).
+Les marqueurs de démonstration sont tenus à la main dans le catalogue, avec les dépôts de départ.
+
+**Prouvé** : `tests/value.test.ts` (brief et suite au lancement, garde-fou démonstration, relevé de
+design, emails manquants, outil tolérant, lien forgé refusé), `tests/devloop.test.ts` (lien de
+partage à l'adresse de Pono qui ouvre l'aperçu).

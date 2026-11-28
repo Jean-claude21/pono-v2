@@ -7,7 +7,7 @@ import { offerRoutes } from './features/offers/index.js';
 import { agentRoutes, mcpHandler } from './features/agents/index.js';
 import { oauthMetadata, oauthRoutes } from './features/agents/oauth.js';
 import { variableRoutes } from './features/variables/index.js';
-import { devRoutes } from './features/devloop/index.js';
+import { devRoutes, openSharedLink } from './features/devloop/index.js';
 import { codeHook } from './features/devloop/webhook.js';
 import { rateLimit } from './platform/rate-limit.js';
 import { catalogRoutes, type Catalog } from './features/catalog/index.js';
@@ -89,6 +89,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   app.use('/oauth/*', rateLimit({ name: 'oauth', windowMs: 60_000, max: limits.auth }));
   app.use('/v1/*', rateLimit({ name: 'v1', windowMs: 60_000, max: limits.v1 }));
   app.use('/mcp', rateLimit({ name: 'mcp', windowMs: 60_000, max: limits.mcp }));
+  app.use('/s/*', rateLimit({ name: 'share', windowMs: 60_000, max: limits.auth }));
   app.route('/.well-known', oauthMetadata(deps));
   app.route('/oauth', oauthRoutes(deps));
   app.route('/health', healthRoutes({ databaseUp: () => ping(deps.pool) }));
@@ -121,6 +122,8 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   app.all('/mcp', mcpHandler(deps));
   app.route('/billing', billingWebhook(deps));
   app.route('/hooks', codeHook(deps));
+  // A shared preview at Pono's address (035): opened without an account, until its end.
+  app.get('/s/:token', async (c) => c.redirect(await openSharedLink(deps, c.req.param('token'))));
 
   app.notFound((c) => c.json(errorBody('route.not_found', 'No such route.'), 404));
   app.onError((error, c) => {
