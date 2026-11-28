@@ -89,14 +89,56 @@ export interface CodeHost {
     state: 'success' | 'failure' | 'pending',
     description: string,
   ): Promise<void>;
-  /** Merges exactly this commit; refuses when the head moved. */
-  merge(credential: string, fullName: string, number: number, sha: string): Promise<void>;
+  /**
+   * Merges exactly this commit with a merge commit, so the proposed branch stays in the
+   * production branch's history (a squash would make the next proposal conflict). Answers the
+   * merge commit; refuses when the head moved.
+   */
+  merge(
+    credential: string,
+    fullName: string,
+    number: number,
+    sha: string,
+  ): Promise<{ sha: string | null }>;
+  /** Why a proposal cannot merge: `dirty` is a conflict, `behind` a head to bring up to date. */
+  proposalState?(credential: string, fullName: string, number: number): Promise<string | null>;
+  /**
+   * How `head` stands against `base`: commits each side lacks, and whether their files differ.
+   * `baseOnly` lists the commits of `base` that `head` lacks (newest first, at most 50).
+   */
+  compareBranches?(
+    credential: string,
+    fullName: string,
+    base: string,
+    head: string,
+  ): Promise<BranchComparison>;
+  /**
+   * Brings `branch` back into `onto`'s history without changing a single file of `branch`: a merge
+   * commit whose tree is `branch`'s own (git's `-s ours`). Used only when every commit `branch`
+   * lacks is a release Pono itself merged, so nothing is lost. Answers the new head.
+   */
+  realignBranch?(
+    credential: string,
+    fullName: string,
+    branch: string,
+    onto: string,
+  ): Promise<string>;
+  /** Moves `branch` forward to `sha` when it is a descendant; false when it is not (no force). */
+  fastForward?(credential: string, fullName: string, branch: string, sha: string): Promise<boolean>;
   /** Requires `pono/release` on the production branch, admins included. */
   protect(
     credential: string,
     fullName: string,
     branch: string,
   ): Promise<'protected' | 'unavailable_on_plan'>;
+}
+
+export interface BranchComparison {
+  aheadBy: number;
+  behindBy: number;
+  /** How many files differ between the two heads (0: same content, whatever the history). */
+  filesChanged: number;
+  baseOnly: { sha: string; message: string }[];
 }
 
 export interface Proposal {
@@ -130,8 +172,11 @@ export interface Hosting {
   findSite(credential: string, repository: Repository): Promise<HostedSite | null>;
   site(credential: string, ref: string): Promise<HostedSite | null>;
   deployments(credential: string, ref: string): Promise<Deployment[]>;
-  /** Puts the previous production deployment back online (phase 5). */
-  rollback(credential: string, ref: string): Promise<void>;
+  /**
+   * Puts the previous production deployment (of another commit) back online (phase 5), and says
+   * which commit is live again. A 409 ProviderError when there is no previous one.
+   */
+  rollback(credential: string, ref: string): Promise<{ commitSha: string | null } | void>;
   /**
    * Creates the site that builds this repository (D-037), in three steps the application chains
    * with the code host: a deploy key, the site linked to the repository, its first build.
@@ -155,7 +200,13 @@ export interface Hosting {
    */
   createLinkedSite?(
     credential: string,
-    input: { name: string; repository: string; branch: string },
+    input: {
+      name: string;
+      repository: string;
+      branch: string;
+      /** False for a project launched from a template: production waits for its first release. */
+      buildProduction?: boolean;
+    },
   ): Promise<{ site: HostedSite }>;
   /** Builds a branch already pushed as a preview, at its head (D-039): `dev`, before any push. */
   buildBranch?(credential: string, ref: string, branch: string): Promise<void>;

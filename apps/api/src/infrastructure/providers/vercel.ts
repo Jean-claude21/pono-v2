@@ -160,6 +160,7 @@ export function vercelHosting(fetchImpl: Fetch): Hosting & Connectable {
         `/v1/projects/${encodeURIComponent(ref)}/rollback/${previous.uid}`,
         'POST',
       );
+      return { commitSha: previous.meta?.githubCommitSha ?? null };
     },
     async createLinkedSite(credential, input) {
       const created = await call<ProjectAnswer>(credential, '/v11/projects', 'POST', {
@@ -167,7 +168,8 @@ export function vercelHosting(fetchImpl: Fetch): Hosting & Connectable {
         gitRepository: { type: 'github', repo: input.repository },
       });
       // A first production build now; then every push builds by itself, dev as a preview.
-      await deploy(credential, created, input.branch, true).catch(() => undefined);
+      if (input.buildProduction !== false)
+        await deploy(credential, created, input.branch, true).catch(() => undefined);
       if (input.branch !== 'dev')
         await deploy(credential, created, 'dev', false).catch(() => undefined);
       return { site: site(created) };

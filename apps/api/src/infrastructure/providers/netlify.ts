@@ -203,12 +203,33 @@ export function netlifyHosting(
       }));
     },
     async rollback(token, ref) {
-      await fetchJson(fetchImpl, {
+      // Netlify's own « rollback » does nothing, silently, when the live deploy has no rollback
+      // target. Pono restores the previous ready production deploy of another commit instead, and
+      // says which commit is back.
+      const live = await fetchJson<{
+        published_deploy?: { id: string; commit_ref: string | null };
+      }>(fetchImpl, { provider: ID, url: `${API}/sites/${ref}`, headers: headers(token) });
+      const deploys = await fetchJson<DeployAnswer[]>(fetchImpl, {
         provider: ID,
-        url: `${API}/sites/${ref}/rollback`,
-        method: 'PUT',
+        url: `${API}/sites/${ref}/deploys?per_page=30`,
         headers: headers(token),
       });
+      const current = live.published_deploy;
+      const previous = deploys.find(
+        (d) =>
+          d.context === 'production' &&
+          d.state === 'ready' &&
+          d.id !== current?.id &&
+          (!current?.commit_ref || d.commit_ref !== current.commit_ref),
+      );
+      if (!previous) throw new ProviderError(ID, 409, 'No previous production deploy.');
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/sites/${ref}/deploys/${previous.id}/restore`,
+        method: 'POST',
+        headers: headers(token),
+      });
+      return { commitSha: previous.commit_ref };
     },
   };
 }

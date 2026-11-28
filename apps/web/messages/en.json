@@ -925,5 +925,21 @@
   "project_online_no_hosting": "Connect a hosting (Netlify or Vercel) in Connected services first: Pono will create the site there.",
   "error_code_host_permission_missing": "GitHub refuses to add the read key: the Pono app needs the “Administration” permission on this repository. Accept the permission update on GitHub, then try again.",
   "error_hosting_name_taken": "No free name was found at the hosting: try again.",
-  "action_project_site_created": "Production site created"
+  "action_project_site_created": "Production site created",
+  "error_provider_permission": "A connected service refuses: its connection lacks a right. Reconnect it or grant the permission it asks for in Connected services.",
+  "error_provider_not_found": "The connected service no longer finds what was asked (deleted or renamed?).",
+  "error_provider_conflict": "The connected service refused because its state changed meanwhile: refresh, then retry.",
+  "error_provider_rate_limited": "The connected service asks to slow down: retry in a minute.",
+  "error_provider_unavailable": "The connected service has a problem on its side: retry in a few minutes.",
+  "error_provider_unreachable": "The connected service did not answer in time: retry in a few minutes.",
+  "error_release_conflict": "dev and production changed the same lines. Propose again: Pono realigns dev when only its own releases differ; otherwise ask your AI to resolve the conflict.",
+  "error_release_diverged": "Production holds changes made outside Pono that dev lacks. Ask your AI to bring them into dev, then propose again.",
+  "error_release_merge_failed": "The merge was refused: the proposal may have changed. Propose again to read it anew.",
+  "error_release_no_previous": "There is no earlier version online to go back to yet.",
+  "error_release_no_hosting": "This project has no site online yet.",
+  "releases_rolled_back": "Previous version back online{commit}.",
+  "releases_live_checking": "checking online",
+  "releases_live_live": "online",
+  "releases_live_not_live": "build failed",
+  "releases_first_build": "Production will be built at your first validated release: the template’s demonstration is never published."
 }

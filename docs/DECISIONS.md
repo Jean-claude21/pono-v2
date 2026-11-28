@@ -709,3 +709,44 @@ lâché avant la fin.
 
 **Prouvé** : `tests/operations.test.ts` (le prochain cycle tombe à l'heure pile). À relire après le
 déploiement : `active_time` du projet Neon `pono` le lendemain.
+
+## D-048 — Une mise en ligne finit quand la production la sert, et la suivante passe aussi
+
+**Tranché le 2026-11-28**, après le premier tour réel par MCP sur la production (034).
+
+Le tour a trouvé : la deuxième mise en ligne d'un projet échouait toujours (fusion en squash, `dev`
+jamais remis à jour, conflit) ; une proposition vide était fusionnée ; le retour arrière affichait
+« internal » (Netlify répond 204 sans contenu) et pouvait ne rien faire ; la démonstration du modèle
+était publiée à la création du site ; les refus des fournisseurs arrivaient en « Answered 403 ».
+
+- Pono fusionne avec un commit de fusion, jamais en squash, puis avance `dev` jusqu'à ce commit
+  (sans forcer). Le travail du serveur est rejoué par-dessus (`pull --rebase`) avant chaque poussée.
+- Quand la production contient des commits que `dev` n'a pas et que tous sont des mises en ligne de
+  Pono (fusion, ancien squash), `dev` est réaligné par un commit de fusion qui garde ses fichiers
+  (`dev.realigned` au journal). Un commit fait ailleurs : refus nommé (`release.diverged`), une
+  personne décide.
+- Rien à mettre en ligne (aucun commit ou mêmes fichiers) : aucune proposition n'est ouverte.
+- Un échec de fusion dit sa raison : `release.conflict` ou le refus du fournisseur.
+- Le retour arrière restaure le déploiement de production précédent d'un autre commit et dit lequel ;
+  `release.no_previous` sinon. La console ne montre le bouton qu'avec une version précédente.
+- Une mise en ligne fusionnée est vérifiée contre ce que sert la production (`live` : checking, live,
+  not_live), à la lecture des mises en ligne et au cycle horaire ; une construction échouée ouvre une
+  alerte. Une proposition qui n'attend que son aperçu l'attend jusqu'à 45 s, puis reste « en attente »
+  sur le code (statut `pending`) et est relue au cycle.
+- Un projet lancé depuis un modèle n'a sa production construite qu'à sa première mise en ligne
+  validée : la démonstration n'est jamais publiée. La production est protégée dès la création du site.
+- Un refus de fournisseur répond `provider.<raison>` (permission, not_found, conflict, rate_limited,
+  unavailable, unreachable) avec le service et le geste ; une réponse vide est un succès.
+- `what_is_missing` vérifie aussi les emails et les paiements (une clé du projet, demandée par
+  `request_variable`) ; sans objectif, tout ce que demande le modèle du projet.
+- L'application GitHub de Pono doit avoir **Commit statuses : lecture et écriture** en plus
+  d'Administration et de Webhooks (D-037) : sans elle, le statut `pono/release` est refusé.
+- Un parcours vivant (`scripts/release-live.ts`) rejoue après chaque déploiement deux mises en ligne
+  de suite par MCP, avec une clé d'agent.
+
+**Ce que ça coûte.** Un commit de fusion par mise en ligne dans l'historique de la production. Le
+réalignement écrit sur `dev` sans demander : il ne change aucun fichier.
+
+**Prouvé** : `tests/release-flow.test.ts` (deux mises en ligne de suite, réalignement, changement
+étranger refusé, proposition vide, conflit, « en ligne », retour arrière avec et sans version
+précédente, réponse vide, refus de fournisseur). À reprouver en réel : `scripts/release-live.ts`.
