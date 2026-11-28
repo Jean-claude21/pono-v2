@@ -267,8 +267,9 @@ export function pushCommand(repository: string, header: string, message: string)
     'test "$(git rev-parse --abbrev-ref HEAD)" = dev',
     `git commit --quiet -m ${q(message)}`,
     // dev may have moved on the code host (Pono brings it to production's merge commit after each
-    // release): the work is replayed on top of it, never forced over it.
-    `git -c http.extraHeader=${q(header)} pull --rebase --quiet origin dev 2>&1`,
+    // release): the work is replayed on top of it, never forced over it. On a first push, dev does
+    // not exist there yet: nothing to replay.
+    `{ ! git -c http.extraHeader=${q(header)} ls-remote --exit-code --heads origin dev >/dev/null 2>&1 || git -c http.extraHeader=${q(header)} pull --rebase --quiet origin dev 2>&1; }`,
     `git -c http.extraHeader=${q(header)} push --quiet origin dev 2>&1`,
     'git rev-parse --short HEAD',
   ].join(' && ');
