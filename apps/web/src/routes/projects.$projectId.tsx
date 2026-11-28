@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { ProjectDev } from '@/features/projects/ProjectDev';
 import { ProjectManifest } from '@/features/projects/ProjectManifest';
+import { ProjectPath } from '@/features/projects/ProjectPath';
 import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
@@ -133,6 +134,13 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
                 {m.project_put_online()}
               </button>
             )}
+            <Link
+              to="/projects/$projectId/handover"
+              params={{ projectId: id }}
+              className="btn btn-ghost btn-sm"
+            >
+              {m.handover_open()}
+            </Link>
             {project.productionUrl && (
               <a
                 className="btn btn-primary btn-sm"
@@ -176,6 +184,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
 
       {tab === 'overview' && (
         <>
+          <ProjectPath projectId={id} onOpen={show} />
           <div className="grid-cards two">
             <Card
               title={m.project_facts()}

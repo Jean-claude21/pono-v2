@@ -192,13 +192,26 @@ quel.
 - Moneroo : déclarer le webhook `https://pono.kete.digital/billing/webhook` ; activer XOF en sandbox
   pour les boutiques.
 - Relier Claude.ai à `https://pono.kete.digital/mcp` (preuve OAuth en ligne).
-- Recharger le portefeuille Agent37.
 - Application OAuth Netlify (connexion en un clic au lieu d'une clé).
 
 ### Après la v1
 
 L'agent qui tourne sur le serveur (Pono paie l'IA), la copie d'un serveur pour essayer sans risque,
 une galerie ouverte aux créateurs.
+
+---
+
+## Phases 24 à 26 — Après le premier tour réel · `034` à `036`
+
+> **Codées et testées le 2026-11-28 et 29**, après le tour réel par MCP sur la production.
+
+| Phase | Spec                           | Ce qui est prouvé                                                                                                                                                          |
+| ----- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 24    | `034-fiabilite-mises-en-ligne` | deux mises en ligne de suite, réalignement de dev, retour arrière qui dit ce qui revient, « en ligne » vérifié, démo jamais publiée, erreurs qui disent quoi faire (D-048) |
+| 25    | `035-valeur-du-site`           | brief de la conversation, suite dite par Pono, `review_design`, garde-fou démonstration, outils tolérants, liens de partage à l’adresse de Pono (D-049)                    |
+| 26    | `036-remise-et-chemin`         | chemin vivant (console et chat), compte rendu en mots simples, remise au client, clé d’agent copiable (D-050)                                                              |
+
+**Restent** : le tour réel après déploiement (`scripts/release-live.ts`), Sentry à brancher en production (`PONO_SENTRY_DSN`), masquer aussi la barre d’adresse de l’aperçu (sous-domaine générique et relais).
 
 ---
 

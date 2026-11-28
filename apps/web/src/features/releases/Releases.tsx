@@ -21,6 +21,7 @@ interface Release {
   status: string;
   createdAt: string;
   live: 'checking' | 'live' | 'not_live' | null;
+  summary: string | null;
 }
 
 interface ReleasesView {
@@ -166,7 +167,7 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
                   #{r.number} · {label('verdict', r.verdict)} · {label('releaseStatus', r.status)}
                   {r.live ? ` · ${LIVE[r.live]()}` : ''}
                 </span>
-                <h3>{r.title}</h3>
+                <h3>{r.summary ?? r.title}</h3>
                 <p className="mute">
                   {r.headSha.slice(0, 7)} · {ago(r.createdAt)}
                 </p>
@@ -203,7 +204,7 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
                     <ul>
                       {g.findings.map((f, i) => (
                         <li key={i}>
-                          {f.code}
+                          {label('finding', f.code)}
                           {f.file ? ` · ${f.file}${f.line ? `:${f.line}` : ''}` : ''}
                           {f.what ? ` · ${f.what}` : ''}
                         </li>
