@@ -37,9 +37,31 @@ with sync_playwright() as p:
     except Exception as e:
         errors.append(("navigation: " + str(e))[:300])
     page.wait_for_timeout(300)
+    facts = None
+    try:
+        facts = page.evaluate("""() => {
+          const fam = (el) => (el ? getComputedStyle(el).fontFamily : null);
+          const loaded = [];
+          document.fonts.forEach((f) => { if (f.status === "loaded") loaded.push(f.family.replace(/["']/g, "")); });
+          const imgs = Array.from(document.images);
+          return {
+            title: document.title || "",
+            description: (document.querySelector("meta[name=description]") || {}).content || "",
+            lang: document.documentElement.lang || "",
+            h1Font: fam(document.querySelector("h1")),
+            bodyFont: fam(document.body),
+            fontsLoaded: Array.from(new Set(loaded)).slice(0, 10),
+            overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+            imagesWithoutAlt: imgs.filter((i) => !i.hasAttribute("alt")).length,
+            h1Count: document.querySelectorAll("h1").length,
+            text: (document.body.innerText || "").slice(0, 20000),
+          };
+        }""")
+    except Exception as e:
+        errors.append(("facts: " + str(e))[:300])
     data = page.screenshot(type="jpeg", quality=62)
     browser.close()
-print("<<<meta>>>" + json.dumps({"status": status, "errors": errors[:10]}))
+print("<<<meta>>>" + json.dumps({"status": status, "errors": errors[:10], "facts": facts}))
 print("<<<shot>>>" + base64.b64encode(data).decode())
 `;
 
@@ -52,20 +74,96 @@ export function shotCommand(input: { port: number; path: string; device: Device 
   return `/usr/bin/python3 -c ${q(SCRIPT)} ${q(cfg)}`;
 }
 
+/** What the page shows a person, read in the browser with the capture (035). */
+export interface PageFacts {
+  title: string;
+  description: string;
+  lang: string;
+  h1Font: string | null;
+  bodyFont: string | null;
+  fontsLoaded: string[];
+  overflow: boolean;
+  imagesWithoutAlt: number;
+  h1Count: number;
+  text: string;
+}
+
 export type ShotReading =
-  | { ok: true; image: string; status: number | null; errors: string[] }
+  | { ok: true; image: string; status: number | null; errors: string[]; facts: PageFacts | null }
   | { ok: false; reason: 'no_browser' | 'no_answer' };
+
+export interface DesignFinding {
+  code: string;
+  device?: Device;
+  what: string;
+}
+
+/**
+ * What a person would notice first (035), from the page itself: the browser's default fonts, a page
+ * wider than the phone, images without a text, a missing title or description, the template's
+ * demonstration still there. Each finding says what to fix; the screenshots show the rest.
+ */
+export function designFindings(
+  pages: { device: Device; facts: PageFacts | null }[],
+  demoMarkers: string[] = [],
+): DesignFinding[] {
+  const out: DesignFinding[] = [];
+  const first = pages.find((p) => p.facts)?.facts;
+  if (!first) return [{ code: 'design.unreadable', what: 'The page could not be read.' }];
+  if (first.fontsLoaded.length === 0)
+    out.push({
+      code: 'design.system_fonts',
+      what: `No web font is loaded: the page shows the browser defaults (${first.h1Font ?? '?'} / ${first.bodyFont ?? '?'}). Choose and load a display and a body face that suit the subject.`,
+    });
+  for (const p of pages)
+    if (p.facts?.overflow)
+      out.push({
+        code: 'design.overflow',
+        device: p.device,
+        what: 'The page is wider than the screen: something pushes the layout sideways.',
+      });
+  if (first.imagesWithoutAlt > 0)
+    out.push({
+      code: 'design.image_alt',
+      what: `${first.imagesWithoutAlt} image(s) have no alt text.`,
+    });
+  if (!first.title.trim()) out.push({ code: 'design.no_title', what: 'The page has no title.' });
+  if (!first.description.trim())
+    out.push({
+      code: 'design.no_description',
+      what: 'The page has no meta description (search engines show it).',
+    });
+  if (!first.lang) out.push({ code: 'design.no_lang', what: 'The html element has no lang.' });
+  if (first.h1Count !== 1)
+    out.push({
+      code: 'design.h1',
+      what: `The page has ${first.h1Count} main headings (h1): it should have exactly one.`,
+    });
+  const left = demoMarkers.filter((m) => first.text.includes(m) || first.title.includes(m));
+  if (left.length)
+    out.push({
+      code: 'design.demo_left',
+      what: `The template's demonstration is still on the page: ${left.join(', ')}. Replace it with the brief; never invent figures.`,
+    });
+  return out;
+}
 
 export function readShot(stdout: string): ShotReading {
   const shot = stdout.split('<<<shot>>>')[1]?.trim();
   if (shot === 'no_browser') return { ok: false, reason: 'no_browser' };
   if (!shot || !/^[A-Za-z0-9+/=]+$/.test(shot)) return { ok: false, reason: 'no_answer' };
   const metaLine = stdout.split('<<<meta>>>')[1]?.split('\n')[0] ?? '{}';
-  let meta: { status?: number | null; errors?: string[] } = {};
+  let meta: { status?: number | null; errors?: string[]; facts?: PageFacts | null } = {};
   try {
     meta = JSON.parse(metaLine) as typeof meta;
   } catch {
     meta = {};
   }
-  return { ok: true, image: shot, status: meta.status ?? null, errors: meta.errors ?? [] };
+  return {
+    ok: true,
+    image: shot,
+    status: meta.status ?? null,
+    errors: meta.errors ?? [],
+    facts: meta.facts ?? null,
+  };
 }

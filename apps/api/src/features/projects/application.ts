@@ -13,6 +13,8 @@ export interface ProjectsDeps {
   sealer: Sealer;
   adapters: WorkshopAdapters;
   now: () => Date;
+  /** How long a proposal asked by a person or an agent waits for its preview (ms); 45 s by default. */
+  previewWaitMs?: number;
   /** Called once a project is imported: the manifest is read, or proposed (D-014). */
   afterImport?: (actor: Actor, projectId: string, options: { propose: boolean }) => Promise<void>;
 }
@@ -209,9 +211,27 @@ export async function refreshProject(
     }
   }
 
-  const link: LinkStatus = productionUrl
-    ? await deps.adapters.links.check(productionUrl)
-    : 'missing';
+  // A launched project whose production waits for its first release (034) is not « down »: its
+  // site exists but was never built. Only then; any other unanswered address is down.
+  const neverBuilt =
+    !!hosting &&
+    !!project.hosting_ref &&
+    !connectionExpired &&
+    !deployments.some((d) => d.environment === 'production') &&
+    (await withOrganization(deps.pool, actor.organizationId, (client) =>
+      client
+        .query<{ waiting: boolean }>(
+          `SELECT EXISTS (SELECT 1 FROM journal WHERE project_id = $1 AND action = 'project.launched')
+             AND NOT EXISTS (SELECT 1 FROM releases WHERE project_id = $1 AND status = 'merged') AS waiting`,
+          [projectId],
+        )
+        .then((r) => r.rows[0]!.waiting),
+    ));
+  const link: LinkStatus = !productionUrl
+    ? 'missing'
+    : neverBuilt
+      ? 'unknown'
+      : await deps.adapters.links.check(productionUrl);
   const latestProduction =
     deployments
       .filter((d) => d.environment === 'production')
@@ -283,7 +303,13 @@ export async function putOnline(
   projectId: string,
   /** The hosting to create the site at, when several are connected (D-042). */
   provider?: string,
-): Promise<{ created: boolean; provider: string; productionUrl: string | null }> {
+): Promise<{
+  created: boolean;
+  provider: string;
+  productionUrl: string | null;
+  /** False while production waits for the first release (a project launched from a template). */
+  productionBuilt?: boolean;
+}> {
   const project = await withOrganization(deps.pool, actor.organizationId, async (client) => {
     const { rows } = await client.query<{
       repository: string;
@@ -318,6 +344,17 @@ export async function putOnline(
       409,
       'Connect a hosting that Pono can create a site at (Netlify, Vercel).',
     );
+  // A project launched from a template holds the template's demonstration on its production branch
+  // until its first release: production is built from that release, never from the demonstration.
+  const firstBuildAtRelease = await withOrganization(deps.pool, actor.organizationId, (client) =>
+    client
+      .query<{ launched: boolean; released: boolean }>(
+        `SELECT EXISTS (SELECT 1 FROM journal WHERE project_id = $1 AND action = 'project.launched') AS launched,
+                EXISTS (SELECT 1 FROM releases WHERE project_id = $1 AND status = 'merged') AS released`,
+        [projectId],
+      )
+      .then((r) => r.rows[0]!.launched && !r.rows[0]!.released),
+  );
   const base = project.repository
     .split('/')[1]!
     .toLowerCase()
@@ -328,6 +365,7 @@ export async function putOnline(
         name: base.slice(0, 90),
         repository: project.repository,
         branch: project.default_branch,
+        buildProduction: !firstBuildAtRelease,
       })
       .catch((error: unknown) => {
         // The host's own app does not reach this repository yet.
@@ -340,7 +378,10 @@ export async function putOnline(
           );
         throw error;
       });
-    return siteCreated(deps, actor, projectId, hosting.adapter.id, linked.site);
+    return {
+      ...(await siteCreated(deps, actor, projectId, hosting.adapter.id, linked.site)),
+      productionBuilt: !firstBuildAtRelease,
+    };
   }
   if (!code.adapter.grantReadKey || !code.adapter.sshUrl)
     throw new AppError('hosting.unsupported', 501, 'This code host cannot lend a deploy key.');
@@ -378,12 +419,16 @@ export async function putOnline(
     await code.adapter
       .addPushHook(code.credential, project.repository, created.pushHookUrl)
       .catch(() => undefined);
-  await h.startBuild?.(hosting.credential, created.site.ref).catch(() => undefined);
+  if (!firstBuildAtRelease)
+    await h.startBuild?.(hosting.credential, created.site.ref).catch(() => undefined);
   // dev may hold work pushed before the site existed: its preview is built now, not at the next push.
   if (project.default_branch !== 'dev')
     await h.buildBranch?.(hosting.credential, created.site.ref, 'dev').catch(() => undefined);
 
-  return siteCreated(deps, actor, projectId, h.id, created.site);
+  return {
+    ...(await siteCreated(deps, actor, projectId, h.id, created.site)),
+    productionBuilt: !firstBuildAtRelease,
+  };
 }
 
 async function siteCreated(
@@ -393,6 +438,31 @@ async function siteCreated(
   provider: string,
   site: HostedSite,
 ): Promise<{ created: true; provider: string; productionUrl: string | null }> {
+  // Production is protected as soon as it exists (034): the code host requires pono/release on it,
+  // so nothing reaches it outside the rule. A plan without protection says so instead.
+  const creds = await credentials(deps, actor.organizationId);
+  const code = connected(deps.adapters.codeHosts, creds)[0];
+  const repo = await withOrganization(deps.pool, actor.organizationId, (client) =>
+    client
+      .query<{ repository: string; default_branch: string }>(
+        'SELECT repository, default_branch FROM projects WHERE id = $1',
+        [projectId],
+      )
+      .then((r) => r.rows[0]),
+  );
+  const protection =
+    code && repo
+      ? await code.adapter
+          .protect(code.credential, repo.repository, repo.default_branch)
+          .catch(() => null)
+      : null;
+  if (protection)
+    await withOrganization(deps.pool, actor.organizationId, (client) =>
+      client.query('UPDATE projects SET production_protection = $2 WHERE id = $1', [
+        projectId,
+        protection,
+      ]),
+    );
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     await client.query(
       // The address exists from now on; whether it answers is the next reading's (« unknown » until then).

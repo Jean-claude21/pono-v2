@@ -709,3 +709,113 @@ lâché avant la fin.
 
 **Prouvé** : `tests/operations.test.ts` (le prochain cycle tombe à l'heure pile). À relire après le
 déploiement : `active_time` du projet Neon `pono` le lendemain.
+
+## D-048 — Une mise en ligne finit quand la production la sert, et la suivante passe aussi
+
+**Tranché le 2026-11-28**, après le premier tour réel par MCP sur la production (034).
+
+Le tour a trouvé : la deuxième mise en ligne d'un projet échouait toujours (fusion en squash, `dev`
+jamais remis à jour, conflit) ; une proposition vide était fusionnée ; le retour arrière affichait
+« internal » (Netlify répond 204 sans contenu) et pouvait ne rien faire ; la démonstration du modèle
+était publiée à la création du site ; les refus des fournisseurs arrivaient en « Answered 403 ».
+
+- Pono fusionne avec un commit de fusion, jamais en squash, puis avance `dev` jusqu'à ce commit
+  (sans forcer). Le travail du serveur est rejoué par-dessus (`pull --rebase`) avant chaque poussée.
+- Quand la production contient des commits que `dev` n'a pas et que tous sont des mises en ligne de
+  Pono (fusion, ancien squash), `dev` est réaligné par un commit de fusion qui garde ses fichiers
+  (`dev.realigned` au journal). Un commit fait ailleurs : refus nommé (`release.diverged`), une
+  personne décide.
+- Rien à mettre en ligne (aucun commit ou mêmes fichiers) : aucune proposition n'est ouverte.
+- Un échec de fusion dit sa raison : `release.conflict` ou le refus du fournisseur.
+- Le retour arrière restaure le déploiement de production précédent d'un autre commit et dit lequel ;
+  `release.no_previous` sinon. La console ne montre le bouton qu'avec une version précédente.
+- Une mise en ligne fusionnée est vérifiée contre ce que sert la production (`live` : checking, live,
+  not_live), à la lecture des mises en ligne et au cycle horaire ; une construction échouée ouvre une
+  alerte. Une proposition qui n'attend que son aperçu l'attend jusqu'à 45 s, puis reste « en attente »
+  sur le code (statut `pending`) et est relue au cycle.
+- Un projet lancé depuis un modèle n'a sa production construite qu'à sa première mise en ligne
+  validée : la démonstration n'est jamais publiée. La production est protégée dès la création du site.
+- Un refus de fournisseur répond `provider.<raison>` (permission, not_found, conflict, rate_limited,
+  unavailable, unreachable) avec le service et le geste ; une réponse vide est un succès.
+- `what_is_missing` vérifie aussi les emails et les paiements (une clé du projet, demandée par
+  `request_variable`) ; sans objectif, tout ce que demande le modèle du projet.
+- L'application GitHub de Pono doit avoir **Commit statuses : lecture et écriture** en plus
+  d'Administration et de Webhooks (D-037) : sans elle, le statut `pono/release` est refusé.
+- Un parcours vivant (`scripts/release-live.ts`) rejoue après chaque déploiement deux mises en ligne
+  de suite par MCP, avec une clé d'agent.
+
+**Ce que ça coûte.** Un commit de fusion par mise en ligne dans l'historique de la production. Le
+réalignement écrit sur `dev` sans demander : il ne change aucun fichier.
+
+**Prouvé** : `tests/release-flow.test.ts` (deux mises en ligne de suite, réalignement, changement
+étranger refusé, proposition vide, conflit, « en ligne », retour arrière avec et sans version
+précédente, réponse vide, refus de fournisseur). À reprouver en réel : `scripts/release-live.ts`.
+
+## D-049 — Un site lancé devient celui de la personne avant d'être montré
+
+**Tranché le 2026-11-28**, après le premier tour réel (035).
+
+Un « site vitrine pour un cabinet d'avocats » lancé depuis ChatGPT est resté la démonstration du
+modèle (« Atelier Lumière », chiffres inventés). Pono lançait le modèle et ne disait pas à l'IA quoi
+faire ensuite ; les skills de design étaient sur le serveur, où une IA de chat ne les lit pas ;
+personne ne gardait ce que la personne voulait. ChatGPT a aussi installé un navigateur et inventé une
+adresse au lieu d'utiliser la capture de Pono.
+
+- **Le brief.** `launch_project` reçoit `brief` : le résumé de toute la conversation (pour qui, quoi,
+  ton, contenus donnés, ce qu'il faut éviter), écrit en `PRODUCT.md` dans le dépôt. L'IA le relit à
+  chaque reprise ; sans brief, elle le demande et l'écrit.
+- **La suite, dite par Pono.** Le lancement, la poussée et la proposition répondent `next` : lire le
+  brief et les skills Impeccable et frontend-design, remplacer toute la démonstration, regarder avec
+  `review_design`, dire ce qui manque.
+- **`review_design`.** Deux captures (ordinateur, mobile) et ce qu'une personne remarque d'abord :
+  polices du navigateur, page plus large que l'écran, images sans texte, titre ou description
+  absents, démonstration restante. L'IA corrige, puis regarde à nouveau.
+- **Le garde-fou « démonstration ».** Le modèle déclare dans le catalogue où vit sa démonstration et
+  ce qui la trahit ; le lancement l'écrit dans `pono.yaml` (`release.demo`). Une mise en ligne qui
+  la garde est refusée, comme un secret, sauf en mode sans validation (avertissement).
+- **Les consignes des IA** interdisent d'installer un navigateur et de fabriquer une adresse : les
+  seules adresses données sont celles que Pono répond. Un refus se dit avec ce que dit sa réponse.
+- **Des outils tolérants.** `what_is_missing` sans objectif vérifie tout ce que demande le modèle du
+  projet (dont les emails et les paiements) ; `search_code` accepte `query` ; `edit_file` accepte une
+  modification simple ; `check_secrets` vérifie un projet entier.
+- **Les liens de partage à l'adresse de Pono** (`/s/<scellé>`, AES-GCM, impossible à prolonger) :
+  la personne et son client voient le domaine de Pono, jamais celui du fournisseur de serveurs.
+  Une fois ouvert, le navigateur arrive sur le lien du fournisseur : masquer aussi la barre
+  d'adresse demande un sous-domaine générique et un relais, un geste d'exploitation à venir.
+
+**Ce que ça coûte.** Un appel de plus après chaque changement visible (`review_design`, environ 20 s).
+Les marqueurs de démonstration sont tenus à la main dans le catalogue, avec les dépôts de départ.
+
+**Prouvé** : `tests/value.test.ts` (brief et suite au lancement, garde-fou démonstration, relevé de
+design, emails manquants, outil tolérant, lien forgé refusé), `tests/devloop.test.ts` (lien de
+partage à l'adresse de Pono qui ouvre l'aperçu).
+
+## D-050 — Le chemin du projet se voit, et un projet se remet au client
+
+**Tranché le 2026-11-29**, à partir des schémas validés par l'auteur (`design/chemin-remise.html`).
+
+- **Le chemin vivant.** La fiche projet s'ouvre sur le schéma validé : deux couloirs (« À toi · tes
+  comptes » en haut, « Tenu par Pono » en bas), six étapes (ton IA, le sandbox, ton code, la règle,
+  l'hébergeur, la base), chacune avec son état réel, et une phrase qui dit d'abord ce qui attend la
+  personne. Un clic sur une étape dit ce qu'elle veut dire et où agir. `GET /v1/projects/:id/path`.
+- **Dans le chat aussi.** `show_project` rend le même schéma comme application MCP (ressource
+  `ui://pono/project-path.html`, norme MCP Apps et ChatGPT), et en texte ailleurs.
+- **Le fournisseur des sandboxes n'est jamais nommé** dans ce que lit la personne : ni dans le
+  chemin, ni dans la liste des serveurs, ni dans la fiche du serveur. On dit « sandbox ».
+- **Un compte rendu en mots simples.** `propose_release` (et la console) reçoit `summary` : ce que la
+  mise en ligne change, dit pour la personne. La console le montre à la place du titre de branche ;
+  la fiche de remise le reprend. Les constats des garde-fous sont dits en phrases.
+- **La remise au client.** Une page « Remettre au client » : transférer le dépôt au compte GitHub
+  du client (GitHub lui demande d'accepter), exporter un zip (la fiche, `pono.yaml`, `PRODUCT.md`,
+  le code de la production), retirer le projet de Pono (son sandbox est libéré ; le code et le site
+  restent). La fiche, écrite pour le client (vouvoiement), donne où vit chaque chose, les noms des
+  réglages sans leurs valeurs (D-007) et les dernières mises en ligne ; elle s'imprime. Transférer
+  et retirer sont des gestes de personne, dans la console : aucun outil d'agent ne les fait.
+- **La clé d'agent s'affiche sous le bouton qui la crée**, avec « Copier ».
+
+**Ce que ça coûte.** Le zip embarque le code de la production : quelques mégaoctets par export. Le
+transfert est irréversible pour Pono : il le fait confirmer.
+
+**Prouvé** : `tests/handover.test.ts` (compte rendu gardé, chemin à six étapes et verdict, vue
+MCP déclarée et servie, fiche sans valeurs, zip avec la fiche, le manifeste et le brief, transfert
+réservé à une personne, format zip).

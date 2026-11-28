@@ -14,7 +14,7 @@ import type {
   Repository,
 } from '../../src/features/projects/index.js';
 import type { ChangedFile } from '../../src/features/releases/guards.js';
-import type { Proposal } from '../../src/features/projects/ports.js';
+import type { BranchComparison, Proposal } from '../../src/features/projects/ports.js';
 import type { SiteAnalytics } from '../../src/features/analytics/index.js';
 import type {
   HostedServer,
@@ -247,6 +247,15 @@ export interface World {
   /** Pull requests Pono opened with files: `fullName` → the last one. */
   opened: Map<string, { branch: string; title: string; files: Record<string, string> }>;
   rollbacks: string[];
+  /** How dev stands against production per repository (034); absent: one new commit, one file. */
+  comparisons: Map<string, BranchComparison>;
+  realigned: string[];
+  fastForwards: string[];
+  /** Why a proposal cannot merge, per `fullName#number` (e.g. dirty), and merges that fail. */
+  proposalStates: Map<string, string>;
+  failingMerges: Set<string>;
+  /** Sites with no earlier production version: rollback answers 409. */
+  noPrevious: Set<string>;
   files: Map<string, Record<string, string>>;
   servers: Map<string, HostedServer & { env: Record<string, string> }>;
   usage: Reading[] | null;
@@ -292,6 +301,12 @@ export function world(): World {
     templates: new Set(),
     opened: new Map(),
     rollbacks: [],
+    comparisons: new Map(),
+    realigned: [],
+    fastForwards: [],
+    proposalStates: new Map(),
+    failingMerges: new Set(),
+    noPrevious: new Set(),
     files: new Map(),
     servers: new Map(),
     repositories: [],
@@ -390,7 +405,27 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async setReleaseStatus(_c, fullName, sha, state) {
       w.statuses.push({ fullName, sha, state });
     },
+    async proposalState(_c, fullName, number) {
+      return w.proposalStates.get(`${fullName}#${number}`) ?? 'clean';
+    },
+    async compareBranches(_c, fullName) {
+      return (
+        w.comparisons.get(fullName) ?? { aheadBy: 1, behindBy: 0, filesChanged: 1, baseOnly: [] }
+      );
+    },
+    async realignBranch(_c, fullName, branch, onto) {
+      w.realigned.push(`${fullName}:${branch}->${onto}`);
+      const c = w.comparisons.get(fullName);
+      if (c) w.comparisons.set(fullName, { ...c, behindBy: 0, baseOnly: [] });
+      return 'realigned0000';
+    },
+    async fastForward(_c, fullName, branch, sha) {
+      w.fastForwards.push(`${fullName}:${branch}@${sha}`);
+      return true;
+    },
     async merge(_c, fullName, number, sha) {
+      if (w.failingMerges.has(`${fullName}#${number}`))
+        throw new ProviderError('code', 405, 'not mergeable');
       const open = w.proposals.get(fullName) ?? [];
       const proposal = open.find((x) => x.number === number);
       if (!proposal || proposal.headSha !== sha) throw new ProviderError('code', 409, 'head moved');
@@ -399,6 +434,7 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
         fullName,
         open.filter((x) => x.number !== number),
       );
+      return { sha: `merge-${number}` };
     },
     async protect(_c, fullName) {
       return fullName.includes('private') ? 'unavailable_on_plan' : 'protected';
@@ -421,7 +457,10 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       return w.deployments.get(ref) ?? [];
     },
     async rollback(_credential, ref) {
+      if (w.noPrevious.has(ref))
+        throw new ProviderError('host', 409, 'No previous production deploy.');
       w.rollbacks.push(ref);
+      return { commitSha: 'previous000' };
     },
     async newDeployKey() {
       return { id: `key${w.keys.length + 1}`, publicKey: `ssh-ed25519 PUB${w.keys.length + 1}` };
@@ -516,6 +555,7 @@ export function testApp(): TestApp {
     admins: ['operator'],
     rateLimits: { auth: 100_000, v1: 100_000, mcp: 100_000 },
     now: () => now.value,
+    previewWaitMs: 0,
   };
   const app: ReturnType<typeof createApp> = createApp(deps);
   return { app, deps, pool, world: w, now };

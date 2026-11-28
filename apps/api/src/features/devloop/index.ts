@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { Actor, AppEnv } from '../../platform/context.js';
+import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { activeCredentials } from '../connections/index.js';
@@ -22,6 +22,7 @@ import {
   startCommand,
   statusCommand,
   stopCommand,
+  workdir,
   type DevState,
 } from './domain.js';
 import {
@@ -41,7 +42,16 @@ import {
 export * from './domain.js';
 export * from './code.js';
 export * from './shot.js';
-import { PREVIEW_PATH, readShot, shotCommand, type Device } from './shot.js';
+import {
+  designFindings,
+  PREVIEW_PATH,
+  readShot,
+  shotCommand,
+  type DesignFinding,
+  type Device,
+  type PageFacts,
+} from './shot.js';
+import { declaredDemo } from '../releases/guards.js';
 
 export type DevLoopDeps = ProjectsDeps &
   ServersDeps & {
@@ -310,6 +320,49 @@ export async function previewLink(
   return { url: link.url, expiresAt: link.expiresAt.toISOString(), shared: Boolean(hours) };
 }
 
+/**
+ * A shared preview link at Pono's own address (035): `<console>/s/<sealed>`. The person or their
+ * client sees Pono's domain, never the server provider's; opening it mints the provider's link for
+ * the time left, then sends the browser there. Sealed (AES-GCM): it cannot be forged or extended.
+ */
+export async function shareLink(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+  hours: number,
+): Promise<{ url: string; expiresAt: string | null; shared: boolean }> {
+  const link = await previewLink(deps, actor, projectId, hours);
+  if (!deps.publicUrl || !link.expiresAt) return link;
+  const token = deps.sealer.seal(
+    JSON.stringify({ p: projectId, o: actor.organizationId, e: Date.parse(link.expiresAt) }),
+  );
+  return { url: `${deps.publicUrl}/s/${token}`, expiresAt: link.expiresAt, shared: true };
+}
+
+/** Opens a shared link: the provider's preview for the time left, or a clear refusal. */
+export async function openSharedLink(deps: DevLoopDeps, token: string): Promise<string> {
+  const raw = deps.sealer.open(token);
+  let claim: { p?: string; o?: string; e?: number } = {};
+  try {
+    claim = raw ? (JSON.parse(raw) as typeof claim) : {};
+  } catch {
+    claim = {};
+  }
+  if (!claim.p || !claim.o || !claim.e)
+    throw new AppError('share.invalid', 404, 'This link is not valid.');
+  const left = claim.e - deps.now().getTime();
+  if (left <= 0) throw new AppError('share.expired', 410, 'This link has expired.');
+  const t = await target(deps, systemActor(claim.o), claim.p);
+  if (!t.devPort || !deps.serverHost.previewLink)
+    throw new AppError('dev.no_preview', 404, 'The preview is not running right now.');
+  const link = await deps.serverHost.previewLink(
+    t.externalId,
+    t.devPort,
+    Math.max(60, Math.floor(left / 1000)),
+  );
+  return link.url;
+}
+
 export async function stopDev(deps: DevLoopDeps, actor: Actor, projectId: string): Promise<void> {
   const t = await target(deps, actor, projectId);
   await deps.serverHost.run(t.externalId, stopCommand(t.repository));
@@ -337,6 +390,26 @@ export async function pullChanges(
   const commit = out.stdout.trim().split('\n').pop() ?? '';
   await journal(deps, actor, projectId, 'dev.pulled', { commit });
   return { commit };
+}
+
+/** What changed on the server, staged, with its content (for the secrets check, 035). */
+export async function changedFiles(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ path: string; content: string }[]> {
+  const t = await target(deps, actor, projectId);
+  const staged = await deps.serverHost.run(t.externalId, stagedCommand(t.repository));
+  if (staged.exitCode !== 0)
+    throw new AppError(
+      'dev.not_ready',
+      409,
+      'The repository is not on the server yet: start dev first.',
+    );
+  return staged.stdout
+    .split('\n')
+    .filter((l) => l.startsWith('{'))
+    .map((l) => JSON.parse(l) as { path: string; content: string });
 }
 
 /**
@@ -541,7 +614,7 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
         .object({ hours: z.number().int().min(1).max(168) })
         .safeParse(await c.req.json().catch(() => null));
       if (!body.success) throw new AppError('request.invalid', 400, 'Expected hours, 1 to 168.');
-      return c.json(await previewLink(deps, c.var.actor, c.req.param('id'), body.data.hours));
+      return c.json(await shareLink(deps, c.var.actor, c.req.param('id'), body.data.hours));
     });
 }
 
@@ -561,6 +634,7 @@ export async function previewShot(
   errors: string[];
   path: string;
   device: Device;
+  facts: PageFacts | null;
 }> {
   if (!PREVIEW_PATH.test(input.path))
     throw new AppError('preview.bad_path', 400, 'Give a path of the site, starting with /.');
@@ -589,5 +663,49 @@ export async function previewShot(
     errors: shot.errors.map((e) => redact(e, t.values)),
     path: input.path,
     device: input.device,
+    facts: shot.facts,
+  };
+}
+
+/**
+ * A look at the page as the person will see it (035): desktop and mobile captures, the console's
+ * errors, and what a person notices first (default fonts, a page wider than the phone, the
+ * template's demonstration still there). The agent fixes the findings, then looks again.
+ */
+export async function reviewDesign(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+  path: string,
+): Promise<{
+  shots: { device: Device; image: string; status: number | null; errors: string[] }[];
+  findings: DesignFinding[];
+  say: string;
+}> {
+  const desktop = await previewShot(deps, actor, projectId, { path, device: 'desktop' });
+  const mobile = await previewShot(deps, actor, projectId, { path, device: 'mobile' });
+  const t = await target(deps, actor, projectId);
+  const manifest = await deps.serverHost
+    .run(t.externalId, `cat "${workdir(t.repository)}/pono.yaml" 2>/dev/null || true`)
+    .then((r) => r.stdout)
+    .catch(() => '');
+  const findings = designFindings(
+    [
+      { device: 'desktop', facts: desktop.facts },
+      { device: 'mobile', facts: mobile.facts },
+    ],
+    declaredDemo(manifest || null)?.markers ?? [],
+  );
+  return {
+    shots: [desktop, mobile].map((s) => ({
+      device: s.device,
+      image: s.image,
+      status: s.status,
+      errors: s.errors,
+    })),
+    findings,
+    say: findings.length
+      ? 'Fix these findings, look at both captures with the impeccable skill in mind (hierarchy, spacing, contrast, a layout specific to this subject), then call review_design again.'
+      : 'No mechanical finding. Still judge both captures against the brief and the impeccable skill before showing the person.',
   };
 }

@@ -2,7 +2,7 @@ import { systemActor } from '../../platform/context.js';
 import { withOrganization, type Pool } from '../../platform/db.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import { refreshProject } from '../projects/application.js';
-import { autoRollback } from '../releases/index.js';
+import { autoRollback, evaluateReleases, verifyLive } from '../releases/index.js';
 import { syncServers, type ServersDeps } from '../servers/index.js';
 import { readUsage, type UsageDeps } from '../usage/index.js';
 import { reportError } from '../../platform/monitor.js';
@@ -116,6 +116,23 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
         );
       }
       await readUsage(deps, actor).catch(() => report.failures++);
+      // Releases still in flight (034): a proposal that waited for its preview is read again, and a
+      // merged release is checked against what production serves. Only the projects that have one.
+      const inFlight = await withOrganization(deps.pool, id, (client) =>
+        client
+          .query<{ project_id: string; preview: boolean }>(
+            `SELECT DISTINCT r.project_id,
+               (r.status = 'refused' AND r.guards @> '[{"guard":"preview","passed":false}]'::jsonb) AS preview
+             FROM releases r
+             WHERE (r.live = 'checking' OR (r.status = 'refused' AND r.created_at >= now() - interval '2 days'))`,
+          )
+          .then((r) => r.rows),
+      );
+      for (const r of inFlight) {
+        if (r.preview)
+          await evaluateReleases(deps, actor, r.project_id).catch(() => report.failures++);
+        await verifyLive(deps, actor, r.project_id).catch(() => report.failures++);
+      }
       report.rolledBack += (await autoRollback(deps, actor)).length;
       report.notified += await notifyAlerts(deps, id);
     } catch (error) {

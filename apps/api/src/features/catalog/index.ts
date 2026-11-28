@@ -40,6 +40,11 @@ export interface Template {
   skills: string[];
   /** A template repository the project is generated from (`owner/name`); none: an empty one. */
   starter?: string;
+  /**
+   * The starter's demonstration (035): where its texts live and the words that show it is still
+   * there (its name, invented figures). A release that keeps one is refused by the demo guard.
+   */
+  demo?: { files: string[]; markers: string[] } | undefined;
   scope?: Scope;
 }
 
@@ -213,6 +218,7 @@ export function resolveTemplate(templates: Template[], id: string): Template | u
       skills: [...new Set([...parent.skills, ...resolved.skills])],
       needs: [...new Set([...(parent.needs ?? []), ...(resolved.needs ?? [])])],
       ...(resolved.starter ? {} : parent.starter ? { starter: parent.starter } : {}),
+      ...(resolved.demo ? {} : parent.demo ? { demo: parent.demo } : {}),
       ...(resolved.levels ? {} : parent.levels ? { levels: parent.levels } : {}),
     };
     parentId = parent.parent;

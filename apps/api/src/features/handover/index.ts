@@ -1,0 +1,511 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { Actor, AppEnv } from '../../platform/context.js';
+import { withOrganization } from '../../platform/db.js';
+import { AppError } from '../../platform/errors.js';
+import { zip } from '../../platform/zip.js';
+import { activeCredentials } from '../connections/index.js';
+import { record } from '../journal/index.js';
+import type { ProjectsDeps } from '../projects/application.js';
+import { modeInForce, verifyLive, type ReleaseMode } from '../releases/index.js';
+import { releaseServer, type ServersDeps } from '../servers/index.js';
+
+/**
+ * The path of a project, as the person sees it (036, the validated schema): their AI, the project's
+ * sandbox, their code, the release rule, their hosting and their database, each with its state now.
+ * And the handover: the sheet a freelancer gives their client, its export, the repository handed
+ * over, and the project taken out of Pono, which never keeps the code (MANDAT, limit 1).
+ */
+
+export type HandoverDeps = ProjectsDeps & ServersDeps;
+
+type Tone = 'healthy' | 'active' | 'warning' | 'failing' | 'idle';
+
+export interface PathStep {
+  id: 'ai' | 'sandbox' | 'code' | 'rule' | 'hosting' | 'database';
+  tone: Tone;
+  /** The service chosen for this project, when there is one (never the server provider's name). */
+  service: string | null;
+  /** A stable code the console translates; facts it shows as they are. */
+  state: string;
+  facts: Record<string, string | number | boolean | null>;
+}
+
+interface ProjectRow {
+  id: string;
+  name: string;
+  repository: string;
+  default_branch: string;
+  hosting_provider: string | null;
+  hosting_status: string;
+  database_provider: string | null;
+  database_status: string;
+  production_url: string | null;
+  link_status: string;
+  release_mode: ReleaseMode;
+  release_mode_until: Date | null;
+  production_protection: string;
+}
+
+async function projectRow(deps: HandoverDeps, actor: Actor, id: string): Promise<ProjectRow> {
+  if (!z.uuid().safeParse(id).success)
+    throw new AppError('project.not_found', 404, 'No such project.');
+  const row = await withOrganization(deps.pool, actor.organizationId, (client) =>
+    client
+      .query<ProjectRow>(
+        `SELECT id, name, repository, default_branch, hosting_provider, hosting_status,
+           database_provider, database_status, production_url, link_status, release_mode,
+           release_mode_until, production_protection
+         FROM projects WHERE id = $1`,
+        [id],
+      )
+      .then((r) => r.rows[0]),
+  );
+  if (!row) throw new AppError('project.not_found', 404, 'No such project.');
+  return row;
+}
+
+/** The six steps of the path, with their state now (one read of the database, one of the hosting). */
+export async function projectPath(
+  deps: HandoverDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ steps: PathStep[]; canRollBack: boolean; verdict: string }> {
+  const p = await projectRow(deps, actor, projectId);
+  const { canRollBack } = await verifyLive(deps, actor, projectId).catch(() => ({
+    canRollBack: false,
+  }));
+  const facts = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const agent = (
+      await client.query<{ name: string; last_used_at: Date | null }>(
+        `SELECT name, last_used_at FROM agent_tokens
+         WHERE revoked_at IS NULL ORDER BY last_used_at DESC NULLS LAST LIMIT 1`,
+      )
+    ).rows[0];
+    const lastAgentAt = (
+      await client.query<{ at: Date }>(
+        "SELECT max(created_at) AS at FROM journal WHERE project_id = $1 AND channel = 'mcp'",
+        [projectId],
+      )
+    ).rows[0]?.at;
+    const server = (
+      await client.query<{ status: string; budget_micros: string | null }>(
+        `SELECT status, budget_micros FROM project_servers
+         WHERE project_id = $1 AND status <> 'released' ORDER BY created_at DESC LIMIT 1`,
+        [projectId],
+      )
+    ).rows[0];
+    const release = (
+      await client.query<{
+        number: number;
+        status: string;
+        verdict: string;
+        live: string | null;
+        summary: string | null;
+        title: string;
+      }>(
+        `SELECT number, status, verdict, live, summary, title FROM releases
+         WHERE project_id = $1 ORDER BY created_at DESC LIMIT 1`,
+        [projectId],
+      )
+    ).rows[0];
+    const production = (
+      await client.query<{ status: string; created_at: Date }>(
+        `SELECT status, created_at FROM deployments
+         WHERE project_id = $1 AND environment = 'production' ORDER BY created_at DESC LIMIT 1`,
+        [projectId],
+      )
+    ).rows[0];
+    return { agent, lastAgentAt, server, release, production };
+  });
+
+  const serverTone: Tone =
+    facts.server?.status === 'running'
+      ? 'active'
+      : facts.server?.status === 'failed'
+        ? 'failing'
+        : 'idle';
+  const mode = modeInForce(p, deps.now());
+  const rule = facts.release;
+  const ruleTone: Tone = !rule
+    ? 'idle'
+    : rule.status === 'waiting'
+      ? 'warning'
+      : rule.status === 'refused' || rule.status === 'failed'
+        ? 'failing'
+        : 'healthy';
+  const hostingTone: Tone = !p.hosting_provider
+    ? 'idle'
+    : p.link_status === 'down'
+      ? 'failing'
+      : p.link_status === 'up'
+        ? 'healthy'
+        : 'warning';
+  const steps: PathStep[] = [
+    {
+      id: 'ai',
+      tone: facts.agent?.last_used_at ? 'healthy' : 'idle',
+      service: facts.agent?.name ?? null,
+      state: facts.agent ? 'linked' : 'none',
+      facts: { lastAt: facts.lastAgentAt?.toISOString() ?? null },
+    },
+    {
+      id: 'sandbox',
+      tone: serverTone,
+      service: null,
+      state: facts.server?.status ?? 'none',
+      facts: {
+        budgetMicros: facts.server?.budget_micros
+          ? Number(facts.server.budget_micros)
+          : deps.serverBudgetMicros,
+      },
+    },
+    {
+      id: 'code',
+      tone: 'healthy',
+      service: p.repository,
+      state: 'ok',
+      facts: { branch: 'dev', production: p.default_branch },
+    },
+    {
+      id: 'rule',
+      tone: ruleTone,
+      service: null,
+      state: rule?.status ?? 'none',
+      facts: {
+        mode,
+        number: rule?.number ?? null,
+        summary: rule?.summary ?? rule?.title ?? null,
+        live: rule?.live ?? null,
+        protection: p.production_protection,
+      },
+    },
+    {
+      id: 'hosting',
+      tone: hostingTone,
+      service: p.hosting_provider,
+      state: p.hosting_provider ? p.link_status : 'none',
+      facts: {
+        url: p.production_url,
+        lastDeployAt: facts.production?.created_at.toISOString() ?? null,
+        lastDeploy: facts.production?.status ?? null,
+      },
+    },
+    {
+      id: 'database',
+      tone: !p.database_provider ? 'idle' : p.database_status === 'found' ? 'healthy' : 'warning',
+      service: p.database_provider,
+      state: p.database_provider ? p.database_status : 'none',
+      facts: {},
+    },
+  ];
+  // The banner answers before it explains (D-022): what needs the person now.
+  const verdict =
+    rule?.status === 'waiting'
+      ? 'release_waiting'
+      : hostingTone === 'failing'
+        ? 'production_down'
+        : rule?.live === 'not_live'
+          ? 'release_not_live'
+          : !p.hosting_provider
+            ? 'not_online'
+            : 'all_good';
+  return { steps, canRollBack, verdict };
+}
+
+export interface HandoverSheet {
+  project: string;
+  repository: string;
+  productionUrl: string | null;
+  hosting: string | null;
+  database: string | null;
+  mode: ReleaseMode;
+  /** Names only, never values (D-007): the values stay at the hosting. */
+  variables: string[];
+  releases: { number: number; summary: string; at: string | null; by: 'person' | 'rule' }[];
+  handedBy: string;
+  generatedAt: string;
+}
+
+export async function handoverSheet(
+  deps: HandoverDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<HandoverSheet> {
+  const p = await projectRow(deps, actor, projectId);
+  const { variables, releases } = await withOrganization(
+    deps.pool,
+    actor.organizationId,
+    async (client) => ({
+      variables: (
+        await client.query<{ name: string }>(
+          'SELECT name FROM project_variables WHERE project_id = $1 ORDER BY name',
+          [projectId],
+        )
+      ).rows.map((r) => r.name),
+      releases: (
+        await client.query<{
+          number: number;
+          summary: string | null;
+          title: string;
+          decided_at: Date | null;
+          decided_by: string | null;
+        }>(
+          `SELECT number, summary, title, decided_at, decided_by FROM releases
+           WHERE project_id = $1 AND status = 'merged' ORDER BY decided_at DESC LIMIT 10`,
+          [projectId],
+        )
+      ).rows,
+    }),
+  );
+  return {
+    project: p.name,
+    repository: p.repository,
+    productionUrl: p.production_url,
+    hosting: p.hosting_provider,
+    database: p.database_provider,
+    mode: modeInForce(p, deps.now()),
+    variables,
+    releases: releases.map((r) => ({
+      number: r.number,
+      summary: r.summary ?? r.title,
+      at: r.decided_at?.toISOString() ?? null,
+      by: r.decided_by ? 'person' : 'rule',
+    })),
+    handedBy: actor.name ?? actor.login,
+    generatedAt: deps.now().toISOString(),
+  };
+}
+
+const WORDS = {
+  fr: {
+    title: 'Fiche de remise',
+    intro: (by: string) =>
+      `Remis par ${by}. Tout ce qui fait tourner votre site est listé ici, avec l’endroit où il vit.`,
+    where: 'Où vit votre site',
+    code: 'Code',
+    site: 'Site en ligne',
+    db: 'Base de données',
+    settings: 'Réglages du site',
+    settingsNote:
+      'Les valeurs ne sont pas écrites ici : elles sont rangées chez votre hébergeur, dans les réglages du site.',
+    none: 'Aucun',
+    releases: 'Dernières mises en ligne',
+    byPerson: 'validée par une personne',
+    byRule: 'mise en ligne par la règle du projet',
+    after: 'Après la remise',
+    after1: 'Votre site reste en ligne : il ne dépend plus de Pono.',
+    after2:
+      'Le fichier pono.yaml, à la racine du code, décrit le projet ; PRODUCT.md en garde le brief. Un autre développeur peut le reprendre, avec ou sans Pono.',
+    generated: 'Fiche produite le',
+  },
+  en: {
+    title: 'Handover sheet',
+    intro: (by: string) =>
+      `Handed over by ${by}. Everything that runs your site is listed here, with where it lives.`,
+    where: 'Where your site lives',
+    code: 'Code',
+    site: 'Site online',
+    db: 'Database',
+    settings: 'Site settings',
+    settingsNote:
+      'The values are not written here: they are kept at your hosting, in the site settings.',
+    none: 'None',
+    releases: 'Latest releases',
+    byPerson: 'validated by a person',
+    byRule: "shipped by the project's rule",
+    after: 'After the handover',
+    after1: 'Your site stays online: it no longer depends on Pono.',
+    after2:
+      'pono.yaml, at the root of the code, describes the project; PRODUCT.md keeps its brief. Another developer can take it over, with or without Pono.',
+    generated: 'Sheet produced on',
+  },
+} as const;
+
+/** The sheet as Markdown, in the client's language: what the export carries. */
+export function sheetMarkdown(sheet: HandoverSheet, lang: 'fr' | 'en'): string {
+  const w = WORDS[lang];
+  const date = (iso: string | null) => (iso ? iso.slice(0, 10) : '—');
+  return [
+    `# ${w.title} · ${sheet.project}`,
+    '',
+    w.intro(sheet.handedBy),
+    '',
+    `## ${w.where}`,
+    '',
+    `- ${w.code} : https://github.com/${sheet.repository}`,
+    `- ${w.site} : ${sheet.productionUrl ?? w.none}${sheet.hosting ? ` (${sheet.hosting})` : ''}`,
+    `- ${w.db} : ${sheet.database ?? w.none}`,
+    '',
+    `## ${w.settings}`,
+    '',
+    w.settingsNote,
+    '',
+    ...(sheet.variables.length ? sheet.variables.map((v) => `- \`${v}\``) : [`- ${w.none}`]),
+    '',
+    `## ${w.releases}`,
+    '',
+    ...(sheet.releases.length
+      ? sheet.releases.map(
+          (r) =>
+            `- ${date(r.at)} · ${r.summary} (${r.by === 'person' ? w.byPerson : w.byRule}, #${r.number})`,
+        )
+      : [`- ${w.none}`]),
+    '',
+    `## ${w.after}`,
+    '',
+    `- ${w.after1}`,
+    `- ${w.after2}`,
+    '',
+    `_${w.generated} ${date(sheet.generatedAt)}._`,
+    '',
+  ].join('\n');
+}
+
+async function codeHost(deps: HandoverDeps, actor: Actor) {
+  const creds = await withOrganization(deps.pool, actor.organizationId, (client) =>
+    activeCredentials(client, deps.sealer),
+  );
+  const host = deps.adapters.codeHosts.find((h) => creds.some((c) => c.provider === h.id));
+  const credential = creds.find((c) => c.provider === host?.id)?.credential;
+  if (!host || !credential)
+    throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
+  return { host, credential };
+}
+
+/** The export: the sheet, the manifest and the brief, and the code at production's head. */
+export async function handoverArchive(
+  deps: HandoverDeps,
+  actor: Actor,
+  projectId: string,
+  lang: 'fr' | 'en',
+): Promise<{ name: string; data: Buffer }> {
+  const sheet = await handoverSheet(deps, actor, projectId);
+  const p = await projectRow(deps, actor, projectId);
+  const { host, credential } = await codeHost(deps, actor);
+  const [manifest, brief, code] = await Promise.all([
+    host.fileAt(credential, p.repository, 'pono.yaml', p.default_branch).catch(() => null),
+    host.fileAt(credential, p.repository, 'PRODUCT.md', p.default_branch).catch(() => null),
+    host.archive?.(credential, p.repository, p.default_branch).catch(() => null) ?? null,
+  ]);
+  const files = [
+    {
+      path: `${p.name}/${lang === 'fr' ? 'fiche-remise' : 'handover'}.md`,
+      data: sheetMarkdown(sheet, lang),
+    },
+    ...(manifest ? [{ path: `${p.name}/pono.yaml`, data: manifest }] : []),
+    ...(brief ? [{ path: `${p.name}/PRODUCT.md`, data: brief }] : []),
+    ...(code ? [{ path: `${p.name}/code-${p.default_branch}.zip`, data: code }] : []),
+  ];
+  await withOrganization(deps.pool, actor.organizationId, (client) =>
+    record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'handover.exported',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { files: files.length },
+    }),
+  );
+  return { name: `${p.name}-${lang === 'fr' ? 'remise' : 'handover'}.zip`, data: zip(files) };
+}
+
+function personOnly(actor: Actor): void {
+  if (actor.channel !== 'console')
+    throw new AppError('handover.person_only', 403, 'Only a person, in the console, decides this.');
+}
+
+/** Hands the repository to the client's account: the code host asks them to accept. */
+export async function transferRepository(
+  deps: HandoverDeps,
+  actor: Actor,
+  projectId: string,
+  newOwner: string,
+): Promise<void> {
+  personOnly(actor);
+  const p = await projectRow(deps, actor, projectId);
+  const { host, credential } = await codeHost(deps, actor);
+  if (!host.transferRepository)
+    throw new AppError(
+      'handover.unsupported',
+      501,
+      'This code host cannot hand a repository over.',
+    );
+  await host.transferRepository(credential, p.repository, newOwner);
+  await withOrganization(deps.pool, actor.organizationId, (client) =>
+    record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'handover.transferred',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { to: newOwner },
+    }),
+  );
+}
+
+/** Takes the project out of Pono: its sandbox is released; the code and the site stay with their owner. */
+export async function retireProject(
+  deps: HandoverDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ released: number }> {
+  personOnly(actor);
+  await projectRow(deps, actor, projectId);
+  const servers = await withOrganization(deps.pool, actor.organizationId, (client) =>
+    client
+      .query<{ id: string }>(
+        "SELECT id FROM project_servers WHERE project_id = $1 AND status <> 'released'",
+        [projectId],
+      )
+      .then((r) => r.rows),
+  );
+  for (const s of servers) await releaseServer(deps, actor, s.id);
+  await withOrganization(deps.pool, actor.organizationId, (client) =>
+    record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'handover.retired',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { servers: servers.length },
+    }),
+  );
+  return { released: servers.length };
+}
+
+const lang = (value: string | undefined): 'fr' | 'en' => (value === 'en' ? 'en' : 'fr');
+
+export function handoverRoutes(deps: HandoverDeps): Hono<AppEnv> {
+  return new Hono<AppEnv>()
+    .get('/projects/:id/path', async (c) =>
+      c.json(await projectPath(deps, c.var.actor, c.req.param('id'))),
+    )
+    .get('/projects/:id/handover', async (c) =>
+      c.json(await handoverSheet(deps, c.var.actor, c.req.param('id'))),
+    )
+    .get('/projects/:id/handover.zip', async (c) => {
+      const archive = await handoverArchive(
+        deps,
+        c.var.actor,
+        c.req.param('id'),
+        lang(c.req.query('lang')),
+      );
+      return c.body(new Uint8Array(archive.data), 200, {
+        'content-type': 'application/zip',
+        'content-disposition': `attachment; filename="${archive.name}"`,
+      });
+    })
+    .post('/projects/:id/transfer', async (c) => {
+      const body = z
+        .object({ newOwner: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success)
+        throw new AppError('request.invalid', 400, 'Expected the new owner’s account name.');
+      await transferRepository(deps, c.var.actor, c.req.param('id'), body.data.newOwner);
+      return c.body(null, 204);
+    })
+    .post('/projects/:id/retire', async (c) =>
+      c.json(await retireProject(deps, c.var.actor, c.req.param('id'))),
+    );
+}

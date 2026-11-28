@@ -75,6 +75,15 @@ function Agents() {
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState<'read' | 'act'>('read');
+  const [copied, setCopied] = useState(false);
+  // The key is shown once, right under the button that made it (036), with a way to copy it.
+  const copy = () => {
+    if (!token) return;
+    void navigator.clipboard.writeText(token).then(
+      () => setCopied(true),
+      () => setCopied(false),
+    );
+  };
 
   const give = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -85,6 +94,7 @@ function Agents() {
       body: { name: String(f.get('name') ?? ''), scope },
     });
     if (!result.ok) return setError(label('error', result.error.code));
+    setCopied(false);
     setToken(result.data.token);
     data.reload();
   };
@@ -100,19 +110,6 @@ function Agents() {
   return (
     <>
       <PageHead title={m.agents_title()} intro={m.agents_what()} />
-
-      {token && (
-        <div className="verdict healthy">
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <span className="mono-label">{m.agents_token_once()}</span>
-            <code className="address">{token}</code>
-            <p className="small mt-sm">{m.agents_config()}</p>
-            <code className="address">{`claude mcp add --transport http pono ${origin}/mcp --header "Authorization: Bearer ${token}"`}</code>
-            <p className="small mt-sm">{m.agents_config_codex()}</p>
-            <code className="address">{`[mcp_servers.pono]\nurl = "${origin}/mcp"\nbearer_token_env_var = "PONO_TOKEN"`}</code>
-          </div>
-        </div>
-      )}
 
       <Card title={m.agents_connect_title()} icon="plug">
         <ConnectAgent />
@@ -205,6 +202,27 @@ function Agents() {
             >
               {m.agents_give()}
             </button>
+            {token && (
+              <div className="verdict healthy" aria-live="polite">
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <span className="mono-label">{m.agents_token_once()}</span>
+                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <code className="address" style={{ flex: 1, minWidth: 0 }}>
+                      {token}
+                    </code>
+                    <button type="button" className="btn btn-ghost btn-xs" onClick={copy}>
+                      {copied ? m.agents_copied() : m.agents_copy()}
+                    </button>
+                  </div>
+                  <p className="small mt-sm">{m.agents_config()}</p>
+                  <code className="address">{`claude mcp add --transport http pono ${origin}/mcp --header "Authorization: Bearer ${token}"`}</code>
+                  <p className="small mt-sm">{m.agents_config_codex()}</p>
+                  <code className="address">{`[mcp_servers.pono]
+url = "${origin}/mcp"
+bearer_token_env_var = "PONO_TOKEN"`}</code>
+                </div>
+              </div>
+            )}
           </form>
         </Card>
       </div>

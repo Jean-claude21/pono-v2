@@ -7,7 +7,7 @@ import { offerRoutes } from './features/offers/index.js';
 import { agentRoutes, mcpHandler } from './features/agents/index.js';
 import { oauthMetadata, oauthRoutes } from './features/agents/oauth.js';
 import { variableRoutes } from './features/variables/index.js';
-import { devRoutes } from './features/devloop/index.js';
+import { devRoutes, openSharedLink } from './features/devloop/index.js';
 import { codeHook } from './features/devloop/webhook.js';
 import { rateLimit } from './platform/rate-limit.js';
 import { catalogRoutes, type Catalog } from './features/catalog/index.js';
@@ -28,11 +28,13 @@ import {
 } from './features/manifest/index.js';
 import { projectRoutes, type WorkshopAdapters } from './features/projects/index.js';
 import { releaseRoutes } from './features/releases/index.js';
+import { handoverRoutes } from './features/handover/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
 import { usageRoutes, type InternalUsage, type UsageSource } from './features/usage/index.js';
 import type { AppEnv } from './platform/context.js';
 import { ping, type Pool } from './platform/db.js';
-import { AppError, errorBody } from './platform/errors.js';
+import { AppError, errorBody, fromProviderError } from './platform/errors.js';
+import { ProviderError } from './platform/http.js';
 import { reportError } from './platform/monitor.js';
 import type { Sealer } from './platform/secrets.js';
 
@@ -68,6 +70,8 @@ export interface AppDeps {
   webhookSecret?: string;
   /** Requests per minute and per caller; tests raise them. */
   rateLimits?: { auth: number; v1: number; mcp: number };
+  /** How long a proposal waits for its preview (ms); tests: none. */
+  previewWaitMs?: number;
   now: () => Date;
 }
 
@@ -86,6 +90,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   app.use('/oauth/*', rateLimit({ name: 'oauth', windowMs: 60_000, max: limits.auth }));
   app.use('/v1/*', rateLimit({ name: 'v1', windowMs: 60_000, max: limits.v1 }));
   app.use('/mcp', rateLimit({ name: 'mcp', windowMs: 60_000, max: limits.mcp }));
+  app.use('/s/*', rateLimit({ name: 'share', windowMs: 60_000, max: limits.auth }));
   app.route('/.well-known', oauthMetadata(deps));
   app.route('/oauth', oauthRoutes(deps));
   app.route('/health', healthRoutes({ databaseUp: () => ping(deps.pool) }));
@@ -109,6 +114,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   );
   v1.route('/', serverRoutes(deps));
   v1.route('/', releaseRoutes(deps));
+  v1.route('/', handoverRoutes(deps));
   v1.route('/catalog', catalogRoutes(deps));
   v1.route('/launch', launchRoutes(deps));
   v1.route('/agents', agentRoutes(deps));
@@ -118,6 +124,8 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   app.all('/mcp', mcpHandler(deps));
   app.route('/billing', billingWebhook(deps));
   app.route('/hooks', codeHook(deps));
+  // A shared preview at Pono's address (035): opened without an account, until its end.
+  app.get('/s/:token', async (c) => c.redirect(await openSharedLink(deps, c.req.param('token'))));
 
   app.notFound((c) => c.json(errorBody('route.not_found', 'No such route.'), 404));
   app.onError((error, c) => {
@@ -131,6 +139,11 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
       return c.redirect('/');
     if (error instanceof AppError)
       return c.json(errorBody(error.code, error.message, error.detail), error.status);
+    // A provider's refusal: said with the service and what to do, never as « internal ».
+    if (error instanceof ProviderError) {
+      const answer = fromProviderError(error);
+      return c.json(errorBody(answer.code, answer.message, answer.detail), answer.status);
+    }
     // An error nobody expected: logged, and sent to the tracker with the route, never the request.
     reportError(error, {
       where: 'api',

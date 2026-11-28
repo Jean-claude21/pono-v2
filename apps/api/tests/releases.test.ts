@@ -266,7 +266,7 @@ describe('guarded releases (phase 5)', () => {
     ).toEqual({ protection: 'protected' });
     expect(
       (await call(t, s.cookie, `/v1/projects/${s.id}/rollback`, { method: 'POST' })).status,
-    ).toBe(204);
+    ).toBe(200);
     expect(t.world.rollbacks.at(-1)).toMatch(/^site-rel-/);
     const detail = await (await call(t, s.cookie, `/v1/projects/${s.id}`)).json();
     expect(detail.journal.map((j: { action: string }) => j.action)).toEqual(

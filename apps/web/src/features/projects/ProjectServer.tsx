@@ -79,8 +79,7 @@ export function ProjectServer({ projectId }: Readonly<{ projectId: string }>) {
               </span>
             </h4>
             <p>
-              {label('agent', server.agent)} · {server.size} · {money(server.monthlyMicros)} ·{' '}
-              {server.url ?? '—'}
+              {label('agent', server.agent)} · {server.size} · {money(server.monthlyMicros)}
             </p>
           </div>
           <div className="row">

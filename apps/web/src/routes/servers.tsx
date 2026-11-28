@@ -151,7 +151,6 @@ function Servers() {
                       <a href={`/projects/${s.projectId}`} style={{ textDecoration: 'none' }}>
                         {s.projectName}
                       </a>
-                      <small>{s.url ?? '—'}</small>
                     </td>
                     <td>
                       <span
