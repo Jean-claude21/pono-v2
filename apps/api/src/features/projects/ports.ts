@@ -123,6 +123,13 @@ export interface CodeHost {
     branch: string,
     onto: string,
   ): Promise<string>;
+  /** The repository's code at a ref, as an archive (036: the handover export). */
+  archive?(credential: string, fullName: string, ref: string): Promise<Uint8Array>;
+  /**
+   * Hands the repository to another account (036): the code host asks the new owner to accept.
+   * Only a person decides it, in the console.
+   */
+  transferRepository?(credential: string, fullName: string, newOwner: string): Promise<void>;
   /** Moves `branch` forward to `sha` when it is a descendant; false when it is not (no force). */
   fastForward?(credential: string, fullName: string, branch: string, sha: string): Promise<boolean>;
   /** Requires `pono/release` on the production branch, admins included. */

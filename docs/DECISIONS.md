@@ -789,3 +789,33 @@ Les marqueurs de démonstration sont tenus à la main dans le catalogue, avec le
 **Prouvé** : `tests/value.test.ts` (brief et suite au lancement, garde-fou démonstration, relevé de
 design, emails manquants, outil tolérant, lien forgé refusé), `tests/devloop.test.ts` (lien de
 partage à l'adresse de Pono qui ouvre l'aperçu).
+
+## D-050 — Le chemin du projet se voit, et un projet se remet au client
+
+**Tranché le 2026-11-29**, à partir des schémas validés par l'auteur (`design/chemin-remise.html`).
+
+- **Le chemin vivant.** La fiche projet s'ouvre sur le schéma validé : deux couloirs (« À toi · tes
+  comptes » en haut, « Tenu par Pono » en bas), six étapes (ton IA, le sandbox, ton code, la règle,
+  l'hébergeur, la base), chacune avec son état réel, et une phrase qui dit d'abord ce qui attend la
+  personne. Un clic sur une étape dit ce qu'elle veut dire et où agir. `GET /v1/projects/:id/path`.
+- **Dans le chat aussi.** `show_project` rend le même schéma comme application MCP (ressource
+  `ui://pono/project-path.html`, norme MCP Apps et ChatGPT), et en texte ailleurs.
+- **Le fournisseur des sandboxes n'est jamais nommé** dans ce que lit la personne : ni dans le
+  chemin, ni dans la liste des serveurs, ni dans la fiche du serveur. On dit « sandbox ».
+- **Un compte rendu en mots simples.** `propose_release` (et la console) reçoit `summary` : ce que la
+  mise en ligne change, dit pour la personne. La console le montre à la place du titre de branche ;
+  la fiche de remise le reprend. Les constats des garde-fous sont dits en phrases.
+- **La remise au client.** Une page « Remettre au client » : transférer le dépôt au compte GitHub
+  du client (GitHub lui demande d'accepter), exporter un zip (la fiche, `pono.yaml`, `PRODUCT.md`,
+  le code de la production), retirer le projet de Pono (son sandbox est libéré ; le code et le site
+  restent). La fiche, écrite pour le client (vouvoiement), donne où vit chaque chose, les noms des
+  réglages sans leurs valeurs (D-007) et les dernières mises en ligne ; elle s'imprime. Transférer
+  et retirer sont des gestes de personne, dans la console : aucun outil d'agent ne les fait.
+- **La clé d'agent s'affiche sous le bouton qui la crée**, avec « Copier ».
+
+**Ce que ça coûte.** Le zip embarque le code de la production : quelques mégaoctets par export. Le
+transfert est irréversible pour Pono : il le fait confirmer.
+
+**Prouvé** : `tests/handover.test.ts` (compte rendu gardé, chemin à six étapes et verdict, vue
+MCP déclarée et servie, fiche sans valeurs, zip avec la fiche, le manifeste et le brief, transfert
+réservé à une personne, format zip).

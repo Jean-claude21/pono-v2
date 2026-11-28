@@ -437,6 +437,25 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
       });
       return merge.sha;
     },
+    async archive(token, fullName, ref) {
+      const r = await fetchImpl(`${API}/repos/${fullName}/zipball/${encodeURIComponent(ref)}`, {
+        headers: headers(token),
+        redirect: 'follow',
+        signal: AbortSignal.timeout(60_000),
+      }).catch(() => null);
+      if (!r) throw new ProviderError(ID, null, 'No answer: archive');
+      if (!r.ok) throw new ProviderError(ID, r.status, `${ID} answered ${r.status}`);
+      return new Uint8Array(await r.arrayBuffer());
+    },
+    async transferRepository(token, fullName, newOwner) {
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/transfer`,
+        method: 'POST',
+        headers: headers(token),
+        body: { new_owner: newOwner },
+      });
+    },
     async fastForward(token, fullName, branch, sha) {
       try {
         await fetchJson(fetchImpl, {

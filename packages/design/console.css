@@ -1224,3 +1224,72 @@ dialog.modal::backdrop {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ── Project path (036): the validated two-lane schema, live ───────────────── */
+
+.path-verdict { margin: 0 0 12px; font-size: 15px; color: var(--ink); display: flex; gap: 8px; align-items: center; }
+.path-verdict::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--healthy); flex-shrink: 0; }
+.path-verdict.tone-warning::before { background: var(--warning); }
+.path-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.path { display: block; width: 100%; min-width: 760px; height: auto; font-family: var(--sans); }
+.path-lane { fill: var(--paper); stroke: var(--hairline); }
+.path-lane.pono { fill: var(--canvas-alt); stroke: var(--hairline-strong); stroke-dasharray: 5 4; }
+.path-lane-label { font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; fill: var(--ink-mute); }
+.path-node { cursor: pointer; outline: none; }
+.path-box { fill: var(--paper); stroke: var(--hairline-strong); }
+.path-node.pono .path-box { fill: var(--paper-2); }
+.path-halo { fill: transparent; }
+.path-icon path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.path-title { font-size: 15px; font-weight: 600; fill: var(--ink); }
+.path-service { font-family: var(--mono); font-size: 11px; fill: var(--ink-soft); }
+.path-fact { font-size: 12px; fill: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.path-dot { fill: var(--idle); }
+.tone-healthy .path-dot { fill: var(--healthy); }
+.tone-healthy .path-box { stroke: color-mix(in srgb, var(--healthy) 45%, var(--hairline-strong)); }
+.tone-active .path-dot { fill: var(--active); }
+.tone-active .path-box { stroke: var(--active); stroke-width: 1.5; }
+.tone-active .path-halo { fill: var(--wash-active); }
+.tone-warning .path-dot { fill: var(--warning); }
+.tone-warning .path-box { stroke: var(--warning); stroke-width: 1.5; }
+.tone-warning .path-halo { fill: var(--wash-warning); }
+.tone-failing .path-dot { fill: var(--failing); }
+.tone-failing .path-box { stroke: var(--failing); stroke-width: 1.5; }
+.tone-failing .path-halo { fill: var(--wash-failing); }
+.path-node:hover .path-box { stroke: var(--ink-mute); }
+.path-node:focus-visible .path-box, .path-node.selected .path-box { stroke: var(--ink); stroke-width: 2; }
+.path-edge { fill: none; stroke: var(--ink-mute); stroke-width: 1.5; }
+.path-edge.live { stroke: var(--active); stroke-dasharray: 6 5; }
+.path-edge.wait { stroke: var(--warning); stroke-dasharray: 3 5; }
+.path-step { fill: var(--ink); }
+.path-step-n { font-size: 11px; font-weight: 700; fill: var(--canvas); }
+.path-detail { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between;
+  margin-top: 12px; padding: 12px 14px; border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--paper-2); }
+.path-detail h4 { font-size: 15px; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .path-edge.live { animation: path-flow 1.2s linear infinite; }
+  .tone-warning .path-halo { animation: path-breathe 2.6s cubic-bezier(.16, 1, .3, 1) infinite; }
+  @keyframes path-flow { to { stroke-dashoffset: -22; } }
+  @keyframes path-breathe { 50% { opacity: 0.3; } }
+}
+
+/* ── Handover (036): three gestures, then the sheet written for the client ─── */
+
+.handover-gestures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.handover-sheet { max-width: 760px; margin: 24px auto 0; background: var(--paper); border: 1px solid var(--hairline);
+  padding: clamp(22px, 5vw, 48px); display: grid; gap: 26px; }
+.handover-sheet header { display: grid; gap: 8px; padding-bottom: 20px; border-bottom: 2px solid var(--ink); }
+.handover-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--ink-mute); }
+.handover-sheet h2 { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em; }
+.handover-sheet h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+.handover-sheet section > p { color: var(--ink-soft); max-width: 66ch; }
+.handover-sheet th[scope="row"] { text-align: left; font-weight: 600; white-space: nowrap; width: 30%; }
+.handover-names { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 8px 0 0; }
+.handover-names li { font-size: 13px; padding: 2px 8px; border: 1px solid var(--hairline); border-radius: var(--r-sm); }
+.handover-after { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; color: var(--ink-soft); }
+.handover-after li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; }
+.handover-after .icon { color: var(--healthy); width: 16px; height: 16px; margin-top: 3px; }
+@media (max-width: 900px) { .handover-gestures { grid-template-columns: 1fr; } }
+@media print {
+  .rail, .topbar, .topline, .handover-gestures, .notice { display: none !important; }
+  .handover-sheet { border: 0; margin: 0; padding: 0; max-width: none; }
+}

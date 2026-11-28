@@ -48,6 +48,8 @@ export interface ReleaseView {
   decidedAt: string | null;
   /** Whether production serves it once merged: checking, live, not_live (034). */
   live: string | null;
+  /** What it changes, in the person's words (036). */
+  summary: string | null;
 }
 
 interface ReleaseRow {
@@ -65,6 +67,7 @@ interface ReleaseRow {
   created_at: Date;
   decided_at: Date | null;
   live: string | null;
+  summary: string | null;
 }
 
 function view(r: ReleaseRow): ReleaseView {
@@ -82,6 +85,7 @@ function view(r: ReleaseRow): ReleaseView {
     createdAt: r.created_at.toISOString(),
     decidedAt: r.decided_at?.toISOString() ?? null,
     live: r.live ?? null,
+    summary: r.summary ?? null,
   };
 }
 
@@ -226,7 +230,7 @@ export async function evaluateReleases(
   deps: ProjectsDeps,
   actor: Actor,
   projectId: string,
-  options: { waitForPreviewMs?: number } = {},
+  options: { waitForPreviewMs?: number; summary?: { number: number; text: string } | null } = {},
 ): Promise<ReleaseView[]> {
   const p = await withOrganization(deps.pool, actor.organizationId, (client) =>
     project(client, projectId),
@@ -296,11 +300,13 @@ export async function evaluateReleases(
         [p.id, proposal.number],
       );
       const { rows } = await client.query<{ id: string }>(
-        `INSERT INTO releases (organization_id, project_id, number, title, head_sha, branch, url, mode, verdict, guards, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        `INSERT INTO releases (organization_id, project_id, number, title, head_sha, branch, url, mode, verdict, guards, status, summary)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+           COALESCE($12, (SELECT summary FROM releases WHERE project_id = $2 AND number = $3 AND summary IS NOT NULL ORDER BY created_at DESC LIMIT 1)))
          ON CONFLICT (project_id, number, head_sha) DO UPDATE
            SET mode = EXCLUDED.mode, verdict = EXCLUDED.verdict, guards = EXCLUDED.guards,
-               status = EXCLUDED.status, created_at = now()
+               status = EXCLUDED.status, created_at = now(),
+               summary = COALESCE(EXCLUDED.summary, releases.summary)
          RETURNING id`,
         [
           actor.organizationId,
@@ -314,6 +320,7 @@ export async function evaluateReleases(
           v,
           JSON.stringify(guards),
           status,
+          options.summary?.number === proposal.number ? options.summary.text.slice(0, 500) : null,
         ],
       );
       await record(client, {
@@ -797,10 +804,15 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
       // Like the agents' propose_release: what dev holds is proposed, then every proposal is read.
       .post('/projects/:id/releases/evaluate', async (c) => {
         const proposal = await proposeFromDev(deps, c.var.actor, c.req.param('id'));
+        const body = z
+          .object({ summary: z.string().max(500).optional() })
+          .safeParse(await c.req.json().catch(() => ({})));
+        const summary = body.success ? body.data.summary : undefined;
         return c.json({
           proposal,
           releases: await evaluateReleases(deps, c.var.actor, c.req.param('id'), {
             waitForPreviewMs: deps.previewWaitMs ?? PREVIEW_WAIT_MS,
+            summary: proposal && summary ? { number: proposal.number, text: summary } : null,
           }),
         });
       })

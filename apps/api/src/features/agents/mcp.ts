@@ -40,6 +40,8 @@ import { activeCredentials, type Connectable } from '../connections/index.js';
 import { LEVEL_GUIDANCE, LEVELS, levelOf, setLevel } from '../identity/index.js';
 import { manifestView, proposeSkills } from '../manifest/index.js';
 import { importProject, putOnline, refreshProject } from '../projects/application.js';
+import { projectPath } from '../handover/index.js';
+import { APP_MIME, PATH_VIEW_HTML, PATH_VIEW_URI } from './app-view.js';
 import {
   evaluateReleases,
   listReleases,
@@ -1237,15 +1239,19 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'propose_release',
     {
       description:
-        "Proposes what was pushed to `dev` for production (opens the proposal dev → production branch, or finds it), then evaluates the project's open proposals: what ships next follows the project's mode, chosen by the person. Production shows an edit only once it ships. A proposal refused only for its preview is building at the hosting: call again in a minute.",
-      inputSchema: { projectId: z.string() },
+        "Proposes what was pushed to `dev` for production (opens the proposal dev → production branch, or finds it), then evaluates the project's open proposals: what ships next follows the project's mode, chosen by the person. Production shows an edit only once it ships. A proposal refused only for its preview is building at the hosting: call again in a minute. Give summary: what changes, in the person's words (« Nouveau titre d'accueil, formulaire de contact ajouté »), never code: the person reads it before validating, and it goes into the handover sheet.",
+      inputSchema: {
+        projectId: z.string(),
+        summary: z.string().max(500).optional(),
+      },
       annotations: act,
     },
-    async ({ projectId }) =>
+    async ({ projectId, summary }) =>
       acting(async () => {
         const proposal = await proposeFromDev(deps, actor, projectId);
         const releases = await evaluateReleases(deps, actor, projectId, {
           waitForPreviewMs: deps.previewWaitMs ?? PREVIEW_WAIT_MS,
+          summary: proposal && summary ? { number: proposal.number, text: summary } : null,
         });
         const current = proposal ? releases.find((r) => r.number === proposal.number) : null;
         const failed = current?.guards.filter((g) => !g.passed).map((g) => g.guard) ?? [];
@@ -1279,6 +1285,48 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         await requestRollback(deps, actor, projectId, reason);
         return { requested: true };
       }),
+  );
+
+  // The project's path inside the chat (036): an app where the host shows apps, text elsewhere.
+  server.registerResource(
+    'project-path',
+    PATH_VIEW_URI,
+    {
+      mimeType: APP_MIME,
+      description: "The project's path: AI, sandbox, code, rule, hosting, database.",
+    },
+    async () => ({ contents: [{ uri: PATH_VIEW_URI, mimeType: APP_MIME, text: PATH_VIEW_HTML }] }),
+  );
+  server.registerTool(
+    'show_project',
+    {
+      description:
+        "Shows the person their project's path, live: their AI, the sandbox, their code, the release rule, their hosting and their database, each with its state now, and what needs them (a release waiting, production down). Use it when they ask where things stand.",
+      inputSchema: { projectId: z.string() },
+      annotations: read,
+      _meta: {
+        ui: { resourceUri: PATH_VIEW_URI },
+        'ui/resourceUri': PATH_VIEW_URI,
+        'openai/outputTemplate': PATH_VIEW_URI,
+      },
+    },
+    async ({ projectId }) => {
+      try {
+        const path = await projectPath(deps, actor, projectId);
+        const name = await withOrganization(deps.pool, actor.organizationId, (client) =>
+          client
+            .query<{ name: string }>('SELECT name FROM projects WHERE id = $1', [projectId])
+            .then((r) => r.rows[0]?.name ?? ''),
+        );
+        const structured = { project: name, ...path };
+        return {
+          structuredContent: structured,
+          content: [{ type: 'text' as const, text: JSON.stringify(structured, null, 2) }],
+        };
+      } catch (error) {
+        return guard(() => Promise.reject(error));
+      }
+    },
   );
 
   return server;
