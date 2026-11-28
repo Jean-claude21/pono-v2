@@ -1,6 +1,6 @@
 /**
  * The console is the browser's, the agents' and the providers' only origin: `/auth/*`, `/v1/*`,
- * `/mcp`, and the signed webhooks (`/hooks/*`, `/billing/webhook`, `/billing/chariow`) go to the API as they are, so the
+ * `/mcp`, the shared preview links (`/s/*`, 035), and the signed webhooks (`/hooks/*`, `/billing/webhook`, `/billing/chariow`) go to the API as they are, so the
  * session cookie is the console's own (SameSite=Lax, HttpOnly).
  */
 const API_URL = process.env.PONO_API_URL ?? 'http://localhost:8787';
@@ -12,6 +12,7 @@ export function isApiPath(pathname: string): boolean {
     pathname.startsWith('/oauth/') ||
     pathname.startsWith('/.well-known/oauth-') ||
     pathname === '/mcp' ||
+    pathname.startsWith('/s/') ||
     pathname.startsWith('/hooks/') ||
     pathname === '/billing/webhook' ||
     pathname === '/billing/chariow'
