@@ -32,7 +32,8 @@ import { serverRoutes, serversUsage, type ProjectServerHost } from './features/s
 import { usageRoutes, type InternalUsage, type UsageSource } from './features/usage/index.js';
 import type { AppEnv } from './platform/context.js';
 import { ping, type Pool } from './platform/db.js';
-import { AppError, errorBody } from './platform/errors.js';
+import { AppError, errorBody, fromProviderError } from './platform/errors.js';
+import { ProviderError } from './platform/http.js';
 import { reportError } from './platform/monitor.js';
 import type { Sealer } from './platform/secrets.js';
 
@@ -68,6 +69,8 @@ export interface AppDeps {
   webhookSecret?: string;
   /** Requests per minute and per caller; tests raise them. */
   rateLimits?: { auth: number; v1: number; mcp: number };
+  /** How long a proposal waits for its preview (ms); tests: none. */
+  previewWaitMs?: number;
   now: () => Date;
 }
 
@@ -131,6 +134,11 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
       return c.redirect('/');
     if (error instanceof AppError)
       return c.json(errorBody(error.code, error.message, error.detail), error.status);
+    // A provider's refusal: said with the service and what to do, never as « internal ».
+    if (error instanceof ProviderError) {
+      const answer = fromProviderError(error);
+      return c.json(errorBody(answer.code, answer.message, answer.detail), answer.status);
+    }
     // An error nobody expected: logged, and sent to the tracker with the route, never the request.
     reportError(error, {
       where: 'api',

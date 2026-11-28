@@ -20,14 +20,23 @@ interface Release {
   guards: GuardResult[];
   status: string;
   createdAt: string;
+  live: 'checking' | 'live' | 'not_live' | null;
 }
 
 interface ReleasesView {
   mode: 'ask' | 'auto' | 'bypass';
   modeUntil: string | null;
   protection: string;
+  /** Whether an earlier production version exists to go back to. */
+  canRollBack: boolean;
   releases: Release[];
 }
+
+const LIVE = {
+  checking: m.releases_live_checking,
+  live: m.releases_live_live,
+  not_live: m.releases_live_not_live,
+} as const;
 
 const MODES = [
   ['ask', m.mode_ask, m.mode_ask_body],
@@ -41,15 +50,24 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
   const [hours, setHours] = useState(24);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   if (!data.result?.ok) return null;
-  const { mode, modeUntil, protection, releases } = data.result.data;
+  const { mode, modeUntil, protection, canRollBack, releases } = data.result.data;
 
   const act = async (path: string, method = 'POST', body?: unknown) => {
     setBusy(true);
     setError(null);
-    const result = await api(path, { method, ...(body === undefined ? {} : { body }) });
+    setNotice(null);
+    const result = await api<{ commit?: string | null } | null>(path, {
+      method,
+      ...(body === undefined ? {} : { body }),
+    });
     setBusy(false);
     if (!result.ok) setError(label('error', result.error.code));
+    else if (path.endsWith('/rollback'))
+      setNotice(
+        m.releases_rolled_back({ commit: result.data?.commit ? ` (${result.data.commit})` : '' }),
+      );
     data.reload();
   };
 
@@ -78,20 +96,23 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
               {m.releases_protect()}
             </button>
           )}
-          <button
-            type="button"
-            className="btn btn-danger btn-xs"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm(m.releases_rollback_confirm()))
-                void act(`/v1/projects/${projectId}/rollback`);
-            }}
-          >
-            {m.releases_rollback()}
-          </button>
+          {canRollBack && (
+            <button
+              type="button"
+              className="btn btn-danger btn-xs"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm(m.releases_rollback_confirm()))
+                  void act(`/v1/projects/${projectId}/rollback`);
+              }}
+            >
+              {m.releases_rollback()}
+            </button>
+          )}
         </div>
       </div>
       {error && <p className="notice warning">{error}</p>}
+      {notice && <p className="notice healthy">{notice}</p>}
 
       <fieldset className="choices">
         {MODES.map(([id, name, body]) => (
@@ -143,6 +164,7 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
               <div>
                 <span className="mono-label">
                   #{r.number} · {label('verdict', r.verdict)} · {label('releaseStatus', r.status)}
+                  {r.live ? ` · ${LIVE[r.live]()}` : ''}
                 </span>
                 <h3>{r.title}</h3>
                 <p className="mute">

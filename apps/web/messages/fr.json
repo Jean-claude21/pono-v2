@@ -925,5 +925,21 @@
   "project_online_no_hosting": "Relie d’abord un hébergeur (Netlify ou Vercel) dans Services connectés : Pono y créera le site.",
   "error_code_host_permission_missing": "GitHub refuse d’ajouter la clé de lecture : l’application Pono a besoin de la permission « Administration » sur ce dépôt. Accepte la mise à jour des permissions dans GitHub, puis recommence.",
   "error_hosting_name_taken": "Aucun nom libre n’a été trouvé chez l’hébergeur : réessaie.",
-  "action_project_site_created": "Site de production créé"
+  "action_project_site_created": "Site de production créé",
+  "error_provider_permission": "Un service relié refuse : il manque un droit à sa connexion. Reconnecte-le ou accorde la permission demandée dans Services connectés.",
+  "error_provider_not_found": "Le service relié ne trouve plus ce qui était demandé (supprimé ou renommé ?).",
+  "error_provider_conflict": "Le service relié a refusé car son état a changé entre-temps : actualise, puis réessaie.",
+  "error_provider_rate_limited": "Le service relié demande de ralentir : réessaie dans une minute.",
+  "error_provider_unavailable": "Le service relié a un problème de son côté : réessaie dans quelques minutes.",
+  "error_provider_unreachable": "Le service relié n’a pas répondu à temps : réessaie dans quelques minutes.",
+  "error_release_conflict": "dev et la production ont changé les mêmes lignes. Propose à nouveau : Pono réaligne dev quand seules ses propres mises en ligne diffèrent ; sinon, demande à ton IA de résoudre le conflit.",
+  "error_release_diverged": "La production contient des changements faits hors de Pono, que dev n’a pas. Demande à ton IA de les récupérer dans dev, puis propose à nouveau.",
+  "error_release_merge_failed": "La fusion a été refusée : la proposition a peut-être changé. Propose à nouveau pour la relire.",
+  "error_release_no_previous": "Il n’y a pas encore de version précédente en ligne vers laquelle revenir.",
+  "error_release_no_hosting": "Ce projet n’a pas encore de site en ligne.",
+  "releases_rolled_back": "Version précédente remise en ligne{commit}.",
+  "releases_live_checking": "vérification en ligne",
+  "releases_live_live": "en ligne",
+  "releases_live_not_live": "construction échouée",
+  "releases_first_build": "La production sera construite à ta première mise en ligne validée : la démonstration du modèle n’est jamais publiée."
 }

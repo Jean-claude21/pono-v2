@@ -44,7 +44,16 @@ export async function fetchJson<T>(fetchImpl: Fetch, request: JsonRequest): Prom
     throw new ProviderError(request.provider, null, `No answer: ${(error as Error).name}`);
   }
   if (!response.ok) {
-    throw new ProviderError(request.provider, response.status, `Answered ${response.status}`);
+    throw new ProviderError(
+      request.provider,
+      response.status,
+      `${request.provider} answered ${response.status}`,
+    );
   }
-  return (await response.json()) as T;
+  // A success without a body (204, or an empty 200/202): the caller asked for an action, not data.
+  // Reading it as JSON would turn a done action into an « internal » error.
+  if (response.status === 204 || response.status === 205) return undefined as T;
+  const text = await response.text();
+  if (!text.trim()) return undefined as T;
+  return JSON.parse(text) as T;
 }

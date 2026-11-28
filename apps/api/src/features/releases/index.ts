@@ -44,6 +44,8 @@ export interface ReleaseView {
   status: string;
   createdAt: string;
   decidedAt: string | null;
+  /** Whether production serves it once merged: checking, live, not_live (034). */
+  live: string | null;
 }
 
 interface ReleaseRow {
@@ -60,6 +62,7 @@ interface ReleaseRow {
   status: string;
   created_at: Date;
   decided_at: Date | null;
+  live: string | null;
 }
 
 function view(r: ReleaseRow): ReleaseView {
@@ -76,6 +79,7 @@ function view(r: ReleaseRow): ReleaseView {
     status: r.status,
     createdAt: r.created_at.toISOString(),
     decidedAt: r.decided_at?.toISOString() ?? null,
+    live: r.live ?? null,
   };
 }
 
@@ -124,6 +128,17 @@ async function tools(
 }
 
 /**
+ * Whether a production commit is a release Pono merged: GitHub's merge commit (« Merge pull
+ * request #12 »), an older squash (« Release dev (#12) »), or Pono's own realignment.
+ */
+export function isPonoRelease(message: string, merged: Set<number>): boolean {
+  if (/^chore: bring \S+ back into \S+'s history \(Pono/u.test(message)) return true;
+  const n =
+    /^Merge pull request #(\d+)\b/u.exec(message)?.[1] ?? /\(#(\d+)\)\s*$/u.exec(message)?.[1];
+  return n !== undefined && merged.has(Number(n));
+}
+
+/**
  * Opens the proposal `dev` → the production branch, or finds the one open (D-039): an agent in a
  * chat pushes to `dev` through Pono and has no other way to propose it. Null when `dev` holds
  * nothing production lacks. Pono only proposes; what ships stays the release rule's.
@@ -138,6 +153,49 @@ export async function proposeFromDev(
   );
   const { host, code } = await tools(deps, actor, p);
   if (!host.openProposal || p.default_branch === 'dev') return null;
+  if (host.compareBranches) {
+    let diff = await host.compareBranches(code, p.repository, p.default_branch, 'dev');
+    if (diff.behindBy > 0) {
+      // Production holds commits dev lacks. When every one of them is a release Pono merged (an
+      // earlier squash, a merge commit), dev is brought back into production's history without
+      // touching a file. Anything else came from elsewhere: a person decides.
+      const merged = await withOrganization(deps.pool, actor.organizationId, (client) =>
+        client
+          .query<{
+            number: number;
+          }>("SELECT DISTINCT number FROM releases WHERE project_id = $1 AND status = 'merged'", [
+            p.id,
+          ])
+          .then((r) => new Set(r.rows.map((x) => x.number))),
+      );
+      const foreign = diff.baseOnly.filter((c) => !isPonoRelease(c.message, merged));
+      if (foreign.length > 0 || diff.baseOnly.length < diff.behindBy || !host.realignBranch)
+        throw new AppError(
+          'release.diverged',
+          409,
+          'Production holds changes that dev does not have (made outside Pono). Bring them into dev first: pull_changes, then push_changes.',
+          {
+            commits: foreign
+              .slice(0, 5)
+              .map((c) => ({ sha: c.sha.slice(0, 7), message: c.message })),
+          },
+        );
+      const head = await host.realignBranch(code, p.repository, 'dev', p.default_branch);
+      await withOrganization(deps.pool, actor.organizationId, (client) =>
+        record(client, {
+          organizationId: actor.organizationId,
+          projectId: p.id,
+          action: 'dev.realigned',
+          actorPerson: actor.personId,
+          channel: actor.channel,
+          detail: { head: head.slice(0, 7), releases: diff.baseOnly.length },
+        }),
+      );
+      diff = await host.compareBranches(code, p.repository, p.default_branch, 'dev');
+    }
+    // Nothing production lacks, or the same files under another history: nothing to release.
+    if (diff.aheadBy === 0 || diff.filesChanged === 0) return null;
+  }
   const opened = await host.openProposal(code, p.repository, {
     base: p.default_branch,
     branch: 'dev',
@@ -166,6 +224,7 @@ export async function evaluateReleases(
   deps: ProjectsDeps,
   actor: Actor,
   projectId: string,
+  options: { waitForPreviewMs?: number } = {},
 ): Promise<ReleaseView[]> {
   const p = await withOrganization(deps.pool, actor.organizationId, (client) =>
     project(client, projectId),
@@ -173,10 +232,26 @@ export async function evaluateReleases(
   const mode = modeInForce(p, deps.now());
   const { host, code, hosting, hostingCred } = await tools(deps, actor, p);
   const proposals = await host.listProposals(code, p.repository, p.default_branch);
-  const deployments =
+  const readDeployments = () =>
     hosting && hostingCred && p.hosting_ref
-      ? await hosting.deployments(hostingCred, p.hosting_ref).catch(() => [])
-      : [];
+      ? hosting.deployments(hostingCred, p.hosting_ref).catch(() => [])
+      : Promise.resolve([]);
+  let deployments = await readDeployments();
+  // Asked by a person or an agent right after a push: the preview of that commit is usually a
+  // minute away. Wait for it a little (reading the hosting, never the database) rather than refuse.
+  const deadline = Date.now() + (options.waitForPreviewMs ?? 0);
+  const previewOf = (sha: string) =>
+    deployments.find((d) => d.environment === 'preview' && d.commitSha === sha) ?? null;
+  while (
+    Date.now() < deadline &&
+    proposals.some((x) => {
+      const d = previewOf(x.headSha);
+      return !d || d.status === 'building';
+    })
+  ) {
+    await new Promise((r) => setTimeout(r, 5000));
+    deployments = await readDeployments();
+  }
 
   for (const proposal of proposals) {
     const known = await withOrganization(deps.pool, actor.organizationId, (client) =>
@@ -191,9 +266,7 @@ export async function evaluateReleases(
     const manifest = await host
       .fileAt(code, p.repository, 'pono.yaml', proposal.headSha)
       .catch(() => null);
-    const preview =
-      deployments.find((d) => d.environment === 'preview' && d.commitSha === proposal.headSha) ??
-      null;
+    const preview = previewOf(proposal.headSha);
     const guards = [
       secretsGuard(files),
       migrationsGuard(files, declaredDestructions(manifest)),
@@ -243,8 +316,11 @@ export async function evaluateReleases(
       });
       return rows[0]!.id;
     });
-    const description =
-      v === 'refused'
+    // Refused only because the preview is still building: pending on the code host, read again.
+    const onlyPreview = v === 'refused' && waitedForPreview({ verdict: v, guards });
+    const description = onlyPreview
+      ? 'Waiting for the preview to build'
+      : v === 'refused'
         ? `Refused: ${guards
             .filter((g) => !g.passed)
             .map((g) => g.guard)
@@ -256,7 +332,13 @@ export async function evaluateReleases(
       code,
       p.repository,
       proposal.headSha,
-      v === 'refused' ? 'failure' : step === 'waiting' ? 'pending' : 'success',
+      onlyPreview
+        ? 'pending'
+        : v === 'refused'
+          ? 'failure'
+          : step === 'waiting'
+            ? 'pending'
+            : 'success',
       description,
     );
     if (step === 'ship')
@@ -283,24 +365,39 @@ async function ship(
     'success',
     decidedBy ? 'Validated by a person' : 'Shipped by the project mode',
   );
+  let merged: { sha: string | null };
   try {
-    await host.merge(code, p.repository, number, sha);
-  } catch {
+    merged = await host.merge(code, p.repository, number, sha);
+  } catch (error) {
     await withOrganization(deps.pool, actor.organizationId, (client) =>
       client.query("UPDATE releases SET status = 'failed', decided_at = now() WHERE id = $1", [
         releaseId,
       ]),
     );
+    // Say why: a conflict, a head that moved, or the code host's own refusal.
+    const state = await host.proposalState?.(code, p.repository, number).catch(() => null);
+    if (state === 'dirty')
+      throw new AppError(
+        'release.conflict',
+        409,
+        'dev and production changed the same lines. Propose again: Pono brings dev back into production when only its own releases differ; otherwise pull_changes, fix the conflict, push_changes.',
+        { number },
+      );
+    const status = (error as { status?: number | null }).status ?? null;
     throw new AppError(
       'release.merge_failed',
       409,
-      'The code host refused the merge (the head may have moved).',
+      `The code host refused the merge${status ? ` (${status})` : ''}: the proposal may have changed since it was evaluated. Propose again to read it anew.`,
+      { number, status, ...(state ? { state } : {}) },
     );
   }
+  // dev follows production to its merge commit, so the next proposal starts from what is live.
+  if (merged.sha && host.fastForward)
+    await host.fastForward(code, p.repository, 'dev', merged.sha).catch(() => false);
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     await client.query(
-      "UPDATE releases SET status = 'merged', decided_by = $2, decided_at = now() WHERE id = $1",
-      [releaseId, decidedBy],
+      "UPDATE releases SET status = 'merged', decided_by = $2, decided_at = now(), merged_sha = $3, live = 'checking' WHERE id = $1",
+      [releaseId, decidedBy, merged.sha],
     );
     await record(client, {
       organizationId: actor.organizationId,
@@ -470,7 +567,7 @@ export async function rollbackProduction(
   deps: ProjectsDeps,
   actor: Actor,
   projectId: string,
-): Promise<void> {
+): Promise<{ commit: string | null }> {
   personOnly(actor);
   const p = await withOrganization(deps.pool, actor.organizationId, (client) =>
     project(client, projectId),
@@ -478,7 +575,19 @@ export async function rollbackProduction(
   const { hosting, hostingCred } = await tools(deps, actor, p);
   if (!hosting || !hostingCred || !p.hosting_ref)
     throw new AppError('release.no_hosting', 409, 'This project has no hosting to roll back.');
-  await hosting.rollback(hostingCred, p.hosting_ref);
+  let back: { commitSha: string | null } | void;
+  try {
+    back = await hosting.rollback(hostingCred, p.hosting_ref);
+  } catch (error) {
+    if ((error as { status?: number }).status === 409)
+      throw new AppError(
+        'release.no_previous',
+        409,
+        'There is no earlier version online to go back to yet.',
+      );
+    throw error;
+  }
+  const commit = back?.commitSha?.slice(0, 7) ?? null;
   await withOrganization(deps.pool, actor.organizationId, (client) =>
     record(client, {
       organizationId: actor.organizationId,
@@ -486,8 +595,73 @@ export async function rollbackProduction(
       action: 'release.rolled_back',
       actorPerson: actor.personId,
       channel: actor.channel,
+      detail: commit ? { commit } : {},
     }),
   );
+  return { commit };
+}
+
+/**
+ * Whether production serves each merged release (034): a release is done when production builds
+ * its merge commit, not when the code host merges it. Read from the hosting's deployments when the
+ * releases are read (console, agent) and by the periodic task; one read of the hosting, no loop.
+ * A failed production build says so with an alert (the hosting keeps the previous version online).
+ */
+export async function verifyLive(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ checked: number; canRollBack: boolean }> {
+  const { p, pending } = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await project(client, projectId);
+    const { rows } = await client.query<{ id: string; number: number; merged_sha: string }>(
+      "SELECT id, number, merged_sha FROM releases WHERE project_id = $1 AND live = 'checking' AND merged_sha IS NOT NULL",
+      [projectId],
+    );
+    return { p, pending: rows };
+  });
+  if (!p.hosting_ref) return { checked: 0, canRollBack: false };
+  const { hosting, hostingCred } = await tools(deps, actor, p).catch(() => ({
+    hosting: null,
+    hostingCred: null,
+  }));
+  if (!hosting || !hostingCred) return { checked: 0, canRollBack: false };
+  const deployments = await hosting.deployments(hostingCred, p.hosting_ref).catch(() => []);
+  const production = deployments.filter((d) => d.environment === 'production');
+  const canRollBack =
+    new Set(production.filter((d) => d.status === 'succeeded').map((d) => d.commitSha)).size >= 2;
+  let checked = 0;
+  for (const r of pending) {
+    const deploy = production.find((d) => d.commitSha === r.merged_sha);
+    if (!deploy || deploy.status === 'building') continue;
+    const live = deploy.status === 'succeeded' ? 'live' : 'not_live';
+    checked++;
+    await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      await client.query('UPDATE releases SET live = $2, live_checked_at = now() WHERE id = $1', [
+        r.id,
+        live,
+      ]);
+      await record(client, {
+        organizationId: actor.organizationId,
+        projectId,
+        action: live === 'live' ? 'release.live' : 'release.not_live',
+        actorPerson: null,
+        channel: 'system',
+        detail: { number: r.number },
+      });
+      if (live === 'not_live')
+        await client.query(
+          `INSERT INTO alerts (organization_id, key, kind, level, detail) VALUES ($1, $2, 'release', 'bad', $3)
+           ON CONFLICT (organization_id, key) WHERE resolved_at IS NULL DO UPDATE SET detail = excluded.detail`,
+          [
+            actor.organizationId,
+            `not-live:${projectId}`,
+            { projectId, number: r.number, reason: 'production_build_failed' },
+          ],
+        );
+    });
+  }
+  return { checked, canRollBack };
 }
 
 /** An agent may ask for a rollback; a person decides (it waits as an alert). */
@@ -514,6 +688,9 @@ export async function requestRollback(
     });
   });
 }
+
+/** How long a proposal asked by a person or an agent waits for its preview before refusing. */
+export const PREVIEW_WAIT_MS = 45_000;
 
 /** How long after an automatic merge Pono watches production and rolls back by itself. */
 export const AUTO_ROLLBACK_WINDOW_MS = 60 * 60 * 1000;
@@ -581,6 +758,7 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
   return (
     new Hono<AppEnv>()
       .get('/projects/:id/releases', async (c) => {
+        const { canRollBack } = await verifyLive(deps, c.var.actor, c.req.param('id'));
         const releases = await listReleases(deps, c.var.actor, c.req.param('id'));
         const p = await withOrganization(deps.pool, c.var.actor.organizationId, (client) =>
           client.query<{
@@ -597,6 +775,7 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
           mode: modeInForce(row, deps.now()),
           modeUntil: row.release_mode_until?.toISOString() ?? null,
           protection: row.production_protection,
+          canRollBack,
           releases,
         });
       })
@@ -605,7 +784,9 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
         const proposal = await proposeFromDev(deps, c.var.actor, c.req.param('id'));
         return c.json({
           proposal,
-          releases: await evaluateReleases(deps, c.var.actor, c.req.param('id')),
+          releases: await evaluateReleases(deps, c.var.actor, c.req.param('id'), {
+            waitForPreviewMs: deps.previewWaitMs ?? PREVIEW_WAIT_MS,
+          }),
         });
       })
       .post('/releases/:id/approve', async (c) => {
@@ -631,9 +812,8 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
       .post('/projects/:id/protect', async (c) =>
         c.json({ protection: await protectProduction(deps, c.var.actor, c.req.param('id')) }),
       )
-      .post('/projects/:id/rollback', async (c) => {
-        await rollbackProduction(deps, c.var.actor, c.req.param('id'));
-        return c.body(null, 204);
-      })
+      .post('/projects/:id/rollback', async (c) =>
+        c.json(await rollbackProduction(deps, c.var.actor, c.req.param('id'))),
+      )
   );
 }

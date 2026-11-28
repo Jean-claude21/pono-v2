@@ -4,10 +4,12 @@ import type { Context } from 'hono';
 import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
-import { AppError, errorBody } from '../../platform/errors.js';
+import { AppError, errorBody, fromProviderError } from '../../platform/errors.js';
+import { ProviderError } from '../../platform/http.js';
 import { hashToken } from '../../platform/secrets.js';
 import {
   catalogFor,
+  resolveTemplate,
   createSkill,
   createTemplate,
   proposeSharing,
@@ -41,6 +43,8 @@ import {
   listReleases,
   proposeFromDev,
   requestRollback,
+  verifyLive,
+  PREVIEW_WAIT_MS,
 } from '../releases/index.js';
 import {
   backupServer,
@@ -52,7 +56,14 @@ import {
   wakeServer,
 } from '../servers/index.js';
 import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
-import { connectUrl, MISSING_BY_CODE, whatIsMissing } from './needs.js';
+import {
+  connectUrl,
+  GOAL_OF_NEED,
+  GOALS,
+  MISSING_BY_CODE,
+  whatIsMissing,
+  type Goal,
+} from './needs.js';
 import { mcpUnauthorized } from './oauth.js';
 import { recognize, type Candidate } from './recognize.js';
 
@@ -117,6 +128,10 @@ async function guard(work: () => Promise<unknown>): Promise<Text> {
           }
         : error.detail;
       return { ...json(errorBody(error.code, error.message, detail)), isError: true };
+    }
+    if (error instanceof ProviderError) {
+      const answer = fromProviderError(error);
+      return { ...json(errorBody(answer.code, answer.message, answer.detail)), isError: true };
     }
     throw error;
   }
@@ -889,20 +904,52 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'what_is_missing',
     {
       description:
-        'Before an action, what the person must still connect: for code, preview, publish (put online), database, visits or ai. When something is missing, tell the person in plain words what it is for, give the link, wait, then continue. Never ask for a key in the chat.',
+        "Before an action, what the person must still connect or give: for code, preview, publish (put online), database, visits, ai, emails (a contact form, confirmations) or payments. Without a goal but with a project, everything that project's template needs is checked at once. When something is missing, tell the person in plain words what it is for, give the link (or ask for the key with request_variable), then continue. Never ask for a key in the chat.",
       inputSchema: {
-        goal: z.enum(['code', 'preview', 'publish', 'database', 'visits', 'ai']),
+        goal: z.enum(GOALS).optional(),
+        projectId: z.string().optional(),
       },
       annotations: read,
     },
-    async ({ goal }) =>
-      guard(() =>
-        whatIsMissing(
-          { pool: deps.pool, connectable: deps.connectable, publicUrl: deps.publicUrl },
-          actor,
-          goal,
-        ),
-      ),
+    async ({ goal, projectId }) =>
+      guard(async () => {
+        const read = (g: Goal) =>
+          whatIsMissing(
+            { pool: deps.pool, connectable: deps.connectable, publicUrl: deps.publicUrl },
+            actor,
+            g,
+            projectId,
+          );
+        if (goal) return read(goal);
+        // No goal: publish, plus everything the project's template asks for.
+        const template = projectId
+          ? await withOrganization(deps.pool, actor.organizationId, (client) =>
+              client
+                .query<{ template: string | null }>(
+                  "SELECT detail->>'template' AS template FROM journal WHERE project_id = $1 AND action = 'project.launched' ORDER BY created_at DESC LIMIT 1",
+                  [projectId],
+                )
+                .then((r) => r.rows[0]?.template ?? null),
+            )
+          : null;
+        const needs = template
+          ? (resolveTemplate((await catalog()).templates, template)?.needs ?? [])
+          : [];
+        const goals = [
+          ...new Set<Goal>(['publish', ...needs.map((n) => GOAL_OF_NEED[n]).filter((g) => !!g)]),
+        ];
+        const results = await Promise.all(goals.map(read));
+        const missing = results.flatMap((r) => r.missing);
+        return {
+          goals,
+          ready: missing.length === 0,
+          connected: results[0]?.connected ?? [],
+          missing,
+          say:
+            results.find((r) => !r.ready)?.say ??
+            'Everything this project needs is connected and given.',
+        };
+      }),
   );
 
   server.registerTool(
@@ -987,11 +1034,16 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   server.registerTool(
     'list_releases',
     {
-      description: "A project's proposals and their verdicts.",
+      description:
+        "A project's proposals, their verdicts, and whether production serves each merged one (live: checking, live, not_live).",
       inputSchema: { projectId: z.string() },
       annotations: read,
     },
-    async ({ projectId }) => guard(() => listReleases(deps, actor, projectId)),
+    async ({ projectId }) =>
+      guard(async () => {
+        await verifyLive(deps, actor, projectId);
+        return listReleases(deps, actor, projectId);
+      }),
   );
 
   server.registerTool(
@@ -1079,7 +1131,9 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     async ({ projectId }) =>
       acting(async () => ({
         proposal: await proposeFromDev(deps, actor, projectId),
-        releases: await evaluateReleases(deps, actor, projectId),
+        releases: await evaluateReleases(deps, actor, projectId, {
+          waitForPreviewMs: deps.previewWaitMs ?? PREVIEW_WAIT_MS,
+        }),
       })),
   );
 

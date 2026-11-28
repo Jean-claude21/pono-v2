@@ -349,13 +349,109 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
       });
     },
     async merge(token, fullName, number, sha) {
-      await fetchJson(fetchImpl, {
+      // A merge commit, never a squash: the proposed branch stays in production's history, so the
+      // next proposal from the same branch does not conflict with this one.
+      const merged = await fetchJson<{ sha?: string } | undefined>(fetchImpl, {
         provider: ID,
         url: `${API}/repos/${fullName}/pulls/${number}/merge`,
         method: 'PUT',
         headers: headers(token),
-        body: { sha, merge_method: 'squash' },
+        body: { sha, merge_method: 'merge' },
       });
+      return { sha: merged?.sha ?? null };
+    },
+    async proposalState(token, fullName, number) {
+      // GitHub computes mergeability in the background: a first read may answer null.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const pull = await fetchJson<{ mergeable_state?: string | null }>(fetchImpl, {
+          provider: ID,
+          url: `${API}/repos/${fullName}/pulls/${number}`,
+          headers: headers(token),
+        });
+        if (pull.mergeable_state && pull.mergeable_state !== 'unknown') return pull.mergeable_state;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      return null;
+    },
+    async compareBranches(token, fullName, base, head) {
+      const ahead = await fetchJson<{
+        ahead_by: number;
+        behind_by: number;
+        files?: unknown[];
+      }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=1`,
+        headers: headers(token),
+      });
+      let baseOnly: { sha: string; message: string }[] = [];
+      if (ahead.behind_by > 0) {
+        const back = await fetchJson<{ commits: { sha: string; commit: { message: string } }[] }>(
+          fetchImpl,
+          {
+            provider: ID,
+            url: `${API}/repos/${fullName}/compare/${encodeURIComponent(head)}...${encodeURIComponent(base)}?per_page=50`,
+            headers: headers(token),
+          },
+        );
+        baseOnly = back.commits
+          .map((c) => ({ sha: c.sha, message: c.commit.message.split('\n')[0] ?? '' }))
+          .reverse();
+      }
+      return {
+        aheadBy: ahead.ahead_by,
+        behindBy: ahead.behind_by,
+        filesChanged: ahead.files?.length ?? 0,
+        baseOnly,
+      };
+    },
+    async realignBranch(token, fullName, branch, onto) {
+      const ref = (b: string) =>
+        fetchJson<{ object: { sha: string } }>(fetchImpl, {
+          provider: ID,
+          url: `${API}/repos/${fullName}/git/ref/heads/${encodeURIComponent(b)}`,
+          headers: headers(token),
+        });
+      const [head, base] = await Promise.all([ref(branch), ref(onto)]);
+      const commit = await fetchJson<{ tree: { sha: string } }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/git/commits/${head.object.sha}`,
+        headers: headers(token),
+      });
+      const merge = await fetchJson<{ sha: string }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/git/commits`,
+        method: 'POST',
+        headers: headers(token),
+        body: {
+          message: `chore: bring ${branch} back into ${onto}'s history (Pono, no file changed)`,
+          tree: commit.tree.sha,
+          parents: [head.object.sha, base.object.sha],
+        },
+      });
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/git/refs/heads/${encodeURIComponent(branch)}`,
+        method: 'PATCH',
+        headers: headers(token),
+        body: { sha: merge.sha, force: false },
+      });
+      return merge.sha;
+    },
+    async fastForward(token, fullName, branch, sha) {
+      try {
+        await fetchJson(fetchImpl, {
+          provider: ID,
+          url: `${API}/repos/${fullName}/git/refs/heads/${encodeURIComponent(branch)}`,
+          method: 'PATCH',
+          headers: headers(token),
+          body: { sha, force: false },
+        });
+        return true;
+      } catch (error) {
+        // 422: not a fast-forward (the branch moved on meanwhile); nothing is forced.
+        if (error instanceof ProviderError && error.status === 422) return false;
+        throw error;
+      }
     },
     async protect(token, fullName, branch) {
       try {
