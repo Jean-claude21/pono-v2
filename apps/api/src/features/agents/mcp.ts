@@ -25,8 +25,10 @@ import {
   devStatus,
   jobOutput,
   LIMITS,
-  previewLink,
   previewShot,
+  shareLink,
+  changedFiles,
+  reviewDesign,
   pullChanges,
   pushChanges,
   runOn,
@@ -102,7 +104,19 @@ else (a client, a friend), share_preview gives a link that lasts the hours chose
 step (a migration, a large rewrite, deleting files), call backup_server: a restore point the person
 can return to from the console. You never restore yourself. When run_command answers blocked, the
 server's network is limited: tell the person which domain is needed and that they add it in the
-project's Network card (get_network shows what is allowed).`;
+project's Network card (get_network shows what is allowed).
+
+Quality (035). At launch, pass brief: a summary of the whole conversation, not only the last
+message; it becomes PRODUCT.md, and you read PRODUCT.md whenever you resume a project. Before any
+visible change, read the impeccable and frontend-design skills with get_skill: real web fonts, a
+palette and a layout specific to the subject, never the browser defaults. Replace all of a
+template's demonstration (its name, figures, examples) with what the person said; never invent
+figures, reviews, clients or promises. After a visible change, call review_design (desktop and
+mobile) and fix its findings before showing the person. Answers often carry next: follow it.
+
+Never install a browser or a tool to look at the page, and never build an address yourself: the
+only addresses you give are the ones Pono answers (previewUrl, share_preview, productionUrl). When a
+tool refuses, say what its answer says (the service, the reason, the gesture), never guess.`;
 
 type Text = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
@@ -283,6 +297,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             description: known.find((c) => c.name === s.name)?.description ?? '',
           })),
           next: [
+            'Read PRODUCT.md first (read_file once dev runs): it is the brief of this project, from the person; when it is missing, ask them who it is for, what it must do and its tone, and write it.',
             'Read each active skill with get_skill before changing code; the repository’s own conventions (CLAUDE.md, AGENTS.md, the local skills folder) come first.',
             manifest.status === 'proposed'
               ? 'pono.yaml is proposed in a pull request: tell the person to complete and merge it.'
@@ -449,7 +464,18 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       inputSchema: { projectId: z.string(), message: z.string().min(1).max(200) },
       annotations: act,
     },
-    async ({ projectId, message }) => acting(() => pushChanges(deps, actor, projectId, message)),
+    async ({ projectId, message }) =>
+      acting(async () => {
+        const pushed = await pushChanges(deps, actor, projectId, message);
+        return {
+          ...pushed,
+          next: pushed.pushed
+            ? 'Saved on dev. When the person wants it online, call propose_release: what ships follows their rule.'
+            : pushed.findings?.length
+              ? 'Nothing was pushed: remove each finding (never the value in the chat), then push again.'
+              : 'Nothing changed on the server since the last push.',
+        };
+      }),
   );
 
   const project = {
@@ -510,6 +536,49 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
+    'review_design',
+    {
+      description:
+        "Looks at a page of the preview as the person will: a desktop and a mobile capture taken by the browser on the project's server, the console errors, and the findings a person notices first (the browser's default fonts, a page wider than the phone, images without text, no title or description, the template's demonstration still there). Fix the findings, then call it again. Never install a browser yourself and never build an address for a capture: this tool is the way to look.",
+      inputSchema: { ...project, path: z.string().max(300).default('/') },
+      annotations: read,
+    },
+    async ({ projectId, path }) => {
+      try {
+        const review = await reviewDesign(deps, actor, projectId, path);
+        return {
+          content: [
+            ...review.shots.map((s) => ({
+              type: 'image' as const,
+              data: s.image,
+              mimeType: 'image/jpeg',
+            })),
+            {
+              type: 'text' as const,
+              text: JSON.stringify(
+                {
+                  path,
+                  pages: review.shots.map((s) => ({
+                    device: s.device,
+                    status: s.status,
+                    consoleErrors: s.errors,
+                  })),
+                  findings: review.findings,
+                  say: review.say,
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (error) {
+        return guard(() => Promise.reject(error));
+      }
+    },
+  );
+
+  server.registerTool(
     'share_preview',
     {
       description:
@@ -517,7 +586,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       inputSchema: { ...project, hours: z.number().int().min(1).max(168).default(24) },
       annotations: act,
     },
-    async ({ projectId, hours }) => acting(() => previewLink(deps, actor, projectId, hours)),
+    async ({ projectId, hours }) => acting(() => shareLink(deps, actor, projectId, hours)),
   );
 
   server.registerTool(
@@ -611,33 +680,37 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'search_code',
     {
       description:
-        'Lines that match a regular expression in the repository, with file and line number. Narrow with a folder or a glob.',
+        'Lines that match a regular expression in the repository, with file and line number. Narrow with a folder or a glob. pattern (or query) is the expression.',
       inputSchema: {
         ...project,
-        pattern: z.string().min(1).max(500),
+        pattern: z.string().min(1).max(500).optional(),
+        query: z.string().min(1).max(500).optional(),
         path: z.string().optional(),
         glob: z.string().optional(),
         ignoreCase: z.boolean().default(false),
       },
       annotations: read,
     },
-    async ({ projectId, pattern, path, glob, ignoreCase }) =>
-      guard(() =>
-        codeOn(deps, actor, projectId, {
+    async ({ projectId, pattern, query, path, glob, ignoreCase }) =>
+      guard(() => {
+        const expression = pattern ?? query;
+        if (!expression)
+          throw new AppError('request.invalid', 400, 'Give pattern: the expression to search.');
+        return codeOn(deps, actor, projectId, {
           op: 'search',
-          pattern,
+          pattern: expression,
           path: path ?? null,
           glob: glob ?? null,
           ignoreCase,
-        }),
-      ),
+        });
+      }),
   );
 
   server.registerTool(
     'edit_file',
     {
       description:
-        'Changes a file by exact replacements: each old_text must appear exactly once (or set replace_all), spaces and indentation included. All edits apply, or none. Answers the diff; dry_run shows it without writing.',
+        'Changes a file by exact replacements: each old_text must appear exactly once (or set replace_all), spaces and indentation included. Several changes go in edits; one change can also be given as old_text and new_text directly. All edits apply, or none. Answers the diff; dry_run shows it without writing.',
       inputSchema: {
         ...project,
         path: z.string(),
@@ -650,20 +723,35 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             }),
           )
           .min(1)
-          .max(50),
+          .max(50)
+          .optional(),
+        old_text: z.string().min(1).optional(),
+        new_text: z.string().optional(),
+        replace_all: z.boolean().default(false),
         dry_run: z.boolean().default(false),
       },
       annotations: act,
     },
-    async ({ projectId, path, edits, dry_run }) =>
-      acting(() =>
-        codeOn(deps, actor, projectId, {
+    async ({ projectId, path, edits, old_text, new_text, replace_all, dry_run }) =>
+      acting(() => {
+        const list =
+          edits ??
+          (old_text !== undefined && new_text !== undefined
+            ? [{ old_text, new_text, replace_all }]
+            : null);
+        if (!list)
+          throw new AppError(
+            'request.invalid',
+            400,
+            'Give edits, or old_text and new_text for a single change.',
+          );
+        return codeOn(deps, actor, projectId, {
           op: 'edit',
           path,
           dryRun: dry_run,
-          edits: edits.map((e) => ({ old: e.old_text, new: e.new_text, all: e.replace_all })),
-        }),
-      ),
+          edits: list.map((e) => ({ old: e.old_text, new: e.new_text, all: e.replace_all })),
+        });
+      }),
   );
 
   server.registerTool(
@@ -810,13 +898,22 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'check_secrets',
     {
       description:
-        'Checks files for secrets before you commit them: the same rules as the release guard. Call it on every batch of files you are about to commit; fix every finding first.',
+        'Checks files for secrets before you commit them: the same rules as the release guard. Give files, or a projectId to check everything changed on its server (push_changes runs the same check by itself). Fix every finding first.',
       inputSchema: {
-        files: z.array(z.object({ path: z.string(), content: z.string().max(500_000) })).max(200),
+        files: z
+          .array(z.object({ path: z.string(), content: z.string().max(500_000) }))
+          .max(200)
+          .optional(),
+        projectId: z.string().optional(),
       },
       annotations: read,
     },
-    async ({ files }) => guard(async () => checkSecrets(files)),
+    async ({ files, projectId }) =>
+      guard(async () => {
+        if (files) return checkSecrets(files);
+        if (projectId) return checkSecrets(await changedFiles(deps, actor, projectId));
+        throw new AppError('request.invalid', 400, 'Give files, or a projectId.');
+      }),
   );
 
   server.registerTool(
@@ -945,9 +1042,17 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           ready: missing.length === 0,
           connected: results[0]?.connected ?? [],
           missing,
-          say:
-            results.find((r) => !r.ready)?.say ??
-            'Everything this project needs is connected and given.',
+          say: missing.length
+            ? `Missing for this project: ${missing
+                .map((m) =>
+                  m.kind === 'variable'
+                    ? `${m.why} (ask for it with request_variable, for example ${m.variable?.anyOf[0] ?? ''})`
+                    : `${m.why} (connect it at ${m.connectUrl})`,
+                )
+                .join(
+                  ' ',
+                )} Tell the person in plain words, one thing at a time, and say what will not work until then.`
+            : 'Everything this project needs is connected and given.',
         };
       }),
   );
@@ -1050,10 +1155,17 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'launch_project',
     {
       description:
-        'Launches a project: a repository in the person’s account, its manifest, and its server with the template’s skills. When the plan is full, the answer names the servers: ask which one to put to sleep, then call again with sleepServerId.',
+        'Launches a project: a repository in the person’s account, its manifest, its brief (PRODUCT.md) and its server with the template’s skills. Always pass brief: a summary of the WHOLE conversation so far (who it is for, what it must do, tone and style, the content the person gave, what to avoid), not only the last message. The answer lists the next steps: follow them in order, the template is never left as it is. When the plan is full, the answer names the servers: ask which one to put to sleep, then call again with sleepServerId.',
       inputSchema: {
         template: z.string(),
         name: z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}$/),
+        brief: z
+          .string()
+          .max(8000)
+          .optional()
+          .describe(
+            'Markdown summary of the whole conversation: audience, purpose, tone, content given, what to avoid.',
+          ),
         agent: z.enum(['claude-code', 'codex', 'opencode', 'none']).default('claude-code'),
         private: z.boolean().default(true),
         sleepServerId: z.string().optional(),
@@ -1067,6 +1179,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           name: input.name,
           agent: input.agent,
           private: input.private,
+          ...(input.brief ? { brief: input.brief } : {}),
           ...(input.sleepServerId ? { sleepServerId: input.sleepServerId } : {}),
         }),
       ),
@@ -1129,12 +1242,29 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       annotations: act,
     },
     async ({ projectId }) =>
-      acting(async () => ({
-        proposal: await proposeFromDev(deps, actor, projectId),
-        releases: await evaluateReleases(deps, actor, projectId, {
+      acting(async () => {
+        const proposal = await proposeFromDev(deps, actor, projectId);
+        const releases = await evaluateReleases(deps, actor, projectId, {
           waitForPreviewMs: deps.previewWaitMs ?? PREVIEW_WAIT_MS,
-        }),
-      })),
+        });
+        const current = proposal ? releases.find((r) => r.number === proposal.number) : null;
+        const failed = current?.guards.filter((g) => !g.passed).map((g) => g.guard) ?? [];
+        return {
+          proposal,
+          releases,
+          next: !proposal
+            ? 'Nothing to put online: dev holds nothing production lacks.'
+            : current?.status === 'merged'
+              ? 'Shipped by the project rule. Call list_releases in a minute or two: live tells whether production serves it.'
+              : current?.status === 'waiting'
+                ? 'Waiting for the person: tell them to validate it in the console (Mise en production). You never validate.'
+                : failed.length === 1 && failed[0] === 'preview'
+                  ? 'The preview is still building at the hosting: call propose_release again in a minute.'
+                  : failed.length
+                    ? `Refused by: ${failed.join(', ')}. Read the findings, fix them on dev, push_changes, then propose again.`
+                    : 'Read the releases.',
+        };
+      }),
   );
 
   server.registerTool(

@@ -23,7 +23,11 @@
       "webapp-testing"
     ],
     "needs": ["hosting", "analytics", "emails"],
-    "starter": "kete-africa/pono-starter-site"
+    "starter": "kete-africa/pono-starter-site",
+    "demo": {
+      "files": ["src/content.ts"],
+      "markers": ["Atelier Lumière", "120+", "4,9/5", "8 ans"]
+    }
   },
   {
     "id": "site-portfolio",
@@ -112,7 +116,11 @@
       "webapp-testing"
     ],
     "needs": ["hosting", "database", "payments", "emails"],
-    "starter": "kete-africa/pono-starter-shop"
+    "starter": "kete-africa/pono-starter-shop",
+    "demo": {
+      "files": ["src/content.ts"],
+      "markers": ["Maison Kété", "Artisanat d’Afrique de l’Ouest"]
+    }
   },
   {
     "id": "shop-digital",

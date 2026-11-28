@@ -58,6 +58,13 @@ export const manifestSchema = z.strictObject({
       migrations: z.array(path).max(50).optional(),
       example_files: z.array(path).max(100).optional(),
       declared_destructions: z.array(destruction).max(50).optional(),
+      /** The template's demonstration (035): where it lives and what shows it is still there. */
+      demo: z
+        .strictObject({
+          files: z.array(path).max(20),
+          markers: z.array(z.string().min(2).max(200)).max(50),
+        })
+        .optional(),
     })
     .optional(),
   analytics: z

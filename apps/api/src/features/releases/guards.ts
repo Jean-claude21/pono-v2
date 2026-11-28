@@ -1,5 +1,5 @@
 /**
- * The release guards (D-006): secrets, migrations, preview. Pure: they read a change, they never
+ * The release guards (D-006): secrets, migrations, preview, and the template's demonstration (035). Pure: they read a change, they never
  * keep a secret's value. A guard answers passed or failed, with findings that name file and line.
  */
 
@@ -21,7 +21,7 @@ export interface Finding {
   what?: string;
 }
 
-export type GuardName = 'secrets' | 'migrations' | 'preview';
+export type GuardName = 'secrets' | 'migrations' | 'preview' | 'demo';
 
 export interface GuardResult {
   guard: GuardName;
@@ -193,6 +193,37 @@ export type Verdict = 'passed' | 'warned' | 'refused';
  * The verdict, by mode (D-006): a secret refuses in every mode; in `bypass` the other guards only
  * warn; otherwise any failed guard refuses.
  */
+/**
+ * The template's demonstration still on the page (035): its name, its invented figures. A site
+ * that goes live with them says something untrue about the person's client. Reads the files the
+ * template declares, at the proposal's head; a marker found names its file, never more.
+ */
+export function demoGuard(
+  files: { path: string; content: string | null }[],
+  markers: string[],
+): GuardResult {
+  const findings: Finding[] = [];
+  for (const f of files) {
+    if (!f.content) continue;
+    const lines = f.content.split('\n');
+    for (const marker of markers) {
+      const at = lines.findIndex((l) => l.includes(marker));
+      if (at >= 0)
+        findings.push({ code: 'demo.content', file: f.path, line: at + 1, what: marker });
+    }
+  }
+  return { guard: 'demo', passed: findings.length === 0, findings };
+}
+
+/** The demonstration a launched project declares in its manifest (035), or null. */
+export function declaredDemo(
+  manifest: string | null,
+): { files: string[]; markers: string[] } | null {
+  if (!manifest) return null;
+  const read = readManifest(manifest);
+  return read.ok ? (read.manifest.release?.demo ?? null) : null;
+}
+
 export function verdict(results: GuardResult[], mode: ReleaseMode): Verdict {
   const failed = results.filter((r) => !r.passed);
   if (failed.length === 0) return 'passed';

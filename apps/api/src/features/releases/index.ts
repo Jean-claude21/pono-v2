@@ -8,7 +8,9 @@ import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import type { CodeHost, Hosting } from '../projects/ports.js';
 import {
+  declaredDemo,
   declaredDestructions,
+  demoGuard,
   migrationsGuard,
   nextStep,
   previewGuard,
@@ -267,10 +269,23 @@ export async function evaluateReleases(
       .fileAt(code, p.repository, 'pono.yaml', proposal.headSha)
       .catch(() => null);
     const preview = previewOf(proposal.headSha);
+    // A launched project declares its template's demonstration: it must be gone before going live.
+    const demo = declaredDemo(manifest);
+    const demoFiles = demo
+      ? await Promise.all(
+          demo.files.map(async (path) => ({
+            path,
+            content: await host
+              .fileAt(code, p.repository, path, proposal.headSha)
+              .catch(() => null),
+          })),
+        )
+      : [];
     const guards = [
       secretsGuard(files),
       migrationsGuard(files, declaredDestructions(manifest)),
       previewGuard(preview),
+      ...(demo ? [demoGuard(demoFiles, demo.markers)] : []),
     ];
     const v = verdict(guards, mode);
     const step = nextStep(v, mode);
