@@ -20,7 +20,12 @@ import {
   type IdentityProvider,
 } from './features/identity/index.js';
 import { launchRoutes } from './features/launch/index.js';
-import { manifestRoutes, syncManifest, type ManifestDeps } from './features/manifest/index.js';
+import {
+  manifestRoutes,
+  schemaRoutes,
+  syncManifest,
+  type ManifestDeps,
+} from './features/manifest/index.js';
 import { projectRoutes, type WorkshopAdapters } from './features/projects/index.js';
 import { releaseRoutes } from './features/releases/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
@@ -28,6 +33,7 @@ import { usageRoutes, type InternalUsage, type UsageSource } from './features/us
 import type { AppEnv } from './platform/context.js';
 import { ping, type Pool } from './platform/db.js';
 import { AppError, errorBody } from './platform/errors.js';
+import { reportError } from './platform/monitor.js';
 import type { Sealer } from './platform/secrets.js';
 
 export interface AppDeps {
@@ -86,6 +92,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   app.route('/auth', authRoutes(deps));
   // Read signed out, before the session check of /v1: the landing shows the plans as sold.
   app.route('/v1/offers', offerRoutes(deps));
+  app.route('/v1/schema', schemaRoutes());
 
   const v1 = new Hono<AppEnv>();
   v1.use('*', requireSession(deps));
@@ -124,7 +131,11 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
       return c.redirect('/');
     if (error instanceof AppError)
       return c.json(errorBody(error.code, error.message, error.detail), error.status);
-    console.error(error);
+    // An error nobody expected: logged, and sent to the tracker with the route, never the request.
+    reportError(error, {
+      where: 'api',
+      extra: { method: c.req.method, route: c.req.routePath },
+    });
     return c.json(errorBody('internal', 'Something went wrong.'), 500);
   });
   return app;

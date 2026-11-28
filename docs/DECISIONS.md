@@ -624,3 +624,88 @@ un clic, la page de paiement, et le forfait actif.
 pour un produit absent, pas « droit manquant ») ; parcours complet sur une boutique simulée :
 paiement, Pulse signé, faux Pulse refusé, vente impayée ignorée, licence activée pour l'atelier,
 doublons sans effet. Le premier achat réel attend un produit de licence publié et le Pulse réglé.
+
+## D-044 — Pono prévient avant la fin d'une période payée, et publie le schéma de `pono.yaml`
+
+**Tranché le 2026-11-26.**
+
+D-023 laissait « un rappel avant la fin de la période » à faire : sans lui, un client payant
+redescendait au plan gratuit sans le savoir. Et `pono.yaml` déclarait un schéma à une adresse
+(`pono.dev`) que personne ne servait.
+
+- À chaque cycle, après `expire_paid_plans()`, `remind_paid_plans()` ouvre une alerte `plan` quand
+  une période payée finit dans les trois jours : « attention » d'abord, « critique » le dernier jour.
+  Elle est indexée par la date de fin : une seule alerte par période, envoyée une fois par email avec
+  le lien des Réglages, et lue dans la console avec les autres. Une période repayée, ou finie, la
+  ferme.
+- Le schéma JSON du manifeste est servi par Pono, sans connexion, à
+  `https://pono.kete.digital/v1/schema/project-1.json`. Il est produit depuis le schéma Zod :
+  une seule source. Tout `pono.yaml` écrit par Pono le déclare sur sa première ligne.
+- Les alertes par Telegram sortent de la roadmap : l'email suffit pour la v1.
+
+**Prouvé** : `tests/moneroo.test.ts` (rien à 20 jours, une seule alerte à 2 jours sur deux cycles,
+critique à 12 heures, fermée après un paiement et après la fin) ; `tests/manifest.test.ts` (schéma
+servi sans connexion, `$id` égal à l'adresse déclarée, `version` à 1, aucun champ inconnu admis).
+
+## D-045 — La page publique vend l'atelier de l'IA de la personne
+
+**Tranché le 2026-11-26**, remplace l'accroche de D-027 sur la page publique.
+
+La page publique parle à celui qui paie déjà ChatGPT ou Claude et ne peut pas en faire une vraie
+application : « Ton IA sait coder. Pono lui donne un atelier. » Elle suit douze temps (accroche,
+problème, enjeu, transformation, étapes, piliers, différence, confiance, tarifs, questions, appel)
+et la signature « Pose. Ça tient. ».
+
+- Les outils montrés avec leur marque sont ceux qui sont reliés aujourd'hui : Claude, ChatGPT,
+  Claude Code, Codex, GitHub, Netlify, Vercel, Cloudflare, Neon. Cursor et Umami n'y sont plus,
+  faute de preuve ; le Mobile Money est écrit en texte, sans logo d'opérateur.
+- Deux piliers montrent de vraies captures de la console, datées ; le troisième (mise en ligne) est
+  un exemple dessiné avec les pièces de la console, et le dit.
+- Aucune vidéo ni aucun chiffre de temps tant qu'ils ne sont pas mesurés.
+
+**Ce qui la renverserait.** Les entretiens avec les premiers utilisateurs : leurs mots remplacent
+les nôtres.
+
+## D-046 — Les erreurs inattendues vont à Sentry, sans rien de personnel
+
+**Tranché le 2026-11-27.**
+
+Une erreur en production (une route qui plante, un cycle qui échoue, une page qui casse) n'était
+visible que dans les journaux de l'hébergeur.
+
+- Un projet `pono` dans l'organisation Sentry de l'auteur reçoit les erreurs de l'API (`onError`,
+  cycle par organisation, démarrage et exécuteur des tâches de fond) et du navigateur.
+- Rien de personnel ni de secret n'est envoyé : ni cookie, ni en-tête, ni corps, ni chaîne de
+  requête, ni nom, ni email ; seulement la méthode, le chemin, la route, l'organisation (un id) et
+  l'endroit (`where`). Aucune trace de performance.
+- Sans `PONO_SENTRY_DSN` (API) ni `VITE_SENTRY_DSN` (console, au build), tout reste dans les
+  journaux : développement et tests n'envoient rien. Le SDK du navigateur ne se charge qu'après
+  l'affichage de la page.
+- Le DSN n'est pas un secret (il est public dans le navigateur), mais il vit dans l'environnement,
+  pas dans le code : Sentry reste un adaptateur, hors du domaine (principe 3).
+
+**Prouvé** : `tests/monitor.test.ts` (filtrage de l'événement, environnement, éteint sans DSN).
+`scripts/sentry-probe.ts` avec le vrai DSN : l'erreur de test atteint Sentry, qui la refuse
+(`rate_limited`, `error_usage_exceeded`) : le quota d'erreurs de l'organisation, partagé entre tous
+ses projets, est épuisé sur 30 jours (7 726 erreurs venues de `dym-functions`). La réception dans le
+projet reste à prouver une fois le quota libéré.
+
+## D-047 — La base de Pono dort entre deux cycles
+
+**Tranché le 2026-11-27**, remplace pg-boss de D-018 et la cadence de 15 minutes.
+
+La base Neon de Pono était éveillée 330 h sur les 640 h de novembre : pg-boss interroge sa file
+toutes les 2 secondes et le cycle tournait toutes les 15 minutes, alors que Neon ne met la base en
+veille qu'après 5 minutes sans requête. Au rythme du mois, le quota gratuit (400 h à 0,25 CU) aurait
+lâché avant la fin.
+
+- Le cycle tourne dans le processus de l'API, **une fois par heure, à l'heure pile**, sous un verrou
+  consultatif (`pg_try_advisory_lock`) : une seconde instance ne le rejoue pas. Rien ne lit la base
+  entre deux cycles. pg-boss est retiré.
+- Le budget d'un serveur (D-040) est donc relu toutes les heures : le dépassement possible devient
+  environ une heure de temps éveillé, plus un cycle.
+- Les règles communes à tous les projets sont dans `LEARNINGS-BASES-SERVERLESS.md`, à la racine de
+  l'espace de travail de l'auteur.
+
+**Prouvé** : `tests/operations.test.ts` (le prochain cycle tombe à l'heure pile). À relire après le
+déploiement : `active_time` du projet Neon `pono` le lendemain.

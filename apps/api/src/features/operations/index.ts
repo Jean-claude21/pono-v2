@@ -5,6 +5,7 @@ import { refreshProject } from '../projects/application.js';
 import { autoRollback } from '../releases/index.js';
 import { syncServers, type ServersDeps } from '../servers/index.js';
 import { readUsage, type UsageDeps } from '../usage/index.js';
+import { reportError } from '../../platform/monitor.js';
 
 /** Sends a short message to people (D-018). The provider id is an opaque adapter id. */
 export interface Notifier {
@@ -31,6 +32,7 @@ const ALERT_SUBJECT: Record<string, string> = {
   spend: 'A spend crossed its threshold',
   server: 'A project server needs you',
   release: 'A release needs you',
+  plan: 'Your paid plan ends soon',
 };
 
 /** Tells the members of an organization about the alerts that opened since the last cycle. */
@@ -51,6 +53,10 @@ async function notifyAlerts(deps: OperationsDeps, organizationId: string): Promi
   });
   if (!alerts.length || !to.length) return 0;
   const lines = alerts.map((a) => `- ${ALERT_SUBJECT[a.kind] ?? a.kind} (${a.level})`);
+  // A period does not renew itself (D-023): the message says where to pay it again (D-044).
+  const renew = alerts.some((a) => a.kind === 'plan')
+    ? [`Pay the next period: ${deps.publicUrl}/settings`]
+    : [];
   await deps.notifier.send({
     to,
     subject:
@@ -58,7 +64,7 @@ async function notifyAlerts(deps: OperationsDeps, organizationId: string): Promi
         ? `Pono — ${ALERT_SUBJECT[alerts[0]!.kind] ?? 'An alert'}`
         : `Pono — ${alerts.length} alerts`,
     // Never a secret, never a figure that is not already in the console.
-    text: [...lines, '', `Open the console: ${deps.publicUrl}/usage`].join('\n'),
+    text: [...lines, '', ...renew, `Open the console: ${deps.publicUrl}/usage`].join('\n'),
   });
   await withOrganization(deps.pool, organizationId, (client) =>
     client.query('UPDATE alerts SET notified_at = now() WHERE id = ANY($1::uuid[])', [
@@ -83,6 +89,8 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
   };
   // Paid periods that ended go back to the free plan first (D-023).
   await deps.pool.query('SELECT expire_paid_plans()').catch(() => undefined);
+  // Then a period about to end opens its reminder, sent below with the other alerts (D-044).
+  await deps.pool.query('SELECT remind_paid_plans()').catch(() => undefined);
   const orgs = (
     await deps.pool.query<{ id: string }>('SELECT id FROM system_organizations()')
   ).rows.filter((o) => !only || only.includes(o.id));
@@ -112,29 +120,69 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
       report.notified += await notifyAlerts(deps, id);
     } catch (error) {
       report.failures++;
-      console.error(`cycle failed for one organization: ${(error as Error).message}`);
+      reportError(error, { where: 'job:cycle', organizationId: id });
     }
   }
   return report;
 }
 
-/** Pono's periodic task on pg-boss (D-002): one cycle every 15 minutes, one runner at a time. */
+/** Minutes between two cycles: hourly, so a Neon database sleeps between them (D-047). */
+export const CYCLE_MINUTES = 60;
+
+/** Milliseconds until the next whole multiple of `minutes` after `now` (cycles fall on :00). */
+export function untilNextTick(now: Date, minutes = CYCLE_MINUTES): number {
+  const period = minutes * 60_000;
+  return period - (now.getTime() % period) || period;
+}
+
+/**
+ * Pono's periodic task (D-047, replaces pg-boss of D-018): one cycle every hour, on the hour, in
+ * this process. Nothing reads the database between two cycles, so it can sleep; an advisory lock
+ * keeps a second instance from running the same cycle.
+ */
 export async function startJobs(
-  ownerUrl: string,
   deps: OperationsDeps,
-  every = '*/15 * * * *',
+  minutes = CYCLE_MINUTES,
 ): Promise<() => Promise<void>> {
-  const { PgBoss } = await import('pg-boss');
-  const boss = new PgBoss(ownerUrl);
-  boss.on('error', (error: Error) => console.error(`jobs: ${error.message}`));
-  await boss.start();
-  await boss.createQueue('cycle', { policy: 'singleton' });
-  await boss.schedule('cycle', every);
-  await boss.work('cycle', async () => {
-    const report = await runCycle(deps);
-    console.log(`cycle: ${JSON.stringify(report)}`);
-  });
-  return () => boss.stop({ graceful: true });
+  let timer: NodeJS.Timeout | undefined;
+  let running: Promise<void> = Promise.resolve();
+  let stopped = false;
+  const tick = async () => {
+    const client = await deps.pool.connect();
+    try {
+      const { rows } = await client.query<{ locked: boolean }>(
+        'SELECT pg_try_advisory_lock(hashtext($1)) AS locked',
+        ['pono:cycle'],
+      );
+      if (!rows[0]?.locked) return;
+      try {
+        const report = await runCycle(deps);
+        console.log(`cycle: ${JSON.stringify(report)}`);
+      } finally {
+        await client.query('SELECT pg_advisory_unlock(hashtext($1))', ['pono:cycle']);
+      }
+    } catch (error) {
+      reportError(error, { where: 'job:cycle' });
+    } finally {
+      client.release();
+    }
+  };
+  const plan = () => {
+    if (stopped) return;
+    timer = setTimeout(
+      () => {
+        running = tick().finally(plan);
+      },
+      untilNextTick(new Date(), minutes),
+    );
+    timer.unref?.();
+  };
+  plan();
+  return async () => {
+    stopped = true;
+    clearTimeout(timer);
+    await running;
+  };
 }
 
 export type { Pool };
