@@ -41,7 +41,16 @@ import { LEVEL_GUIDANCE, LEVELS, levelOf, setLevel } from '../identity/index.js'
 import { manifestView, proposeSkills } from '../manifest/index.js';
 import { importProject, putOnline, refreshProject } from '../projects/application.js';
 import { projectPath } from '../handover/index.js';
-import { APP_MIME, PATH_VIEW_HTML, PATH_VIEW_URI } from './app-view.js';
+import {
+  APP_MIME,
+  PATH_VIEW_HTML,
+  PATH_VIEW_URI,
+  PATH_VIEW_URI_OPENAI,
+  SITE_VIEW_HTML,
+  SITE_VIEW_URI,
+  SITE_VIEW_URI_OPENAI,
+  SKYBRIDGE_MIME,
+} from './app-view.js';
 import {
   evaluateReleases,
   listReleases,
@@ -840,7 +849,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   server.registerTool(
     'run_command',
     {
-      description: `Runs a shell command in the repository on the project's server: install a package, run the tests, build, lint. At most ${LIMITS.seconds} seconds; its output's end is kept. With background, it answers a job at once: read it with command_output. The dev server itself is start_dev's.`,
+      description: `Runs a shell command in the repository on the project's server: install a package, run the tests, build, lint. At most ${LIMITS.seconds} seconds; its output's end is kept. With background, it answers a job at once: read it with command_output. The dev server itself is start_dev's. Never use it to look at the page (no curl or fetch of the preview, no browser install): review_design is the way to look.`,
       inputSchema: {
         ...project,
         command: z.string().min(1).max(4000),
@@ -1168,7 +1177,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           .describe(
             'Markdown summary of the whole conversation: audience, purpose, tone, content given, what to avoid.',
           ),
-        agent: z.enum(['claude-code', 'codex', 'opencode', 'none']).default('claude-code'),
+        agent: z
+          .enum(['claude-code', 'codex', 'opencode', 'none'])
+          .default('none')
+          .describe(
+            'A coding agent installed INSIDE the sandbox, for someone who works in a terminal there. When you code from this chat through Pono tools (the usual case), leave it out: none gives the sandbox Pono’s browser for review_design.',
+          ),
         private: z.boolean().default(true),
         sleepServerId: z.string().optional(),
       },
@@ -1297,6 +1311,67 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     },
     async () => ({ contents: [{ uri: PATH_VIEW_URI, mimeType: APP_MIME, text: PATH_VIEW_HTML }] }),
   );
+  // The same views in ChatGPT's own resource type (Apps SDK).
+  for (const [name, uri, html] of [
+    ['project-path-openai', PATH_VIEW_URI_OPENAI, PATH_VIEW_HTML],
+    ['site', SITE_VIEW_URI, SITE_VIEW_HTML],
+    ['site-openai', SITE_VIEW_URI_OPENAI, SITE_VIEW_HTML],
+  ] as const)
+    server.registerResource(
+      name,
+      uri,
+      { mimeType: uri.includes('skybridge') ? SKYBRIDGE_MIME : APP_MIME },
+      async () => ({
+        contents: [
+          { uri, mimeType: uri.includes('skybridge') ? SKYBRIDGE_MIME : APP_MIME, text: html },
+        ],
+      }),
+    );
+  server.registerTool(
+    'show_site',
+    {
+      description:
+        "Shows the person the site itself, inside the chat: the desktop and mobile captures Pono's browser takes on the sandbox, and what a person notices first. Use it when they ask to see the site here; it is also review_design's result, so fix the findings before saying it is done.",
+      inputSchema: { projectId: z.string(), path: z.string().max(300).default('/') },
+      annotations: read,
+      _meta: {
+        ui: { resourceUri: SITE_VIEW_URI },
+        'ui/resourceUri': SITE_VIEW_URI,
+        'openai/outputTemplate': SITE_VIEW_URI_OPENAI,
+      },
+    },
+    async ({ projectId, path }) => {
+      try {
+        const review = await reviewDesign(deps, actor, projectId, path);
+        const name = await withOrganization(deps.pool, actor.organizationId, (client) =>
+          client
+            .query<{ name: string }>('SELECT name FROM projects WHERE id = $1', [projectId])
+            .then((r) => r.rows[0]?.name ?? ''),
+        );
+        return {
+          structuredContent: {
+            project: name,
+            path,
+            shots: review.shots,
+            findings: review.findings,
+          },
+          content: [
+            ...review.shots.map((x) => ({
+              type: 'image' as const,
+              data: x.image,
+              mimeType: 'image/jpeg',
+            })),
+            {
+              type: 'text' as const,
+              text: JSON.stringify({ findings: review.findings, say: review.say }, null, 2),
+            },
+          ],
+        };
+      } catch (error) {
+        return guard(() => Promise.reject(error));
+      }
+    },
+  );
   server.registerTool(
     'show_project',
     {
@@ -1307,7 +1382,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       _meta: {
         ui: { resourceUri: PATH_VIEW_URI },
         'ui/resourceUri': PATH_VIEW_URI,
-        'openai/outputTemplate': PATH_VIEW_URI,
+        'openai/outputTemplate': PATH_VIEW_URI_OPENAI,
       },
     },
     async ({ projectId }) => {

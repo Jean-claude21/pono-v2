@@ -819,3 +819,25 @@ transfert est irréversible pour Pono : il le fait confirmer.
 **Prouvé** : `tests/handover.test.ts` (compte rendu gardé, chemin à six étapes et verdict, vue
 MCP déclarée et servie, fiche sans valeurs, zip avec la fiche, le manifeste et le brief, transfert
 réservé à une personne, format zip).
+
+## D-051 — Un navigateur dans chaque sandbox, et le site visible dans le chat
+
+**Tranché le 2026-11-29**, après le lancement de `cabinet-test` depuis ChatGPT (038).
+
+ChatGPT a lancé le projet avec `agent: codex` : son sandbox a pris l'image du fournisseur, sans le
+navigateur de Pono, et `review_design` n'a pas pu regarder. ChatGPT a alors vérifié la page par
+commandes. Il disait aussi « pas de vue MCP App » : il n'avait pas relu la liste des outils du
+connecteur, et aucune vue ne montrait le site lui-même.
+
+- Lancé par MCP, un projet prend par défaut `agent: none`, donc le gabarit de Pono avec son
+  navigateur ; un agent installé dans le sandbox reste possible, et dit ce qu'il implique.
+- Sur un sandbox sans navigateur, la capture installe Playwright et Chromium une fois pour le Python
+  du système, puis regarde à nouveau ; sinon elle le dit sans proposer d'en installer un.
+- `run_command` interdit d'interroger l'aperçu ou d'installer un navigateur pour regarder.
+- Chaque `review_design` est journalisé (`design.reviewed`, avec ses constats).
+- `show_site` montre le site dans le chat : captures ordinateur et mobile, et constats. Les vues
+  sont servies dans le type MCP Apps et dans celui de ChatGPT (`text/html+skybridge`).
+
+**Prouvé** : `tests/handover.test.ts` (vues déclarées et servies dans les deux types). À reprouver
+en réel : `review_design` sur `cabinet-test`, puis `show_site` depuis ChatGPT après avoir rafraîchi
+le connecteur.

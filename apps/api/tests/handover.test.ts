@@ -125,6 +125,14 @@ describe('the path, live (036)', () => {
     const tools = await p.client.listTools();
     const show = tools.tools.find((x) => x.name === 'show_project');
     expect(show?._meta).toMatchObject({ ui: { resourceUri: 'ui://pono/project-path.html' } });
+    // The site itself in the chat (038), and ChatGPT's own resource type beside MCP Apps'.
+    const site = tools.tools.find((x) => x.name === 'show_site');
+    expect(site?._meta).toMatchObject({
+      ui: { resourceUri: 'ui://pono/site.html' },
+      'openai/outputTemplate': 'ui://pono/site.skybridge.html',
+    });
+    const skybridge = await p.client.readResource({ uri: 'ui://pono/site.skybridge.html' });
+    expect(skybridge.contents[0]).toMatchObject({ mimeType: 'text/html+skybridge' });
     const view = await p.client.readResource({ uri: 'ui://pono/project-path.html' });
     expect(view.contents[0]).toMatchObject({ mimeType: 'text/html;profile=mcp-app' });
     const r = (await p.client.callTool({

@@ -43,6 +43,7 @@ export * from './domain.js';
 export * from './code.js';
 export * from './shot.js';
 import {
+  browserInstallCommand,
   designFindings,
   PREVIEW_PATH,
   readShot,
@@ -641,17 +642,28 @@ export async function previewShot(
   const t = await target(deps, actor, projectId);
   if (!t.devPort)
     throw new AppError('dev.no_preview', 404, 'No preview yet: call start_dev first.');
-  const out = await deps.serverHost.run(
-    t.externalId,
-    shotCommand({ port: t.devPort, path: input.path, device: input.device }),
-    { timeoutMs: 90_000 },
-  );
-  const shot = readShot(out.stdout);
+  const take = () =>
+    deps.serverHost.run(
+      t.externalId,
+      shotCommand({ port: t.devPort!, path: input.path, device: input.device }),
+      { timeoutMs: 90_000 },
+    );
+  let out = await take();
+  let shot = readShot(out.stdout);
+  // A sandbox made without Pono's template (an agent's own image): Pono installs the browser once,
+  // for the system Python the capture uses, then looks again (038).
+  if (!shot.ok && shot.reason === 'no_browser') {
+    await deps.serverHost
+      .run(t.externalId, browserInstallCommand(), { timeoutMs: 300_000 })
+      .catch(() => null);
+    out = await take();
+    shot = readShot(out.stdout);
+  }
   if (!shot.ok && shot.reason === 'no_browser')
     throw new AppError(
       'preview.no_browser',
       501,
-      'This server has no browser: it was made before the Pono server template. Read the page with run_command (curl) instead, or ask the person to give the project a new server.',
+      'This sandbox has no browser and Pono could not install one. Tell the person plainly that the visual check could not run; do not install one yourself.',
     );
   if (!shot.ok)
     throw new AppError('preview.no_capture', 502, 'The capture failed.', {
@@ -689,13 +701,18 @@ export async function reviewDesign(
     .run(t.externalId, `cat "${workdir(t.repository)}/pono.yaml" 2>/dev/null || true`)
     .then((r) => r.stdout)
     .catch(() => '');
-  const findings = designFindings(
+  const found = designFindings(
     [
       { device: 'desktop', facts: desktop.facts },
       { device: 'mobile', facts: mobile.facts },
     ],
     declaredDemo(manifest || null)?.markers ?? [],
   );
+  const findings = found;
+  await journal(deps, actor, projectId, 'design.reviewed', {
+    path,
+    findings: findings.map((f) => f.code),
+  });
   return {
     shots: [desktop, mobile].map((s) => ({
       device: s.device,
