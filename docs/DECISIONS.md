@@ -841,3 +841,10 @@ connecteur, et aucune vue ne montrait le site lui-même.
 **Prouvé** : `tests/handover.test.ts` (vues déclarées et servies dans les deux types). À reprouver
 en réel : `review_design` sur `cabinet-test`, puis `show_site` depuis ChatGPT après avoir rafraîchi
 le connecteur.
+
+**Complété le 2026-11-29 (039).** Sur le sandbox `codex` de `cabinet-test`, Playwright et Chromium
+s'installaient mais Chromium ne démarrait pas (`libnspr4.so` absente). L'installation ajoute les
+bibliothèques système avec le `sudo` du sandbox quand il l'accorde sans mot de passe
+(`playwright install-deps chromium`), et une bibliothèque manquante relance l'installation comme un
+navigateur absent. **Prouvé en réel** : après ces bibliothèques, `show_site` sur `cabinet-test` rend
+les captures, sans constat.
