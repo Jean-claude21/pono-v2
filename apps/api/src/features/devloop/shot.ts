@@ -65,6 +65,18 @@ print("<<<meta>>>" + json.dumps({"status": status, "errors": errors[:10], "facts
 print("<<<shot>>>" + base64.b64encode(data).decode())
 `;
 
+/**
+ * Installs the capture's browser for the system Python, once (038): Playwright in the user's site
+ * packages, then Chromium. Quiet, idempotent, bounded by the caller's timeout.
+ */
+export function browserInstallCommand(): string {
+  return [
+    '/usr/bin/python3 -c "import playwright" 2>/dev/null',
+    '|| { /usr/bin/python3 -m pip install --user --quiet --break-system-packages playwright 2>/dev/null || /usr/bin/python3 -m pip install --user --quiet playwright; }',
+    '&& /usr/bin/python3 -m playwright install chromium >/dev/null 2>&1',
+  ].join(' ');
+}
+
 export function shotCommand(input: { port: number; path: string; device: Device }): string {
   const cfg = JSON.stringify({
     url: `http://127.0.0.1:${input.port}${input.path}`,
