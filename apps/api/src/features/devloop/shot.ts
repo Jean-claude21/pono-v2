@@ -66,14 +66,18 @@ print("<<<shot>>>" + base64.b64encode(data).decode())
 `;
 
 /**
- * Installs the capture's browser for the system Python, once (038): Playwright in the user's site
- * packages, then Chromium. Quiet, idempotent, bounded by the caller's timeout.
+ * Installs the capture's browser for the system Python, once (038, 039): Playwright in the user's
+ * site packages, Chromium, then its system libraries. Quiet, idempotent, bounded by the caller's
+ * timeout.
  */
 export function browserInstallCommand(): string {
   return [
     '/usr/bin/python3 -c "import playwright" 2>/dev/null',
     '|| { /usr/bin/python3 -m pip install --user --quiet --break-system-packages playwright 2>/dev/null || /usr/bin/python3 -m pip install --user --quiet playwright; }',
     '&& /usr/bin/python3 -m playwright install chromium >/dev/null 2>&1',
+    // Chromium also needs system libraries (libnspr4…): installed with the sandbox's own sudo when
+    // it allows it without a password, as Playwright lists them; otherwise skipped.
+    '&& { sudo -n true 2>/dev/null && sudo -n -E HOME="$HOME" /usr/bin/python3 -m playwright install-deps chromium >/dev/null 2>&1 || true; }',
   ].join(' ');
 }
 
