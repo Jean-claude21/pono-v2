@@ -651,8 +651,12 @@ export async function previewShot(
   let out = await take();
   let shot = readShot(out.stdout);
   // A sandbox made without Pono's template (an agent's own image): Pono installs the browser once,
-  // for the system Python the capture uses, then looks again (038).
-  if (!shot.ok && shot.reason === 'no_browser') {
+  // for the system Python the capture uses, then looks again (038). A browser that cannot start for
+  // a missing system library is the same case (039).
+  const missingLibrary = /error while loading shared libraries/u.test(
+    `${out.stdout}\n${out.stderr}`,
+  );
+  if (!shot.ok && (shot.reason === 'no_browser' || missingLibrary)) {
     await deps.serverHost
       .run(t.externalId, browserInstallCommand(), { timeoutMs: 300_000 })
       .catch(() => null);
