@@ -1017,5 +1017,12 @@
   "handover_after_1": "Votre site reste en ligne : il ne dépend plus de Pono.",
   "handover_after_2": "Le fichier pono.yaml, à la racine du code, décrit le projet ; PRODUCT.md en garde le brief. Un autre développeur peut le reprendre, avec ou sans Pono.",
   "agents_copy": "Copier",
-  "agents_copied": "Copié"
+  "agents_copied": "Copié",
+  "action_dev_realigned": "dev réaligné sur la production (aucun fichier changé)",
+  "action_release_live": "Mise en ligne servie par la production",
+  "action_release_not_live": "Construction de la production échouée",
+  "action_design_reviewed": "Page regardée (ordinateur et mobile)",
+  "action_handover_exported": "Fiche de remise exportée",
+  "action_handover_transferred": "Dépôt transféré au client",
+  "action_handover_retired": "Projet retiré de Pono"
 }
