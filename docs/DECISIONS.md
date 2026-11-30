@@ -848,3 +848,35 @@ bibliothèques système avec le `sudo` du sandbox quand il l'accorde sans mot de
 (`playwright install-deps chromium`), et une bibliothèque manquante relance l'installation comme un
 navigateur absent. **Prouvé en réel** : après ces bibliothèques, `show_site` sur `cabinet-test` rend
 les captures, sans constat.
+
+## D-052 — Pono tient seul : sauvegarde, suivi des erreurs, déploiement, connecteurs, sonde
+
+**Tranché le 2026-11-30** (040).
+
+- **Sauvegarde de la base de Pono, hors de son hébergeur.** Neon gratuit garde 6 h d'historique.
+  Chaque nuit à 3 h UTC, au cycle horaire, toutes les tables sont lues (la sécurité par
+  organisation est levée dans une transaction annulée, pour qu'aucune ligne ne manque), compressées,
+  scellées sous la clé de l'instance et déposées dans un dépôt privé (`pono-backups`) ; 14 nuits
+  gardées. `scripts/backup.ts` en prend une à la main, les liste ou en restaure une dans une base
+  vide (parents d'abord, compteurs remis, sécurité rétablie).
+- **Sentry branché** : `PONO_SENTRY_DSN` et `VITE_SENTRY_DSN` posés dans Coolify.
+- **Le déploiement part tout seul** : le webhook GitHub vers Coolify manquait sur le dépôt (les
+  déploiements étaient manuels). Il est déclaré, avec le secret de Coolify.
+- **Connecteur ancien.** Pono note quand chaque agent lit la liste des outils ; la page Agents dit
+  « connecteur ancien, recrée-le » à celui qui l'a lue avant le dernier changement d'outils
+  (`TOOLS_CHANGED_AT`, à avancer à chaque changement d'outil).
+- **Pas de contournement pour regarder la page** : `run_command` refuse d'installer un navigateur,
+  de prendre une capture ou de recopier une image, et nomme `show_site` et `review_design`. Les tests
+  du projet (`playwright test`) restent permis.
+- **Une sonde extérieure** (GitHub Actions, toutes les heures) vérifie que `/health` répond ; elle ne
+  touche jamais la base. Un échec prévient l'auteur par email.
+
+**Ce que ça coûte.** Le jeton d'écriture du dépôt de sauvegarde est créé par l'auteur, limité à ce
+dépôt (Contents : lecture et écriture), et posé dans Coolify (`PONO_BACKUP_GITHUB_TOKEN`,
+`PONO_BACKUP_REPO`). Le cycle de 3 h réveille la base une fois de plus par nuit, déjà éveillée par le
+cycle.
+
+**Prouvé** : `tests/backup.test.ts` (sceau, aller-retour dans une base neuve, une copie par nuit,
+14 gardées), `tests/solidity.test.ts` (contournements refusés, liste d'outils notée, connecteur
+ancien signalé). **En réel** : une première sauvegarde de la production (`pono-2026-11-30.sealed`),
+ouverte et recomptée (mêmes lignes que la base).

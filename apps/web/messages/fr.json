@@ -1024,5 +1024,6 @@
   "action_design_reviewed": "Page regardée (ordinateur et mobile)",
   "action_handover_exported": "Fiche de remise exportée",
   "action_handover_transferred": "Dépôt transféré au client",
-  "action_handover_retired": "Projet retiré de Pono"
+  "action_handover_retired": "Projet retiré de Pono",
+  "agents_stale_tools": "Connecteur ancien : il a lu les outils de Pono avant leur dernière mise à jour et ne voit pas les nouveaux. Supprime-le dans ton IA, recrée-le avec la même adresse, puis coupe celui-ci."
 }

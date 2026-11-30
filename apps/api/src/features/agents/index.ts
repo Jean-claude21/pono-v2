@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { TOOLS_CHANGED_AT } from './mcp.js';
 import { z } from 'zod';
 import type { AppEnv } from '../../platform/context.js';
 import { withOrganization, type Pool } from '../../platform/db.js';
@@ -29,8 +30,9 @@ export function agentRoutes(deps: { pool: Pool }): Hono<AppEnv> {
               scope: string;
               created_at: Date;
               last_used_at: Date | null;
+              tools_listed_at: Date | null;
             }>(
-              'SELECT id, name, scope, created_at, last_used_at FROM agent_tokens WHERE revoked_at IS NULL ORDER BY created_at',
+              'SELECT id, name, scope, created_at, last_used_at, tools_listed_at FROM agent_tokens WHERE revoked_at IS NULL ORDER BY created_at',
             )
           ).rows,
       );
@@ -41,7 +43,11 @@ export function agentRoutes(deps: { pool: Pool }): Hono<AppEnv> {
           scope: r.scope,
           createdAt: r.created_at.toISOString(),
           lastUsedAt: r.last_used_at?.toISOString() ?? null,
+          toolsListedAt: r.tools_listed_at?.toISOString() ?? null,
+          // Read Pono's tools before they last changed: it misses the new ones (040).
+          staleTools: !!r.tools_listed_at && r.tools_listed_at < TOOLS_CHANGED_AT,
         })),
+        toolsChangedAt: TOOLS_CHANGED_AT.toISOString(),
       });
     })
     .post('/', async (c) => {

@@ -1024,5 +1024,6 @@
   "action_design_reviewed": "Page reviewed (desktop and mobile)",
   "action_handover_exported": "Handover sheet exported",
   "action_handover_transferred": "Repository transferred to the client",
-  "action_handover_retired": "Project taken out of Pono"
+  "action_handover_retired": "Project taken out of Pono",
+  "agents_stale_tools": "Old connector: it read Pono’s tools before their last update and does not see the new ones. Remove it in your AI, add it again with the same address, then cut this one."
 }

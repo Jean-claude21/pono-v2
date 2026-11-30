@@ -1,6 +1,7 @@
 import { coolifyHosting } from './infrastructure/providers/coolify.js';
 import { resendNotifier } from './infrastructure/providers/resend.js';
 import { startJobs } from './features/operations/index.js';
+import { githubBackupStore } from './infrastructure/providers/github-backup.js';
 import { serversUsage } from './features/servers/index.js';
 import { posthogAnalytics } from './infrastructure/providers/posthog.js';
 import { umamiCloud, umamiSelfHosted } from './infrastructure/providers/umami.js';
@@ -204,13 +205,24 @@ if (config.PONO_JOBS === '1') {
     config.RESEND_API_KEY && config.PONO_ALERTS_FROM
       ? resendNotifier({ apiKey: config.RESEND_API_KEY, from: config.PONO_ALERTS_FROM, fetch })
       : undefined;
+  const backup =
+    config.PONO_BACKUP_GITHUB_TOKEN && config.PONO_BACKUP_REPO && config.PONO_DATABASE_OWNER_URL
+      ? {
+          owner: createPool(config.PONO_DATABASE_OWNER_URL),
+          store: githubBackupStore(fetch, config.PONO_BACKUP_GITHUB_TOKEN, config.PONO_BACKUP_REPO),
+        }
+      : undefined;
   void startJobs({
     ...deps,
+    ...(backup ? { backup } : {}),
     internalUsage: [serversUsage()],
     publicUrl: config.PONO_PUBLIC_URL,
     ...(notifier ? { notifier } : {}),
   }).then(
-    () => console.log(`Periodic task on (alerts by email: ${notifier ? 'yes' : 'no'})`),
+    () =>
+      console.log(
+        `Periodic task on (alerts by email: ${notifier ? 'yes' : 'no'}, nightly backup: ${backup ? 'yes' : 'no'})`,
+      ),
     (error: Error) => reportError(error, { where: 'job:start' }),
   );
 }

@@ -19,6 +19,8 @@ declare module 'vitest' {
   export interface ProvidedContext {
     ownerUrl: string;
     appUrl: string;
+    /** The server administrator, to create a second database (the backup round trip, 040). */
+    adminUrl: string;
   }
 }
 
@@ -134,5 +136,6 @@ export default async function setup(project: TestProject): Promise<() => Promise
   }
   project.provide('ownerUrl', urls.ownerUrl);
   project.provide('appUrl', urls.appUrl);
+  project.provide('adminUrl', adminUrl);
   return stop;
 }
