@@ -6,6 +6,7 @@ import { autoRollback, evaluateReleases, verifyLive } from '../releases/index.js
 import { syncServers, type ServersDeps } from '../servers/index.js';
 import { readUsage, type UsageDeps } from '../usage/index.js';
 import { reportError } from '../../platform/monitor.js';
+import { nightlyBackup, type BackupStore } from './backup.js';
 
 /** Sends a short message to people (D-018). The provider id is an opaque adapter id. */
 export interface Notifier {
@@ -14,6 +15,8 @@ export interface Notifier {
 }
 
 export interface OperationsDeps extends ProjectsDeps, ServersDeps, UsageDeps {
+  /** Pono's own database kept outside its provider (040): the owner role and where copies go. */
+  backup?: { owner: Pool; store: BackupStore };
   notifier?: Notifier;
   publicUrl: string;
 }
@@ -175,6 +178,18 @@ export async function startJobs(
       try {
         const report = await runCycle(deps);
         console.log(`cycle: ${JSON.stringify(report)}`);
+        if (deps.backup) {
+          const night = await nightlyBackup({
+            owner: deps.backup.owner,
+            sealer: deps.sealer,
+            store: deps.backup.store,
+            now: deps.now,
+          }).catch((error: unknown) => {
+            reportError(error, { where: 'job:backup' });
+            return null;
+          });
+          if (night?.taken) console.log(`backup: ${night.taken}, removed ${night.removed.length}`);
+        }
       } finally {
         await client.query('SELECT pg_advisory_unlock(hashtext($1))', ['pono:cycle']);
       }

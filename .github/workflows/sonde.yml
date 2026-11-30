@@ -1,0 +1,22 @@
+# Watch over production from outside (040): every hour, /health must answer. It never touches the
+# database (it sleeps between two cycles, D-047). A failure fails the run, and GitHub tells the
+# author by email. Run it by hand from the Actions tab too.
+name: sonde
+
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: pono.kete.digital/health answers ok
+        run: |
+          body=$(curl -fsS --retry 3 --retry-delay 20 --max-time 15 https://pono.kete.digital/health)
+          echo "$body"
+          echo "$body" | grep -q '"status":"ok"'
