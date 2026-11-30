@@ -66,7 +66,8 @@ for (const p of PINNED) {
   const files = tree.tree
     .filter((e) => e.type === 'blob' && e.path.startsWith(`${p.path}/`))
     .map((e) => e.path.slice(p.path.length + 1))
-    .filter((f) => KEPT.test(f) && !f.split('/').some((part) => part.startsWith('_')));
+    // Contributor files (_template, _contributing) stay out; an index the skill reads (_sections) stays in.
+    .filter((f) => KEPT.test(f) && !/(^|\/)_(template|contributing)\./u.test(f));
   const dir = join(root, p.name);
   rmSync(dir, { recursive: true, force: true });
   for (const file of files) {

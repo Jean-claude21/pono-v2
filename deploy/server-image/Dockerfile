@@ -1,4 +1,4 @@
-# The Pono server template (D-034): Agent37's Claude Code image, plus what a Pono project uses at
+# The Pono server template (D-034, v5 040): Agent37's Claude Code image, plus what a Pono project uses at
 # once: pnpm, Spec Kit, a Postgres client and a browser for tests and screenshots. Everything goes
 # under /usr/local or /opt: /home/node is the server's own disk, masked at runtime.
 FROM ghcr.io/agent37-platform/claude-code:2026.11.11a
@@ -29,5 +29,19 @@ RUN npx --yes playwright@1.56.1 install --with-deps chromium \
  && /usr/bin/python3 -c "import playwright.sync_api" \
  && chmod -R a+rX /opt/ms-playwright
 
-RUN mkdir -p /usr/local/share/pono && echo "pono-web 4" > /usr/local/share/pono/version
+# v5 (040): every agent's CLI in the same sandbox, the reviewed design tool, and the starters'
+# packages already in the store, so a launched project's first preview does not wait for them.
+RUN npm install -g @openai/codex@0.172.0 opencode-ai@1.19.6 impeccable@4.8.0 \
+ && codex --version && opencode --version
+
+ENV npm_config_store_dir=/opt/pnpm-store
+RUN mkdir -p /opt/pnpm-store /tmp/starters \
+ && for s in site shop dashboard; do \
+      git clone --depth 1 "https://github.com/kete-africa/pono-starter-$s.git" "/tmp/starters/$s" \
+      && (cd "/tmp/starters/$s" && pnpm fetch --store-dir /opt/pnpm-store); \
+    done \
+ && rm -rf /tmp/starters \
+ && chmod -R a+rwX /opt/pnpm-store
+
+RUN mkdir -p /usr/local/share/pono && echo "pono-web 5" > /usr/local/share/pono/version
 USER node

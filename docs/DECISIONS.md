@@ -880,3 +880,52 @@ cycle.
 14 gardées), `tests/solidity.test.ts` (contournements refusés, liste d'outils notée, connecteur
 ancien signalé). **En réel** : une première sauvegarde de la production (`pono-2026-11-30.sealed`),
 ouverte et recomptée (mêmes lignes que la base).
+
+## D-053 — Des skills qu'une IA de chat peut vraiment suivre
+
+**Tranché le 2026-11-30** (041).
+
+La skill `impeccable` ne disait qu'« installe le paquet, tape `/impeccable critique` » : des commandes
+du terminal Claude Code, vides pour une IA qui code depuis un chat par Pono. Les skills de Pono
+faisaient 11 à 15 lignes.
+
+- **`impeccable`** reprend le savoir d'Impeccable 4.10.0 (Paul Bakaus, Apache-2.0, licence jointe) :
+  les références de typographie, couleur, mise en page, textes, adaptation au téléphone, audit,
+  robustesse, finitions, la grille de critique et le plancher de qualité, copiées telles quelles. Sa
+  `SKILL.md` est écrite pour le chat : lire le brief, choisir un monde visuel dans celui du public,
+  charger de vraies polices, construire avec du contenu réel, regarder avec `review_design`, montrer
+  avec `show_site`. La référence qui dépend des commandes d'Impeccable (`new-work-world`) n'est pas
+  reprise. Version installée sur les sandboxes : 4.10.0.
+- **Nouvelles** : `honest-copy` (que du réel dans les textes d'un client), `contact-form` (un
+  formulaire qui envoie, ses trois variables, la production chez l'hébergeur), `client-legal-pages`
+  (mentions légales, confidentialité, cookies à partir des faits du client, sans conseil juridique).
+  **Réécrites** : `seo`, `emails`.
+- Chaque modèle porte `honest-copy` ; les sites, boutiques et services portent aussi
+  `client-legal-pages`, et ceux qui ont un formulaire `contact-form`. Les étapes du lancement nomment
+  la skill à lire au bon moment.
+- **Un test de qualité** relit chaque skill : quand l'utiliser, des fichiers cités qui existent, aucun
+  espace réservé, la licence de ce qui est repris. Il a trouvé un fichier manquant dans la skill
+  Supabase (`references/_sections.md`, écarté à tort par le script de reprise) : rétabli, et le script
+  corrigé.
+
+**Ce qui reste.** Mesurer chaque skill par des demandes types lancées sur un sandbox et notées
+(`review_design` sans constat, formulaire qui envoie, aucune donnée inventée), avec deux modèles.
+Les valeurs de production passent encore par l'hébergeur, pas par Pono.
+
+**Prouvé** : `tests/skills-quality.test.ts` (57 vérifications).
+
+## D-054 — Un sandbox de base plus complet : `pono-web-5`
+
+**Tranché le 2026-11-30** (041).
+
+Le gabarit `pono-web` (v4 : pnpm, Spec Kit, client Postgres, Chromium) gagne les interfaces de Codex
+et d'OpenCode, Impeccable, et le cache des paquets des trois dépôts de départ (site, boutique,
+tableau de bord) : un projet lancé ne télécharge plus ses dépendances avant son premier aperçu.
+Construit chez l'hébergeur sous le nom `pono-web-5` sans toucher au v4 ; Pono bascule par
+`PONO_SERVER_TEMPLATE`, et revient au v4 de la même façon.
+
+**Ce qui reste.** Les projets `codex` et `opencode` partent encore de l'image de leur agent : les
+faire passer sur le gabarit Pono demande de vérifier que l'hébergeur y lance bien ces agents.
+
+**Prouvé** : construction réussie (`pono-web-5`, révision 1). À mesurer : le temps jusqu'au premier
+aperçu, avant et après.
