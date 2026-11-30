@@ -116,6 +116,9 @@ export function prepareCommand(input: {
     `git config user.name ${q(input.author.name)}`,
     `git config user.email ${q(input.author.email)}`,
     `mkdir -p ${PONO}`,
+    // The Pono template keeps the starters' packages in /opt/pnpm-store (042): pnpm's default store
+    // points there, so installing a project mostly links what is already on the sandbox.
+    '[ -d /opt/pnpm-store/v10 ] && [ ! -e "$HOME/.local/share/pnpm/store" ] && mkdir -p "$HOME/.local/share/pnpm" && ln -s /opt/pnpm-store "$HOME/.local/share/pnpm/store" || true',
     `grep -qx '${PONO}/' .git/info/exclude 2>/dev/null || echo '${PONO}/' >> .git/info/exclude`,
     "echo '<<<files>>>'; ls -a",
     "echo '<<<package>>>'; head -c 60000 package.json 2>/dev/null || true",
