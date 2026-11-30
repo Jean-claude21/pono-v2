@@ -24,7 +24,8 @@ const build = await call('/template-builds', {
   body: JSON.stringify({
     name,
     size_bytes: size,
-    description: 'Pono: pnpm, Spec Kit, Postgres client, Chromium',
+    description:
+      'Pono v5: pnpm and the starters store, Spec Kit, Postgres client, Chromium, Codex, OpenCode, Impeccable',
   }),
 });
 console.log('build', build.id, `${(size / 1024).toFixed(1)} KB`);

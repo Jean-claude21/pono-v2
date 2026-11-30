@@ -20,7 +20,7 @@ import {
 } from '../servers/index.js';
 
 /** The Impeccable version Pono reviewed; changed only by a commit to Pono. */
-export const IMPECCABLE_VERSION = '4.8.0';
+export const IMPECCABLE_VERSION = '4.10.0';
 
 export interface LaunchDeps extends ProjectsDeps, ServersDeps {
   catalog: Catalog;
@@ -69,7 +69,10 @@ export function nextSteps(input: {
   hasBrief: boolean;
   hasDemo: boolean;
   design: boolean;
+  /** The template's skills (041): the steps name the one to read at the right moment. */
+  skills?: string[];
 }): string[] {
+  const has = (name: string) => input.skills?.includes(name) ?? false;
   return [
     ...(input.hasBrief
       ? ['Read PRODUCT.md: it is the brief of this project, from the conversation.']
@@ -78,12 +81,25 @@ export function nextSteps(input: {
         ]),
     ...(input.design
       ? [
-          'Read the impeccable and frontend-design skills with get_skill before any visible change: real fonts, a palette, a layout specific to this subject.',
+          'Read the impeccable skill with get_skill before any visible change (its references with get_skill_file when it points to them): a visual world from the audience, real fonts, a palette, a layout specific to this subject.',
         ]
       : []),
     ...(input.hasDemo
       ? [
           'Replace every text of the template’s demonstration (its name, its figures, its examples) with the brief: a release is refused while one remains. Never invent figures, reviews or clients.',
+        ]
+      : []),
+    ...(has('honest-copy')
+      ? ['Write every visible text with the honest-copy skill: only what the person gave.']
+      : []),
+    ...(has('contact-form')
+      ? [
+          'For the contact form, follow the contact-form skill: it says which three variables to ask for.',
+        ]
+      : []),
+    ...(has('client-legal-pages')
+      ? [
+          'Before the first release, add the legal pages with the client-legal-pages skill: ask the person for the facts.',
         ]
       : []),
     'start_dev, then review_design (desktop and mobile): fix what it reports, then look again.',
@@ -239,6 +255,7 @@ export async function launchProject(
       hasBrief: !!input.brief?.trim(),
       hasDemo: !!template.demo,
       design: template.skills.includes('impeccable'),
+      skills: template.skills,
     }),
   };
 }
