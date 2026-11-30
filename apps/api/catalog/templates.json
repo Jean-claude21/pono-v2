@@ -20,7 +20,10 @@
       "seo",
       "emails",
       "frontend-design",
-      "webapp-testing"
+      "webapp-testing",
+      "honest-copy",
+      "client-legal-pages",
+      "contact-form"
     ],
     "needs": ["hosting", "analytics", "emails"],
     "starter": "kete-africa/pono-starter-site",
@@ -83,7 +86,10 @@
       "emails",
       "supabase-postgres-best-practices",
       "frontend-design",
-      "webapp-testing"
+      "webapp-testing",
+      "honest-copy",
+      "client-legal-pages",
+      "contact-form"
     ],
     "needs": ["hosting", "database", "analytics", "emails"],
     "levels": ["guided", "choosing"]
@@ -113,7 +119,10 @@
       "supabase-postgres-best-practices",
       "moneroo-payments",
       "frontend-design",
-      "webapp-testing"
+      "webapp-testing",
+      "honest-copy",
+      "client-legal-pages",
+      "contact-form"
     ],
     "needs": ["hosting", "database", "payments", "emails"],
     "starter": "kete-africa/pono-starter-shop",
@@ -175,7 +184,9 @@
       "exports",
       "supabase-postgres-best-practices",
       "frontend-design",
-      "webapp-testing"
+      "webapp-testing",
+      "honest-copy",
+      "client-legal-pages"
     ],
     "needs": ["hosting", "database"]
   },
@@ -219,7 +230,10 @@
       "supabase-postgres-best-practices",
       "moneroo-payments",
       "frontend-design",
-      "webapp-testing"
+      "webapp-testing",
+      "honest-copy",
+      "client-legal-pages",
+      "contact-form"
     ],
     "needs": ["hosting", "database", "payments", "emails"]
   },
@@ -291,7 +305,8 @@
       "exports",
       "supabase-postgres-best-practices",
       "frontend-design",
-      "webapp-testing"
+      "webapp-testing",
+      "honest-copy"
     ],
     "needs": ["hosting", "database"]
   },
@@ -336,7 +351,9 @@
       "supabase-postgres-best-practices",
       "moneroo-payments",
       "frontend-design",
-      "webapp-testing"
+      "webapp-testing",
+      "honest-copy",
+      "contact-form"
     ],
     "needs": ["hosting", "database", "payments", "emails"]
   },
@@ -376,7 +393,8 @@
       "safe-migrations",
       "supabase-postgres-best-practices",
       "frontend-design",
-      "webapp-testing"
+      "webapp-testing",
+      "honest-copy"
     ],
     "needs": ["hosting"],
     "levels": ["choosing", "expert"]
