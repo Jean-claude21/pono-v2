@@ -24,6 +24,12 @@ const schema = z.object({
   /** Idle minutes before a server sleeps. */
   /** Moneroo (D-023): one-off payments, preferred over Stripe when both are set. */
   /** Pono's server template at Agent37 (D-034); the provider's own when absent. */
+  /** Pono's nightly backups (040): a private repository and a token limited to its contents. */
+  PONO_BACKUP_GITHUB_TOKEN: z.string().min(1).optional(),
+  PONO_BACKUP_REPO: z
+    .string()
+    .regex(/^[\w.-]+\/[\w.-]+$/)
+    .optional(),
   PONO_SERVER_TEMPLATE: z
     .string()
     .regex(/^[a-z0-9][a-z0-9-]{1,62}$/)

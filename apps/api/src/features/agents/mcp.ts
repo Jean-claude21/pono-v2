@@ -21,6 +21,7 @@ import {
 import { launchProject, type LaunchDeps } from '../launch/index.js';
 import { siteMetrics } from '../analytics/index.js';
 import {
+  bypassesPonoTools,
   codeOn,
   devStatus,
   jobOutput,
@@ -859,7 +860,15 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       annotations: act,
     },
     async ({ projectId, command, timeout_seconds, background }) =>
-      acting(() => runOn(deps, actor, projectId, command, timeout_seconds, background)),
+      acting(() => {
+        if (bypassesPonoTools(command))
+          throw new AppError(
+            'run.use_pono_tool',
+            400,
+            'Pono looks at the page itself: call show_site (to show the person) or review_design (to check it). Do not install a browser, take screenshots or copy images with commands.',
+          );
+        return runOn(deps, actor, projectId, command, timeout_seconds, background);
+      }),
   );
 
   server.registerTool(
@@ -1408,6 +1417,21 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
 }
 
 /** `/mcp`: Streamable HTTP, stateless, behind the agent's bearer token (D-008). */
+/**
+ * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
+ * Move it forward with every change of a tool's name, input or description.
+ */
+export const TOOLS_CHANGED_AT = new Date('2026-11-29T01:00:00Z');
+
+/** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
+export function listsTools(body: unknown): boolean {
+  const messages = Array.isArray(body) ? body : [body];
+  return messages.some(
+    (m) =>
+      typeof m === 'object' && m !== null && (m as { method?: unknown }).method === 'tools/list',
+  );
+}
+
 export function mcpHandler(deps: McpDeps) {
   return async (c: Context<AppEnv>): Promise<Response> => {
     const bearer = c.req.header('authorization')?.match(/^Bearer pono_(\S+)$/)?.[1];
@@ -1429,6 +1453,17 @@ export function mcpHandler(deps: McpDeps) {
       organizationId: agent.organization_id,
       channel: 'mcp',
     };
+    // Notes when this agent reads the tool list, so the console can say when it is out of date.
+    if (c.req.method === 'POST') {
+      const body: unknown = await c.req.raw
+        .clone()
+        .json()
+        .catch(() => null);
+      if (listsTools(body))
+        await withOrganization(deps.pool, agent.organization_id, (client) =>
+          client.query('UPDATE agent_tokens SET tools_listed_at = now() WHERE id = $1', [agent.id]),
+        ).catch(() => undefined);
+    }
     const server = buildServer(deps, actor, agent.scope);
     const transport = new WebStandardStreamableHTTPServerTransport({
       enableJsonResponse: true,

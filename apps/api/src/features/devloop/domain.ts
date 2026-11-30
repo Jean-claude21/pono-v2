@@ -281,3 +281,22 @@ export function redact(text: string, values: string[]): string {
   for (const v of values) if (v.length >= 6) out = out.split(v).join('••••');
   return out;
 }
+
+/**
+ * A command that works around Pono's own way to look at the page (040): installing a browser,
+ * taking a screenshot, copying an image out as base64. Pono's tools do it (show_site,
+ * review_design); a project's own end-to-end tests (`playwright test`) stay allowed.
+ */
+export function bypassesPonoTools(command: string): boolean {
+  const c = command.toLowerCase();
+  if (/\bplaywright\s+test\b/u.test(c)) return false;
+  const installsBrowser =
+    /\b(npm|pnpm|yarn|npx|pip3?|python3? -m pip)\b.*\b(install|add|i)\b.*\b(playwright|puppeteer|chromium)\b/u.test(
+      c,
+    ) ||
+    /\bplaywright\b.*\binstall\b/u.test(c) ||
+    /\bapt(-get)?\b.*\binstall\b.*\bchromium\b/u.test(c);
+  const screenshots = /\b(screenshot|chromium\.launch|puppeteer\.launch)\b/u.test(c);
+  const copiesImage = /\bbase64\b.*\.(png|jpe?g|webp)\b/u.test(c);
+  return installsBrowser || screenshots || copiesImage;
+}

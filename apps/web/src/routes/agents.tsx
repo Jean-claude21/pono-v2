@@ -21,6 +21,8 @@ interface AgentView {
   scope: string;
   createdAt: string;
   lastUsedAt: string | null;
+  /** It read Pono's tools before they last changed: it misses the new ones (040). */
+  staleTools?: boolean;
 }
 
 /** An agent that called within the hour is shown as live. */
@@ -156,6 +158,11 @@ function Agents() {
                       {m.agents_created({ when: ago(a.createdAt) })}
                     </span>
                   </div>
+                  {a.staleTools && (
+                    <p className="notice warning small" style={{ marginTop: 8 }}>
+                      {m.agents_stale_tools()}
+                    </p>
+                  )}
                 </li>
               );
             })}
