@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { TodoCard } from '@/features/shell/TodoCard';
 import { Shell } from '@/features/shell/Shell';
 import { Start } from '@/features/start/Start';
 import { Card, Icon, PageHead, StateDot, Stats, Thin, toneOf } from '@/features/shell/ui';
@@ -73,6 +74,8 @@ function Overview() {
           projects={list.length}
         />
       )}
+
+      <TodoCard />
 
       {projects.result?.ok &&
         (first ? (

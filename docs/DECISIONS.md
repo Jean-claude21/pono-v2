@@ -929,3 +929,26 @@ faire passer sur le gabarit Pono demande de vérifier que l'hébergeur y lance b
 
 **Prouvé** : construction réussie (`pono-web-5`, révision 1). À mesurer : le temps jusqu'au premier
 aperçu, avant et après.
+
+## D-055 — Ce qui attend la personne, au même endroit ; un seul mot : sandbox ; gabarit v6
+
+**Tranché le 2026-11-30** (042).
+
+- **« À faire maintenant »** ouvre la vue d'ensemble : une mise en ligne qui attend une validation,
+  une construction de production échouée, un retour arrière demandé par l'IA ou fait par Pono, un
+  connecteur qui lit une ancienne liste d'outils, une clé qu'un modèle attend (emails, paiements),
+  un forfait qui finit. Chaque ligne mène au geste. Rien n'attend : la carte ne s'affiche pas.
+  `GET /v1/todo`, lu dans la base seule.
+- **Un seul mot.** La console dit « sandbox » partout où elle disait « serveur » ; « serveur de
+  dev » reste le programme qui sert l'aperçu, autre chose. L'administration de l'exploitant garde
+  ses mots.
+- **Les frictions se notent** dans `docs/UX_FRICTIONS.md`, datées, triées avant d'être corrigées.
+- **Gabarit `pono-web-6`.** Le v5 mettait Codex et OpenCode dans le dossier personnel (masqué au
+  démarrage) et nommait le cache des paquets par une variable que npm signale à chaque commande. Le
+  v6 installe les outils sous `/usr/local`, et Pono relie le cache standard de pnpm à
+  `/opt/pnpm-store` au démarrage de l'aperçu. Mesuré sur le v5 : le cache préchargé est bien utilisé
+  (323 Mo dans `/opt/pnpm-store/v10`) ; premier lancement d'un gabarit neuf en 79 s (image téléchargée
+  une première fois chez l'hébergeur), aperçu prêt 35 s plus tard.
+
+**Prouvé** : `tests/todo.test.ts` (rien quand rien n'attend ; validation et connecteur ancien, avec le
+chemin du geste).

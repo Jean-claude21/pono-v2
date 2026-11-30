@@ -29,12 +29,13 @@ RUN npx --yes playwright@1.56.1 install --with-deps chromium \
  && /usr/bin/python3 -c "import playwright.sync_api" \
  && chmod -R a+rX /opt/ms-playwright
 
-# v5 (040): every agent's CLI in the same sandbox, the reviewed design tool, and the starters'
-# packages already in the store, so a launched project's first preview does not wait for them.
-RUN npm install -g @openai/codex@0.172.0 opencode-ai@1.19.6 impeccable@4.8.0 \
- && codex --version && opencode --version
+# v5-v6 (041, 042): every agent's CLI in the same sandbox, the reviewed design tool, and the
+# starters' packages already in a store, so a launched project's first preview does not wait for
+# them. Global packages go to /usr/local: the image's own npm prefix lives under /home/node, which
+# is masked at runtime. Pono links pnpm's default store to /opt/pnpm-store when dev starts.
+RUN npm install -g --prefix /usr/local @openai/codex@0.172.0 opencode-ai@1.19.6 impeccable@4.10.0 \
+ && /usr/local/bin/codex --version && /usr/local/bin/opencode --version
 
-ENV npm_config_store_dir=/opt/pnpm-store
 RUN mkdir -p /opt/pnpm-store /tmp/starters \
  && for s in site shop dashboard; do \
       git clone --depth 1 "https://github.com/kete-africa/pono-starter-$s.git" "/tmp/starters/$s" \
@@ -43,5 +44,5 @@ RUN mkdir -p /opt/pnpm-store /tmp/starters \
  && rm -rf /tmp/starters \
  && chmod -R a+rwX /opt/pnpm-store
 
-RUN mkdir -p /usr/local/share/pono && echo "pono-web 5" > /usr/local/share/pono/version
+RUN mkdir -p /usr/local/share/pono && echo "pono-web 6" > /usr/local/share/pono/version
 USER node
