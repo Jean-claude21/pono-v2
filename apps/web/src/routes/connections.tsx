@@ -3,6 +3,7 @@ import { SubNav } from '@/features/shell/SubNav';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { Icon, PageHead, StateDot, type IconName } from '@/features/shell/ui';
+import { Logo, LOGO_OF } from '@/features/shell/logos';
 import { api, useApi, type ConnectionView } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
 import { nameOf } from '@/lib/providers';
@@ -30,7 +31,7 @@ interface Available {
 
 type Need = 'required' | 'recommended' | 'optional';
 
-/** A drawn icon per kind of service: the name beside it says which one (046). */
+/** A drawn icon per kind of service, for a brand without its own mark here (046). */
 const KIND_ICON: Record<string, IconName> = {
   code_host: 'github',
   hosting: 'globe',
@@ -243,7 +244,11 @@ function Provider({
     <section className={`card${asked && !connection ? ' asked' : ''}`} id={id}>
       <header className="card-head" style={{ marginBottom: 10 }}>
         <span className="provider-logo" aria-hidden="true">
-          <Icon name={KIND_ICON[available.kind] ?? 'plug'} />
+          {LOGO_OF[available.provider] ? (
+            <Logo name={LOGO_OF[available.provider]!} />
+          ) : (
+            <Icon name={KIND_ICON[available.kind] ?? 'plug'} />
+          )}
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 style={{ whiteSpace: 'normal' }}>{name}</h2>

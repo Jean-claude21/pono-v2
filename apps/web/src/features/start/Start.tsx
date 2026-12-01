@@ -3,6 +3,7 @@ import { Icon } from '@/features/shell/ui';
 import { api, useApi } from '@/lib/api';
 import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
+import { Logo, LOGO_OF } from '@/features/shell/logos';
 
 interface AgentView {
   id: string;
@@ -125,6 +126,7 @@ export function ConnectAgent() {
             aria-pressed={client === c.id}
             onClick={() => setClient(c.id)}
           >
+            {LOGO_OF[c.id] && <Logo name={LOGO_OF[c.id]!} />}
             {c.name}
           </button>
         ))}

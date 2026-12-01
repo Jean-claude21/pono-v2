@@ -1038,3 +1038,13 @@ Hallmark ; plus aucune erreur 404 ; 303 tests et `pnpm check` verts.
 
 **Prouvé** : 302 tests et `pnpm check` verts ; pages Compte, Consommation et Connexions revues en
 local, sans erreur dans la console du navigateur.
+
+## D-059 — Les vrais logos, dans leurs couleurs (048)
+
+**Tranché le 2026-12-02, à la demande de l'auteur.** Les marques des outils (Claude, ChatGPT,
+Claude Code, Codex, GitHub, Netlify, Vercel, Cloudflare, Coolify, Neon, Umami, PostHog) s'affichent
+avec leur tracé officiel et leur couleur, sur la page publique, dans Connexions et dans « Relier une
+IA ». C'est une exception assumée à D-022 (« la couleur ne dit que l'état ») : un logo se reconnaît
+par sa couleur. Les marques noires suivent la couleur du texte, pour rester lisibles en thème
+sombre. Sources : Simple Icons (CC0), Lobe Icons (MIT), le dépôt de Coolify. Un seul module :
+`apps/web/src/features/shell/logos.tsx`.

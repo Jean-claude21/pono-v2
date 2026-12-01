@@ -246,7 +246,8 @@
 .home .logo {
   width: 20px;
   height: 20px;
-  fill: var(--ink);
+  color: var(--ink);
+  flex: none;
 }
 .home-logo-groups .home-text-only {
   font-weight: 400;
