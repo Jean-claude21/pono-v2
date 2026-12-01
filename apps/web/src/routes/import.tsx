@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { SubNav } from '@/features/shell/SubNav';
 import { useState } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { api, useApi } from '@/lib/api';
@@ -8,7 +9,8 @@ import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/import')({
   component: () => (
-    <Shell section="projects" crumb={m.import_title()}>
+    <Shell section="home" crumb={m.import_title()}>
+      <SubNav group="new" current="import" />
       <Import />
     </Shell>
   ),

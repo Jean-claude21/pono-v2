@@ -8,16 +8,8 @@ import { Home } from '@/features/home/Home';
 import { SignIn } from './SignIn';
 import { Icon, type IconName } from './ui';
 
-export type Section =
-  | 'overview'
-  | 'projects'
-  | 'usage'
-  | 'servers'
-  | 'catalog'
-  | 'connections'
-  | 'agents'
-  | 'settings'
-  | 'admin';
+/** Three places for the person, plus the operator's (045): home, connections, account. */
+export type Section = 'home' | 'new' | 'connections' | 'account' | 'admin';
 
 interface Item {
   label: string;
@@ -143,7 +135,7 @@ export function Shell({
   if (!me.result) return <p className="page mute">{m.loading()}</p>;
   if (!me.result.ok) {
     // Signed out: the public page on the home address, the sign-in everywhere else.
-    if (me.result.error.status === 401) return section === 'overview' ? <Home /> : <SignIn />;
+    if (me.result.error.status === 401) return section === 'home' ? <Home /> : <SignIn />;
     return <p className="page">{label('error', me.result.error.code)}</p>;
   }
   const { person, organization, isAdmin } = me.result.data;
@@ -151,23 +143,16 @@ export function Shell({
   // settings, or until their agent asks it once in the conversation (LEVEL_GUIDANCE.unknown).
 
   const slots = servers.result?.ok ? servers.result.data : null;
-  const workshop: Item[] = [
-    { label: m.rail_overview(), href: '/', section: 'overview', icon: 'grid' },
-    { label: m.rail_projects(), href: '/projects', section: 'projects', icon: 'folder' },
+  const items: Item[] = [
+    { label: m.nav_home(), href: '/', section: 'home', icon: 'grid' },
+    { label: m.nav_connections(), href: '/connections', section: 'connections', icon: 'plug' },
     {
-      label: m.rail_servers(),
-      href: '/servers',
-      section: 'servers',
-      icon: 'server',
+      label: m.nav_account(),
+      href: '/settings',
+      section: 'account',
+      icon: 'settings',
       figure: slots ? `${slots.active}/${slots.limit}` : undefined,
     },
-    { label: m.rail_usage(), href: '/usage', section: 'usage', icon: 'gauge' },
-    { label: m.rail_catalog(), href: '/catalog', section: 'catalog', icon: 'book' },
-  ];
-  const organizationItems: Item[] = [
-    { label: m.rail_services(), href: '/connections', section: 'connections', icon: 'plug' },
-    { label: m.rail_agents(), href: '/agents', section: 'agents', icon: 'bot' },
-    { label: m.rail_settings(), href: '/settings', section: 'settings', icon: 'settings' },
     ...(isAdmin
       ? [
           {
@@ -179,7 +164,10 @@ export function Shell({
         ]
       : []),
   ];
-  const all = [...workshop, ...organizationItems];
+  const all = [
+    ...items,
+    { label: m.new_title(), href: '/new', section: 'new' as const, icon: 'plus' as const },
+  ];
   const here = all.find((i) => i.section === section);
   const destinations: Destination[] = all.map((i) => ({
     label: i.label,
@@ -210,10 +198,11 @@ export function Shell({
           <b>P</b>
           <span className="rail-text">Pono</span>
         </a>
-        <p className="mono-label rail-group rail-text">{m.rail_workshop()}</p>
-        <Nav items={workshop} current={section} />
-        <p className="mono-label rail-group rail-text">{m.rail_organization()}</p>
-        <Nav items={organizationItems} current={section} />
+        <a className="btn btn-primary btn-sm rail-new" href="/new">
+          <Icon name="plus" />
+          <span className="rail-text">{m.new_title()}</span>
+        </a>
+        <Nav items={items} current={section} />
         <div className="foot">
           {slots && <PlanRing slots={slots} />}
           <button type="button" className="rail-item" onClick={theme.toggle}>
