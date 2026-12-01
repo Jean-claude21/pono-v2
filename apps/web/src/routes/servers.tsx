@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { SubNav } from '@/features/shell/SubNav';
 import { useState } from 'react';
 import { LimitChooser, type LimitDetail } from '@/features/servers/LimitChooser';
 import { Shell } from '@/features/shell/Shell';
@@ -9,7 +10,8 @@ import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/servers')({
   component: () => (
-    <Shell section="servers">
+    <Shell section="account">
+      <SubNav group="account" current="servers" />
       <Servers />
     </Shell>
   ),

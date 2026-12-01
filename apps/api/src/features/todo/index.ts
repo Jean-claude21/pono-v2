@@ -16,8 +16,7 @@ export type TodoKind =
   | 'rollback_requested'
   | 'production_rolled_back'
   | 'agent_stale'
-  | 'key_missing'
-  | 'plan_ending';
+  | 'key_missing';
 
 export interface TodoItem {
   kind: TodoKind;
@@ -61,7 +60,7 @@ export async function todo(
 
     const alerts = (
       await client.query<{ key: string; kind: string; detail: Record<string, unknown> }>(
-        "SELECT key, kind, detail FROM alerts WHERE resolved_at IS NULL AND kind IN ('release', 'renewal')",
+        "SELECT key, kind, detail FROM alerts WHERE resolved_at IS NULL AND kind = 'release'",
       )
     ).rows;
     const names = new Map(
@@ -78,14 +77,6 @@ export async function todo(
           projectName: projectId ? (names.get(projectId) ?? null) : null,
           detail: { reason: typeof a.detail.reason === 'string' ? a.detail.reason : null },
           href: projectId ? `/projects/${projectId}#releases` : '/',
-        });
-      else if (a.kind === 'renewal')
-        items.push({
-          kind: 'plan_ending',
-          projectId: null,
-          projectName: null,
-          detail: {},
-          href: '/settings',
         });
     }
 

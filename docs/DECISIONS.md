@@ -952,3 +952,36 @@ aperçu, avant et après.
 
 **Prouvé** : `tests/todo.test.ts` (rien quand rien n'attend ; validation et connecteur ancien, avec le
 chemin du geste).
+
+## D-056 — Une console élaguée : trois lieux, une page par projet
+
+**Tranché le 2026-12-01** (045), à la demande de l'auteur : « élague sérieusement, refonte complète ».
+
+Principes : ranger par tâche plutôt que par objet, moins de choix par écran, une action principale
+qui change selon la situation, l'état visible sans le chercher, le détail à la demande, le geste à
+côté de la question, un mot par chose.
+
+- **Trois lieux** au lieu de neuf entrées : **Accueil**, **Connexions**, **Compte** (l'Administration
+  pour l'exploitant seul), et **Nouveau projet** toujours en tête du menu. Les pages d'un lieu ont
+  une barre d'onglets commune : Connexions (Tes IA, Tes comptes), Compte (Forfait et préférences,
+  Consommation, Sandboxes), Nouveau projet (Depuis ton chat, Depuis un modèle, Depuis un dépôt).
+- **Accueil** : l'accueil d'un compte neuf tant qu'il n'est pas fini, « À faire maintenant » (avec les
+  alertes de consommation ; « Tout va bien » quand rien n'attend), les projets en tuiles, le mois en
+  une ligne. La page Projets disparaît (redirigée vers l'accueil).
+- **Projet** : une seule page. En tête, l'état et l'action qui compte maintenant (Valider, Ouvrir le
+  site, Mettre en ligne) ; les gestes rares dans « ⋯ » (Actualiser, Remettre au client). Le schéma
+  vivant au centre, les mises en ligne dessous, puis quatre sections repliées : Sandbox, Réglages du
+  projet, Visites, Journal. Les six onglets disparaissent ; une ancienne adresse (`#variables`,
+  `#releases`…) ouvre la bonne section.
+- **La règle en une ligne** : un choix de mode, son explication, le retour arrière à côté ; le mode
+  sans validation replié, avec sa durée ; « Protéger la production » et « Relire les propositions »
+  discrets, en bas.
+- **Tes IA** : « IA » au lieu d'« agent » ; la liste technique des outils et la clé manuelle repliées.
+- **Compte** : le forfait d'abord, la clé de licence repliée, la langue retirée (elle est dans le
+  menu), plus aucune mention technique.
+
+**Ce que ça coûte.** Les liens vers les anciennes pages restent valides (redirections ou mêmes
+adresses sous un lieu). Les descriptions des captures de la page publique ne changent pas.
+
+**Prouvé** : parcours local avec des données réalistes, captures ordinateur, téléphone et thème
+sombre ; détecteur Impeccable sans constat ; 305 tests et `pnpm check` verts.

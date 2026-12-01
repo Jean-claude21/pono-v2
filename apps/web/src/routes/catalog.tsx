@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { SubNav } from '@/features/shell/SubNav';
 import { useState, type FormEvent } from 'react';
 import { OwnSkills, type SkillCard } from '@/features/catalog/OwnSkills';
 import { SkillReader } from '@/features/catalog/SkillReader';
@@ -12,7 +13,8 @@ import { getLocale } from '@/paraglide/runtime.js';
 
 export const Route = createFileRoute('/catalog')({
   component: () => (
-    <Shell section="catalog">
+    <Shell section="new">
+      <SubNav group="new" current="catalog" />
       <Catalog />
     </Shell>
   ),

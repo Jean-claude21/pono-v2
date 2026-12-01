@@ -87,7 +87,7 @@ function lines(s: Step): string[] {
       return [
         label('mode', String(f.mode ?? 'ask')),
         f.number
-          ? `#${String(f.number)} · ${label('releaseStatus', s.state)}`
+          ? `#${String(f.number)} · ${s.state === 'waiting' ? m.path_rule_waiting() : label('releaseStatus', s.state)}`
           : m.path_no_release(),
       ];
     case 'hosting':

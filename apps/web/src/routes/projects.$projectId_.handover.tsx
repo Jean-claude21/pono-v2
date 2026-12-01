@@ -11,7 +11,7 @@ export const Route = createFileRoute('/projects/$projectId_/handover')({
   component: function HandoverPage() {
     const { projectId } = Route.useParams();
     return (
-      <Shell section="projects" crumb={m.handover_title()}>
+      <Shell section="home" crumb={m.handover_title()}>
         <Handover id={projectId} />
       </Shell>
     );
