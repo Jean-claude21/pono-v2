@@ -19,59 +19,40 @@ export interface Reading {
   periodEnd: Date | null;
 }
 
-export interface Subscription {
-  priceMicros: number;
-  cycle: 'month' | 'year';
-  renewsOn: Date | null;
-}
-
 export const ALERT_RATIO = 0.8;
 export const CRITICAL_RATIO = 0.95;
-export const RENEWAL_DAYS = 7;
-
-/** A subscription brought back to one month. */
-export function monthly(subscription: Subscription): number {
-  return subscription.cycle === 'year'
-    ? Math.round(subscription.priceMicros / 12)
-    : subscription.priceMicros;
-}
 
 export interface MonthTotal {
   totalMicros: number;
-  bySource: Record<Exclude<Source, 'unavailable'>, number>;
+  bySource: { measured: number; estimated: number };
   /** Meters that could not be read: the total does not include them, and says so. */
   unavailable: number;
 }
 
-/** The month: declared subscriptions plus measured and estimated costs; gaps are counted, not zeroed. */
-export function monthTotal(subscriptions: Subscription[], readings: Reading[]): MonthTotal {
-  const bySource = { measured: 0, estimated: 0, declared: 0 };
-  for (const s of subscriptions) bySource.declared += monthly(s);
+/**
+ * The month: what providers measure and what Pono estimates (047: nothing declared by hand any more);
+ * gaps are counted, not zeroed.
+ */
+export function monthTotal(readings: Reading[]): MonthTotal {
+  const bySource = { measured: 0, estimated: 0 };
   let unavailable = 0;
   for (const r of readings) {
     if (r.source === 'unavailable') unavailable += 1;
-    else if (r.costMicros !== null) bySource[r.source] += r.costMicros;
+    else if (r.costMicros !== null && (r.source === 'measured' || r.source === 'estimated'))
+      bySource[r.source] += r.costMicros;
   }
-  return {
-    totalMicros: bySource.measured + bySource.estimated + bySource.declared,
-    bySource,
-    unavailable,
-  };
+  return { totalMicros: bySource.measured + bySource.estimated, bySource, unavailable };
 }
 
 export interface AlertCondition {
   key: string;
-  kind: 'quota' | 'renewal';
+  kind: 'quota';
   level: 'warn' | 'bad';
   detail: Record<string, unknown>;
 }
 
 /** The alerts that should be open now; every other open alert is resolved. */
-export function alertsFor(
-  readings: Reading[],
-  subscriptions: (Subscription & { id: string; service: string })[],
-  now: Date,
-): AlertCondition[] {
+export function alertsFor(readings: Reading[]): AlertCondition[] {
   const out: AlertCondition[] = [];
   for (const r of readings) {
     if (r.used === null || r.quota === null || r.quota <= 0) continue;
@@ -91,18 +72,6 @@ export function alertsFor(
         ratio: Math.round(ratio * 100) / 100,
       },
     });
-  }
-  for (const s of subscriptions) {
-    if (!s.renewsOn) continue;
-    const days = Math.ceil((s.renewsOn.getTime() - now.getTime()) / 86_400_000);
-    if (days >= 0 && days <= RENEWAL_DAYS) {
-      out.push({
-        key: `renewal:${s.id}`,
-        kind: 'renewal',
-        level: 'warn',
-        detail: { service: s.service, days, priceMicros: s.priceMicros },
-      });
-    }
   }
   return out;
 }

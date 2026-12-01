@@ -1,4 +1,4 @@
-export type ConnectionKind = 'code_host' | 'hosting' | 'database' | 'ai' | 'analytics';
+export type ConnectionKind = 'code_host' | 'hosting' | 'database' | 'analytics';
 
 /** Pono's application at a provider: where to send the person, and how to turn the code into a credential. */
 export interface ProviderOAuth {

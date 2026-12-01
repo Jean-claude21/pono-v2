@@ -1015,3 +1015,26 @@ servent, leurs goûts non.
 **Prouvé** : captures avant et après sur 14 pages × 3 variantes ; détecteur Impeccable `[]` ;
 `sloplint` de 28 à 12 échecs, les 12 restants étant l'identité gardée et la signature propre à
 Hallmark ; plus aucune erreur 404 ; 303 tests et `pnpm check` verts.
+
+## D-058 — Élagage : trois éléments retirés, deux gardés après réflexion (047)
+
+**Retirés.**
+
+- **Le connecteur OpenAI** (clé d'API, coût sur 30 jours) : la personne passe par son abonnement de
+  chat, pas par l'API. Une connexion déjà enregistrée n'est plus lue ; rien ne casse.
+- **« Ta façon de travailler » dans la console** (les trois niveaux) : la carte et la route qui la
+  réglait disparaissent. L'IA garde `get_profile` et `set_level` : elle pose la question une fois
+  dans la conversation, ce qui suffit (D-015, D-026).
+- **Les abonnements déclarés à la main** : le mois compte ce que les fournisseurs mesurent et ce que
+  Pono estime, plus rien de saisi. Les alertes de renouvellement encore ouvertes se ferment au
+  prochain relevé. La table reste en base : aucune donnée supprimée.
+
+**Gardés.**
+
+- **Le mode « sans validation, temporaire »** : l'auteur s'en sert au quotidien.
+- **Le réseau limité du sandbox** : proposé à tort au retrait. Il fonctionne en production (D-031,
+  `safety-live.ts`) ; le message « pas appliqué » ne venait que d'un environnement local sans
+  hébergeur de sandboxes. Décision de l'auteur attendue.
+
+**Prouvé** : 302 tests et `pnpm check` verts ; pages Compte, Consommation et Connexions revues en
+local, sans erreur dans la console du navigateur.

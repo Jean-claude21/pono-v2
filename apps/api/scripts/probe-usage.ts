@@ -8,7 +8,6 @@ import {
   githubUsage,
   netlifyUsage,
   neonUsage,
-  openaiUsage,
 } from '../src/infrastructure/providers/usage.js';
 
 const env = Object.fromEntries(
@@ -31,7 +30,6 @@ const runs: [string, () => Promise<unknown[]>][] = [
       ),
   ],
   ['neon', () => neonUsage(fetch).read(env.NEON_API_TOKEN ?? '', now)],
-  ['openai', () => openaiUsage(fetch).read(env.OPENAI_API_KEY ?? '', now)],
 ];
 for (const [name, run] of runs) {
   try {

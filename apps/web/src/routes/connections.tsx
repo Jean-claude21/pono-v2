@@ -30,22 +30,20 @@ interface Available {
 
 type Need = 'required' | 'recommended' | 'optional';
 
-/** In the order a person needs them: code first, then where it runs, then the rest. */
 /** A drawn icon per kind of service: the name beside it says which one (046). */
 const KIND_ICON: Record<string, IconName> = {
   code_host: 'github',
   hosting: 'globe',
   database: 'server',
   analytics: 'chart',
-  ai: 'bot',
 };
 
+/** In the order a person needs them: code first, then where it runs, then the rest. */
 const KINDS: readonly { kind: string; need: Need; why: () => string }[] = [
   { kind: 'code_host', need: 'required', why: m.kind_why_code_host },
   { kind: 'hosting', need: 'recommended', why: m.kind_why_hosting },
   { kind: 'database', need: 'recommended', why: m.kind_why_database },
   { kind: 'analytics', need: 'optional', why: m.kind_why_analytics },
-  { kind: 'ai', need: 'optional', why: m.kind_why_ai },
 ];
 
 const ROLES: Record<string, () => string> = {
@@ -55,7 +53,6 @@ const ROLES: Record<string, () => string> = {
   cloudflare: m.provider_cloudflare,
   coolify: m.provider_coolify,
   neon: m.provider_neon,
-  openai: m.provider_openai,
   umami: m.provider_umami,
   'umami-self': m.provider_umami_self,
   posthog: m.provider_posthog,
@@ -118,10 +115,9 @@ function Connections() {
     },
     {
       title: m.connections_stage_extras(),
-      done: has('analytics') || has('ai'),
-      state:
-        has('analytics') || has('ai') ? m.connections_state_done() : m.connections_state_optional(),
-      tone: has('analytics') || has('ai') ? 'healthy' : 'idle',
+      done: has('analytics'),
+      state: has('analytics') ? m.connections_state_done() : m.connections_state_optional(),
+      tone: has('analytics') ? 'healthy' : 'idle',
     },
   ];
 

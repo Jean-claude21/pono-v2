@@ -31,7 +31,6 @@ export interface CycleReport {
 
 const ALERT_SUBJECT: Record<string, string> = {
   quota: 'A subscription is near its limit',
-  renewal: 'A subscription renews soon',
   spend: 'A spend crossed its threshold',
   server: 'A project server needs you',
   release: 'A release needs you',

@@ -19,58 +19,27 @@ const base = (over: Partial<Reading>): Reading => ({
 });
 
 describe('usage rules (D-005)', () => {
-  it('adds declared subscriptions brought to a month, and costs, by source', () => {
-    const total = monthTotal(
-      [
-        { priceMicros: 100_000_000, cycle: 'month', renewsOn: null },
-        { priceMicros: 120_000_000, cycle: 'year', renewsOn: null },
-      ],
-      [
-        base({ costMicros: 7_120_000, source: 'estimated' }),
-        base({ costMicros: 4_000_000 }),
-        base({ source: 'unavailable', used: null, costMicros: null }),
-      ],
-    );
-    expect(total.bySource).toEqual({
-      declared: 110_000_000,
-      estimated: 7_120_000,
-      measured: 4_000_000,
-    });
-    expect(total.totalMicros).toBe(121_120_000);
+  it('adds measured and estimated costs, by source, and counts what could not be read', () => {
+    const total = monthTotal([
+      base({ costMicros: 7_120_000, source: 'estimated' }),
+      base({ costMicros: 4_000_000 }),
+      base({ source: 'unavailable', used: null, costMicros: null }),
+    ]);
+    expect(total.bySource).toEqual({ estimated: 7_120_000, measured: 4_000_000 });
+    expect(total.totalMicros).toBe(11_120_000);
     expect(total.unavailable).toBe(1);
   });
 
-  it('opens a quota alert from 80 %, critical from 95 %, and a renewal within 7 days', () => {
-    const now = new Date('2026-11-12T00:00:00Z');
-    const alerts = alertsFor(
-      [
-        base({ used: 79 }),
-        base({ meter: 'a', used: 80 }),
-        base({ meter: 'b', used: 97 }),
-        base({ meter: 'c', used: null, source: 'unavailable' }),
-      ],
-      [
-        {
-          id: 's1',
-          service: 'Claude',
-          priceMicros: 1,
-          cycle: 'month',
-          renewsOn: new Date('2026-11-18T00:00:00Z'),
-        },
-        {
-          id: 's2',
-          service: 'Domain',
-          priceMicros: 1,
-          cycle: 'year',
-          renewsOn: new Date('2026-12-30T00:00:00Z'),
-        },
-      ],
-      now,
-    );
+  it('opens a quota alert from 80 %, critical from 95 %', () => {
+    const alerts = alertsFor([
+      base({ used: 79 }),
+      base({ meter: 'a', used: 80 }),
+      base({ meter: 'b', used: 97 }),
+      base({ meter: 'c', used: null, source: 'unavailable' }),
+    ]);
     expect(alerts.map((a) => [a.key, a.level])).toEqual([
       ['quota:host:a:', 'warn'],
       ['quota:host:b:', 'bad'],
-      ['renewal:s1', 'warn'],
     ]);
   });
 });
@@ -118,31 +87,14 @@ describe('usage through the API', () => {
     expect(usage.total.unavailable).toBe(1);
   });
 
-  it('counts a declared subscription in the month, and ends it', async () => {
-    // Three days after the app's own clock, not the machine's: the test must not age.
-    const renewsOn = new Date(t.now.value.getTime() + 3 * 86_400_000).toISOString().slice(0, 10);
+  it('no longer takes subscriptions declared by hand (047)', async () => {
     const res = await call(t, cookie, '/v1/subscriptions', {
       method: 'POST',
-      body: { service: 'Claude Max', priceUsd: 100, cycle: 'month', renewsOn },
+      body: { service: 'Claude Max', priceUsd: 100, cycle: 'month' },
     });
-    expect(res.status).toBe(201);
-    const { id } = await res.json();
-    let usage = await (await call(t, cookie, '/v1/usage')).json();
-    expect(usage.total.bySource.declared).toBe(100_000_000);
-    expect(usage.alerts.some((a: { kind: string }) => a.kind === 'renewal')).toBe(true);
-    expect((await call(t, cookie, `/v1/subscriptions/${id}`, { method: 'DELETE' })).status).toBe(
-      204,
-    );
-    usage = await (await call(t, cookie, '/v1/usage')).json();
-    expect(usage.total.bySource.declared).toBe(0);
-    expect(usage.alerts.some((a: { kind: string }) => a.kind === 'renewal')).toBe(false);
-  });
-
-  it('refuses a subscription without a price', async () => {
-    const res = await call(t, cookie, '/v1/subscriptions', {
-      method: 'POST',
-      body: { service: 'X', cycle: 'month' },
-    });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(404);
+    const usage = await (await call(t, cookie, '/v1/usage')).json();
+    expect(usage.subscriptions).toBeUndefined();
+    expect(usage.total.bySource).not.toHaveProperty('declared');
   });
 });
