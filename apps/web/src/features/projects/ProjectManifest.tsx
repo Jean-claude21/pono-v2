@@ -82,7 +82,7 @@ export function ProjectManifest({ projectId }: Readonly<{ projectId: string }>) 
         <ul className="notice mt-md small">
           {view.problems.map((p) => (
             <li key={`${p.path}-${p.message}`}>
-              <span className="figures">{p.path || 'pono.yaml'}</span> — {p.message}
+              <span className="figures">{p.path || 'pono.yaml'}</span> : {p.message}
             </li>
           ))}
         </ul>
@@ -94,7 +94,7 @@ export function ProjectManifest({ projectId }: Readonly<{ projectId: string }>) 
         if (!skills.length) return null;
         return (
           <div key={family} className="mt-md">
-            <div className="mono-label">{label('family', family)}</div>
+            <h4 className="skill-family">{label('family', family)}</h4>
             <ul className="skill-list">
               {skills.map((s) => (
                 <li key={s.name} className="spread">
@@ -104,12 +104,14 @@ export function ProjectManifest({ projectId }: Readonly<{ projectId: string }>) 
                   </span>
                   <button
                     type="button"
-                    className={`btn btn-sm ${s.active ? 'btn-ghost' : 'btn-primary'}`}
+                    role="switch"
+                    className="switch"
+                    aria-checked={s.active}
+                    aria-label={`${s.name} : ${s.active ? m.skills_turn_off() : m.skills_turn_on()}`}
+                    title={s.active ? m.skills_turn_off() : m.skills_turn_on()}
                     disabled={busy}
                     onClick={() => toggle(s)}
-                  >
-                    {s.active ? m.skills_turn_off() : m.skills_turn_on()}
-                  </button>
+                  />
                 </li>
               ))}
             </ul>

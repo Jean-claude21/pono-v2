@@ -63,19 +63,14 @@ function Usage() {
         title={m.usage_title()}
         intro={m.usage_intro()}
         actions={
-          <>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(true)}>
-              {m.usage_add()}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={refresh}
-              disabled={busy}
-            >
-              {m.usage_refresh()}
-            </button>
-          </>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={refresh}
+            disabled={busy}
+          >
+            {m.usage_refresh()}
+          </button>
         }
       />
 

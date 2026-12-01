@@ -5,8 +5,8 @@ import { useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import { getLocale } from '@/paraglide/runtime.js';
 import * as m from '@/paraglide/messages.js';
-import serversShot from './captures/console-serveurs.webp';
-import overviewShot from './captures/console-vue-ensemble.webp';
+import pathShot from './captures/console-chemin.webp';
+import homeShot from './captures/console-accueil.webp';
 import { Logo, type LogoName } from './logos';
 
 const SIGN_IN = '/auth/sign-in/github';
@@ -325,7 +325,7 @@ export function Home() {
                 <h3>{m.home_p1_title()}</h3>
                 <p>{m.home_p1_body()}</p>
               </div>
-              <Shot src={serversShot} width={1212} height={373} alt={m.home_p1_alt()} />
+              <Shot src={pathShot} width={868} height={477} alt={m.home_p1_alt()} />
             </div>
             <div className="home-pillar flip">
               <div>
@@ -348,7 +348,7 @@ export function Home() {
                 <h3>{m.home_p3_title()}</h3>
                 <p>{m.home_p3_body()}</p>
               </div>
-              <Shot src={overviewShot} width={814} height={328} alt={m.home_p3_alt()} />
+              <Shot src={homeShot} width={892} height={348} alt={m.home_p3_alt()} />
             </div>
             <p className="home-more">{m.home_pillars_more()}</p>
           </div>

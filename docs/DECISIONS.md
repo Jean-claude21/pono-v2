@@ -985,3 +985,33 @@ adresses sous un lieu). Les descriptions des captures de la page publique ne cha
 
 **Prouvé** : parcours local avec des données réalistes, captures ordinateur, téléphone et thème
 sombre ; détecteur Impeccable sans constat ; 305 tests et `pnpm check` verts.
+
+## D-057 — Finition du design après la refonte (046)
+
+**Contexte.** Parcours complet de la console après 045, en local, avec des données réalistes :
+toutes les pages sur ordinateur, sur téléphone et en thème sombre, les sections ouvertes, la page
+publique. Trois outils pour juger : Impeccable (référence du projet), Hallmark (`sloplint`) et Taste
+Skill. Les deux derniers visent des sites vitrines ; leurs contrôles d'accessibilité et d'états
+servent, leurs goûts non.
+
+**Tranché.**
+
+- **L'identité D-011 reste** : étiquettes mono, bandeau de verdict avec son trait, filets
+  horizontaux. Hallmark les refuse par goût ; le cadre décidé l'emporte. On retire seulement les
+  surtitres au-dessus d'un titre (accueil, mise en ligne, modèles), interdits sans exception.
+- **Un seul bouton noir par écran**, pour la prochaine étape réelle : GitHub tant qu'il manque ; les
+  autres « Connecter », « Lancer ce projet » et « Choisir » passent en bouton discret. Les skills
+  d'un projet sont des interrupteurs, plus une colonne de boutons.
+- **Le chemin du projet sur téléphone** est une liste des mêmes étapes, dans le même ordre ; le
+  schéma à deux voies reste sur ordinateur.
+- **Aucun « (s) »** : les textes sont tournés pour ne pas dépendre du pluriel (« Sandboxes actifs en
+  même temps : 3 »). « IA » partout où la personne lisait « agent », catalogue compris.
+- **Les captures de la page publique** montrent la console actuelle ; la légende dit « avec des
+  projets de démonstration ».
+- Corrigés : l'avatar du menu (un sélecteur trop large l'écrasait), les cartes décalées dans une
+  grille, les champs sans style, l'icône d'onglet absente (404 sur chaque page), les couleurs
+  d'ombre hors des jetons, l'état enfoncé et l'état désactivé des boutons.
+
+**Prouvé** : captures avant et après sur 14 pages × 3 variantes ; détecteur Impeccable `[]` ;
+`sloplint` de 28 à 12 échecs, les 12 restants étant l'identité gardée et la signature propre à
+Hallmark ; plus aucune erreur 404 ; 303 tests et `pnpm check` verts.

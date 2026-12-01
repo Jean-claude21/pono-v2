@@ -108,7 +108,10 @@ function Settings() {
                 <li>{m.settings_servers({ count: String(p.activeServers) })}</li>
               </ul>
               {p.id === plan ? (
-                <span className="mono-label">{m.settings_current()}</span>
+                <span className="current-mark">
+                  <Icon name="check" />
+                  {m.settings_current()}
+                </span>
               ) : p.availability === 'on_request' ? (
                 contactUrl && (
                   <a className="btn btn-ghost btn-sm" href={contactUrl}>

@@ -380,8 +380,8 @@
       "en": "Empty project"
     },
     "description": {
-      "fr": "Une stack posée, rien d’autre. Ton agent construit librement.",
-      "en": "A stack in place, nothing else. Your agent builds freely."
+      "fr": "Une stack posée, rien d’autre. Ton IA construit librement.",
+      "en": "A stack in place, nothing else. Your AI builds freely."
     },
     "stack": ["Hono", "TanStack Start", "Neon"],
     "skills": [
