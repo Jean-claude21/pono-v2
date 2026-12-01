@@ -139,8 +139,8 @@ export function Shell({
     return <p className="page">{label('error', me.result.error.code)}</p>;
   }
   const { person, organization, isAdmin } = me.result.data;
-  // No question before the console: the level stays unset until the person sets it in the
-  // settings, or until their agent asks it once in the conversation (LEVEL_GUIDANCE.unknown).
+  // No question before the console (D-026): how much the person wants to decide is asked once by
+  // their AI, in the conversation (LEVEL_GUIDANCE.unknown), never by a form here (047).
 
   const slots = servers.result?.ok ? servers.result.data : null;
   const items: Item[] = [
@@ -217,7 +217,6 @@ export function Shell({
             <span className="avatar">{initials}</span>
             <div className="rail-text" style={{ minWidth: 0 }}>
               <strong>{person.name ?? person.login}</strong>
-              {person.level && <span>{label('level', person.level)}</span>}
             </div>
           </div>
           <button type="button" className="rail-item" onClick={signOut}>

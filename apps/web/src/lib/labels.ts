@@ -67,11 +67,6 @@ const tables: Record<string, Record<string, () => string>> = {
   },
   need: { required: m.need_required, recommended: m.need_recommended, optional: m.need_optional },
   connectionStatus: { expired: m.connection_expired, revoked: m.connection_revoked },
-  level: {
-    guided: m.level_short_guided,
-    choosing: m.level_short_choosing,
-    expert: m.level_short_expert,
-  },
   plan: { free: m.plan_free, solo: m.plan_solo, pro: m.plan_pro },
   availability: {
     available: m.availability_available,
@@ -217,7 +212,6 @@ const tables: Record<string, Record<string, () => string>> = {
     code_host: m.connections_kind_code_host,
     hosting: m.connections_kind_hosting,
     database: m.connections_kind_database,
-    ai: m.connections_kind_ai,
   },
   field: {
     token: m.field_token,
@@ -242,7 +236,6 @@ const tables: Record<string, Record<string, () => string>> = {
     'database.compute': m.meter_database_compute,
     'database.transfer': m.meter_database_transfer,
     'code.actions_minutes': m.meter_code_actions_minutes,
-    'ai.cost_30d': m.meter_ai_cost_30d,
     'servers.compute': m.meter_servers_compute,
     account: m.meter_account,
   },

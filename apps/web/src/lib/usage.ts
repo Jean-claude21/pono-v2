@@ -16,15 +16,6 @@ export interface Reading {
   readAt: string;
 }
 
-export interface Subscription {
-  id: string;
-  service: string;
-  plan: string | null;
-  priceMicros: number;
-  cycle: 'month' | 'year';
-  renewsOn: string | null;
-}
-
 export interface Alert {
   id: string;
   kind: string;
@@ -35,13 +26,10 @@ export interface Alert {
 export interface UsageView {
   total: { totalMicros: number; bySource: Record<string, number>; unavailable: number };
   readings: Reading[];
-  subscriptions: Subscription[];
   alerts: Alert[];
 }
 
 export function alertText(a: Alert): string {
-  if (a.kind === 'renewal')
-    return m.alert_renewal({ service: String(a.detail.service), days: String(a.detail.days) });
   if (a.kind === 'plan')
     return m.alert_plan({
       plan: a.detail.plan === 'pro' ? m.plan_pro() : m.plan_solo(),

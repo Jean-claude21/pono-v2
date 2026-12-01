@@ -1,7 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { SubNav } from '@/features/shell/SubNav';
 import { useState, type FormEvent } from 'react';
-import { LevelChooser, type Level } from '@/features/shell/LevelChooser';
 import { Shell } from '@/features/shell/Shell';
 import { api, useApi } from '@/lib/api';
 import { label, money, when } from '@/lib/labels';
@@ -44,7 +43,6 @@ interface PlanView {
 
 function Settings() {
   const data = useApi<PlanView>('/v1/plan');
-  const me = useApi<{ person: { level: Level | null } }>('/v1/me');
   const [error, setError] = useState<string | null>(null);
   const [redeemed, setRedeemed] = useState<string | null>(null);
   const [buying, setBuying] = useState<string | null>(null);
@@ -213,12 +211,6 @@ function Settings() {
           </div>
         </details>
       )}
-      <Card title={m.settings_level()} icon="settings">
-        <p className="small soft">{m.settings_level_body()}</p>
-        {me.result?.ok && (
-          <LevelChooser current={me.result.data.person.level} onChosen={me.reload} />
-        )}
-      </Card>
     </>
   );
 }

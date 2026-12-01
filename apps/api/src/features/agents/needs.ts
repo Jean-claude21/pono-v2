@@ -12,7 +12,6 @@ export const GOALS = [
   'publish',
   'database',
   'visits',
-  'ai',
   'emails',
   'payments',
 ] as const;
@@ -24,7 +23,6 @@ const NEEDS: Record<Goal, ConnectionKind[]> = {
   publish: ['code_host', 'hosting'],
   database: ['code_host', 'database'],
   visits: ['code_host', 'analytics'],
-  ai: ['ai'],
   emails: ['code_host'],
   payments: ['code_host'],
 };
@@ -67,7 +65,6 @@ const WHY: Record<ConnectionKind, string> = {
   hosting: 'To put the site on the internet, Pono needs the account that will host it.',
   database: 'To keep data (accounts, orders, messages), the project needs a database account.',
   analytics: 'To count visits, Pono needs a visits account.',
-  ai: 'To follow AI costs, Pono needs the AI provider account.',
 };
 
 /** What a refusal means, when it is a missing connection: the kind to connect. */
