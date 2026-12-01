@@ -5,6 +5,10 @@ import { getLocale } from '@/paraglide/runtime.js';
 import { initBrowserMonitoring } from '@/lib/monitor';
 import appCss from '@/styles/app.css?url';
 
+/** The monogram as the tab icon (046): inline, so no static file can go missing. */
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="5" fill="#15171a"/><path d="M9.5 17.5v-11h4a3.25 3.25 0 0 1 0 6.5h-4" fill="none" stroke="#f8f6f2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+)}`;
 /**
  * Pono's own visits, counted by Umami when its site is configured at build time (D-017). Nothing is
  * sent from the operator's pages, and no personal data: Umami keeps no cookie.
@@ -41,7 +45,10 @@ export const Route = createRootRoute({
       { title: m.meta_title() },
       { name: 'description', content: m.meta_description() },
     ],
-    links: [{ rel: 'stylesheet', href: appCss }],
+    links: [
+      { rel: 'stylesheet', href: appCss },
+      { rel: 'icon', type: 'image/svg+xml', href: FAVICON },
+    ],
   }),
   component: () => (
     <Document>

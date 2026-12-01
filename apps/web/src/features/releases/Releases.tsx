@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, useApi } from '@/lib/api';
 import { ago, label, when } from '@/lib/labels';
-import { Card } from '@/features/shell/ui';
+import { Card, Icon } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
 interface GuardResult {
@@ -75,7 +75,7 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
   return (
     <Card title={m.releases_title()} icon="rocket">
       {/* One line for the rule (045): the mode, what it means, and the way back. */}
-      <div className="rule-line mt-md">
+      <div className="rule-line">
         <label className="rule-mode" htmlFor={`mode-${projectId}`}>
           <span className="small soft">{m.rule_mode()}</span>
           <select
@@ -117,7 +117,10 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
       </p>
       {mode !== 'bypass' && (
         <details className="fold small-fold">
-          <summary>{m.rule_bypass_open()}</summary>
+          <summary>
+            <Icon name="chevron" />
+            <span>{m.rule_bypass_open()}</span>
+          </summary>
           <div className="row" style={{ gap: 8, alignItems: 'end' }}>
             <div className="field" style={{ maxWidth: 200 }}>
               <label htmlFor={`hours-${projectId}`}>{m.mode_bypass_hours()}</label>
@@ -156,13 +159,15 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
           >
             <div className="release-head">
               <div>
-                <span className="mono-label">
-                  #{r.number} · {label('verdict', r.verdict)} · {label('releaseStatus', r.status)}
-                  {r.live ? ` · ${LIVE[r.live]()}` : ''}
-                </span>
                 <h3>{r.summary ?? r.title}</h3>
-                <p className="mute">
-                  {r.headSha.slice(0, 7)} · {ago(r.createdAt)}
+                <p className="release-meta">
+                  <strong>
+                    {label('releaseStatus', r.status)}
+                    {r.live ? ` · ${LIVE[r.live]()}` : ''}
+                  </strong>
+                  {` · ${label('verdict', r.verdict)} · ${m.release_number({ number: String(r.number) })} · `}
+                  <span className="figures">{r.headSha.slice(0, 7)}</span>
+                  {` · ${ago(r.createdAt)}`}
                 </p>
               </div>
               {r.status === 'waiting' && (

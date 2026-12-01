@@ -119,128 +119,124 @@ function Agents() {
         <ConnectAgent />
       </Card>
 
-      <div>
-        <Card
-          title={m.agents_linked({ count: String(agents.length) })}
-          icon="bot"
-          foot={m.agents_intro()}
-        >
-          {data.result?.ok && agents.length === 0 && (
-            <p className="mute small">{m.agents_none()}</p>
-          )}
-          <ul className="lines">
-            {agents.map((a) => {
-              const live = a.lastUsedAt ? now - new Date(a.lastUsedAt).getTime() < LIVE_MS : false;
-              return (
-                <li key={a.id}>
-                  <div className="line-top">
-                    <span className="name">{a.name}</span>
-                    <span className="tag">
-                      {a.scope === 'act' ? m.agents_scope_act() : m.agents_scope_read()}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-xs"
-                      onClick={() => cut(a.id, a.name)}
-                    >
-                      {m.agents_cut()}
+      <Card
+        title={m.agents_linked({ count: String(agents.length) })}
+        icon="bot"
+        foot={m.agents_never()}
+      >
+        {data.result?.ok && agents.length === 0 && <p className="mute small">{m.agents_none()}</p>}
+        <ul className="lines">
+          {agents.map((a) => {
+            const live = a.lastUsedAt ? now - new Date(a.lastUsedAt).getTime() < LIVE_MS : false;
+            return (
+              <li key={a.id}>
+                <div className="line-top">
+                  <span className="name">{a.name}</span>
+                  <span className="tag">
+                    {a.scope === 'act' ? m.agents_scope_act() : m.agents_scope_read()}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-xs"
+                    onClick={() => cut(a.id, a.name)}
+                  >
+                    {m.agents_cut()}
+                  </button>
+                </div>
+                <div className="line-top" style={{ marginTop: 4 }}>
+                  <StateDot
+                    state={live ? 'healthy' : 'idle'}
+                    live={live}
+                    text={
+                      a.lastUsedAt
+                        ? m.agents_last_used({ when: ago(a.lastUsedAt) })
+                        : m.agents_never_used()
+                    }
+                  />
+                  <span className="sub" style={{ marginLeft: 'auto' }}>
+                    {m.agents_created({ when: ago(a.createdAt) })}
+                  </span>
+                </div>
+                {a.staleTools && (
+                  <p className="notice warning small" style={{ marginTop: 8 }}>
+                    {m.agents_stale_tools()}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
+      <details className="fold">
+        <summary>
+          <Icon name="chevron" />
+          <span>{m.connect_manual()}</span>
+        </summary>
+        <div className="fold-body">
+          <form className="form" style={{ marginTop: 0 }} onSubmit={give}>
+            <div className="field">
+              <label htmlFor="agent-name">{m.agents_name()}</label>
+              <input
+                id="agent-name"
+                name="name"
+                required
+                maxLength={60}
+                defaultValue="Claude Code"
+              />
+            </div>
+            <div className="tiles" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 0 }}>
+              <button
+                type="button"
+                className="tile"
+                aria-pressed={scope === 'read'}
+                onClick={() => setScope('read')}
+              >
+                <h4>{m.agents_scope_read()}</h4>
+                <p>{m.agents_scope_read_body()}</p>
+              </button>
+              <button
+                type="button"
+                className="tile"
+                aria-pressed={scope === 'act'}
+                onClick={() => setScope('act')}
+              >
+                <h4>{m.agents_scope_act()}</h4>
+                <p>{m.agents_scope_act_body()}</p>
+              </button>
+            </div>
+            {error && <p className="small bad">{error}</p>}
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              style={{ justifySelf: 'start' }}
+            >
+              {m.agents_give()}
+            </button>
+            {token && (
+              <div className="verdict healthy" aria-live="polite">
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <span className="mono-label">{m.agents_token_once()}</span>
+                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <code className="address" style={{ flex: 1, minWidth: 0 }}>
+                      {token}
+                    </code>
+                    <button type="button" className="btn btn-ghost btn-xs" onClick={copy}>
+                      {copied ? m.agents_copied() : m.agents_copy()}
                     </button>
                   </div>
-                  <div className="line-top" style={{ marginTop: 4 }}>
-                    <StateDot
-                      state={live ? 'healthy' : 'idle'}
-                      live={live}
-                      text={
-                        a.lastUsedAt
-                          ? m.agents_last_used({ when: ago(a.lastUsedAt) })
-                          : m.agents_never_used()
-                      }
-                    />
-                    <span className="sub" style={{ marginLeft: 'auto' }}>
-                      {m.agents_created({ when: ago(a.createdAt) })}
-                    </span>
-                  </div>
-                  {a.staleTools && (
-                    <p className="notice warning small" style={{ marginTop: 8 }}>
-                      {m.agents_stale_tools()}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-
-        <details className="fold">
-          <summary>
-            <Icon name="chevron" />
-            <span>{m.connect_manual()}</span>
-          </summary>
-          <div className="fold-body">
-            <form className="form" style={{ marginTop: 0 }} onSubmit={give}>
-              <div className="field">
-                <label htmlFor="agent-name">{m.agents_name()}</label>
-                <input
-                  id="agent-name"
-                  name="name"
-                  required
-                  maxLength={60}
-                  defaultValue="Claude Code"
-                />
-              </div>
-              <div className="tiles" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 0 }}>
-                <button
-                  type="button"
-                  className="tile"
-                  aria-pressed={scope === 'read'}
-                  onClick={() => setScope('read')}
-                >
-                  <h4>{m.agents_scope_read()}</h4>
-                  <p>{m.agents_scope_read_body()}</p>
-                </button>
-                <button
-                  type="button"
-                  className="tile"
-                  aria-pressed={scope === 'act'}
-                  onClick={() => setScope('act')}
-                >
-                  <h4>{m.agents_scope_act()}</h4>
-                  <p>{m.agents_scope_act_body()}</p>
-                </button>
-              </div>
-              {error && <p className="small bad">{error}</p>}
-              <button
-                type="submit"
-                className="btn btn-primary btn-sm"
-                style={{ justifySelf: 'start' }}
-              >
-                {m.agents_give()}
-              </button>
-              {token && (
-                <div className="verdict healthy" aria-live="polite">
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <span className="mono-label">{m.agents_token_once()}</span>
-                    <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                      <code className="address" style={{ flex: 1, minWidth: 0 }}>
-                        {token}
-                      </code>
-                      <button type="button" className="btn btn-ghost btn-xs" onClick={copy}>
-                        {copied ? m.agents_copied() : m.agents_copy()}
-                      </button>
-                    </div>
-                    <p className="small mt-sm">{m.agents_config()}</p>
-                    <code className="address">{`claude mcp add --transport http pono ${origin}/mcp --header "Authorization: Bearer ${token}"`}</code>
-                    <p className="small mt-sm">{m.agents_config_codex()}</p>
-                    <code className="address">{`[mcp_servers.pono]
+                  <p className="small mt-sm">{m.agents_config()}</p>
+                  <code className="address">{`claude mcp add --transport http pono ${origin}/mcp --header "Authorization: Bearer ${token}"`}</code>
+                  <p className="small mt-sm">{m.agents_config_codex()}</p>
+                  <code className="address">{`[mcp_servers.pono]
 url = "${origin}/mcp"
 bearer_token_env_var = "PONO_TOKEN"`}</code>
-                  </div>
                 </div>
-              )}
-            </form>
-          </div>
-        </details>
-      </div>
+              </div>
+            )}
+          </form>
+        </div>
+      </details>
 
       <details className="fold">
         <summary>
@@ -259,13 +255,6 @@ bearer_token_env_var = "PONO_TOKEN"`}</code>
           </div>
         </div>
       </details>
-
-      <div className="verdict warning mt-lg">
-        <div>
-          <span className="mono-label">{m.agents_never_label()}</span>
-          <h3>{m.agents_never()}</h3>
-        </div>
-      </div>
     </>
   );
 }

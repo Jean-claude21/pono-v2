@@ -202,15 +202,15 @@ export function Start({
     <section className="card start">
       <header className="start-head">
         <div>
-          <span className="mono-label">
-            {m.start_label()} · {m.start_progress({ done: String(count) })}
-          </span>
           <h2>{m.start_title()}</h2>
           <p className="soft">{m.start_body()}</p>
         </div>
-        <button type="button" className="btn btn-ghost btn-xs" onClick={skip}>
-          {m.start_skip()}
-        </button>
+        <div className="start-aside">
+          <span className="small mute">{m.start_progress({ done: String(count) })}</span>
+          <button type="button" className="btn btn-ghost btn-xs" onClick={skip}>
+            {m.start_skip()}
+          </button>
+        </div>
       </header>
       <ol className="start-steps">
         <Step
