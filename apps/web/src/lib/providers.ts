@@ -1,5 +1,6 @@
 /** Brand names stay as the brands write them. */
 const NAMES: Record<string, string> = {
+  pono: 'Pono',
   github: 'GitHub',
   netlify: 'Netlify',
   vercel: 'Vercel',
@@ -7,7 +8,6 @@ const NAMES: Record<string, string> = {
   cloudflare: 'Cloudflare',
   coolify: 'Coolify',
   neon: 'Neon',
-  openai: 'OpenAI',
   umami: 'Umami Cloud',
   'umami-self': 'Umami',
   posthog: 'PostHog',

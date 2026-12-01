@@ -87,7 +87,7 @@ export interface McpDeps extends LaunchDeps, UsageDeps {
   connectable: Connectable[];
 }
 
-const INSTRUCTIONS = `Pono is the person's workshop: their projects, what their subscriptions cost, a server for each
+const INSTRUCTIONS = `Pono is the person's workshop: their projects, what their services cost, a server for each
 project, and releases that obey the rule they chose. When the person says « launch a project with
 Pono », call get_profile and follow its guidance, then launch_project (suggest a template from list_templates first). When they say « let's
 continue X », or « continue this project » inside a folder, call find_project with the name, or with
@@ -971,7 +971,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'read_usage',
     {
       description:
-        'What the subscriptions cost this month, every figure with its source, and the open alerts.',
+        'What the connected services cost this month, every figure with its source, and the open alerts.',
       annotations: read,
     },
     async () => guard(() => withOrganization(deps.pool, actor.organizationId, usageView)),

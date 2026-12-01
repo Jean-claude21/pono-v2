@@ -32,7 +32,6 @@ import {
   githubUsage,
   netlifyUsage,
   neonUsage,
-  openaiUsage,
 } from './infrastructure/providers/usage.js';
 import { loadConfig } from './platform/config.js';
 import { createPool } from './platform/db.js';
@@ -81,23 +80,11 @@ const vercel = vercelHosting(fetch);
 const coolify = coolifyHosting(fetch);
 const cloudflare = cloudflareHosting(fetch);
 const neon = neonDatabase(fetch);
-const openai = openaiUsage(fetch);
 const umami = umamiCloud(fetch);
 const umamiSelf = umamiSelfHosted(fetch);
 const posthog = posthogAnalytics(fetch);
 
-const connectable = [
-  github,
-  netlify,
-  vercel,
-  cloudflare,
-  coolify,
-  neon,
-  openai,
-  umami,
-  umamiSelf,
-  posthog,
-];
+const connectable = [github, netlify, vercel, cloudflare, coolify, neon, umami, umamiSelf, posthog];
 
 /**
  * What a server with a limited network always reaches (D-031): the package registries, so that an
@@ -126,13 +113,7 @@ const deps: AppDeps = {
     connectable.flatMap((p) => (p.serverDomains ? [[p.id, p.serverDomains]] : [])),
   ),
   analytics: [umami, umamiSelf, posthog],
-  usageSources: [
-    githubUsage(fetch),
-    netlifyUsage(fetch),
-    cloudflareUsage(fetch),
-    neonUsage(fetch),
-    openai,
-  ],
+  usageSources: [githubUsage(fetch), netlifyUsage(fetch), cloudflareUsage(fetch), neonUsage(fetch)],
   adapters: {
     codeHosts: [github],
     hostings: [netlify, vercel, cloudflare, coolify],

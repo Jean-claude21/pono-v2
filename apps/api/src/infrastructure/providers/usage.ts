@@ -1,4 +1,3 @@
-import type { Connectable } from '../../features/connections/index.js';
 import type { Reading, UsageSource } from '../../features/usage/index.js';
 import { fetchJson, ProviderError, type Fetch } from '../../platform/http.js';
 
@@ -240,55 +239,6 @@ export function githubUsage(fetchImpl: Fetch): UsageSource {
         if (error instanceof ProviderError && (error.status === 404 || error.unauthorized)) {
           return [unavailableReading(provider, 'code.actions_minutes', 'permission')];
         }
-        throw error;
-      }
-    },
-  };
-}
-
-/** OpenAI: costs of the last 30 days need an admin key with `api.usage.read`. */
-export function openaiUsage(fetchImpl: Fetch): UsageSource & Connectable {
-  const provider = 'openai';
-  return {
-    id: provider,
-    kind: 'ai',
-    fields: ['token'],
-    keyUrl: 'https://platform.openai.com/settings/organization/admin-keys',
-    serverDomains: ['api.openai.com'],
-    keyScopes: 'An admin key with usage read',
-    async verify(fields) {
-      await fetchJson(fetchImpl, {
-        provider,
-        url: 'https://api.openai.com/v1/models',
-        headers: { authorization: `Bearer ${fields.token!}` },
-      });
-      return { account: 'OpenAI', credential: fields.token! };
-    },
-    async read(token, now) {
-      const start = Math.floor(now.getTime() / 1000) - 30 * 86_400;
-      try {
-        const costs = await fetchJson<{ data: { results: { amount: { value: number } }[] }[] }>(
-          fetchImpl,
-          {
-            provider,
-            url: `https://api.openai.com/v1/organization/costs?start_time=${start}&limit=31`,
-            headers: { authorization: `Bearer ${token}` },
-          },
-        );
-        const total = costs.data.flatMap((b) => b.results).reduce((s, r) => s + r.amount.value, 0);
-        return [
-          reading({
-            provider,
-            meter: 'ai.cost_30d',
-            used: Math.round(total * 100) / 100,
-            unit: 'USD',
-            costMicros: Math.round(total * 1_000_000),
-            source: 'measured',
-          }),
-        ];
-      } catch (error) {
-        if (error instanceof ProviderError && error.unauthorized)
-          return [unavailableReading(provider, 'ai.cost_30d', 'permission')];
         throw error;
       }
     },

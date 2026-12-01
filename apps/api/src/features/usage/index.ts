@@ -1,8 +1,6 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization, type Client, type Pool } from '../../platform/db.js';
-import { AppError } from '../../platform/errors.js';
 import { ProviderError } from '../../platform/http.js';
 import type { Sealer } from '../../platform/secrets.js';
 import { activeCredentials } from '../connections/index.js';
@@ -10,7 +8,7 @@ import { record } from '../journal/index.js';
 import { alertsFor, monthTotal, type Reading } from './domain.js';
 
 export type { Reading, Source } from './domain.js';
-export { monthTotal, alertsFor, monthly } from './domain.js';
+export { monthTotal, alertsFor } from './domain.js';
 
 /** A provider that says what is consumed. The id is the connection's provider id. */
 export interface UsageSource {
@@ -109,44 +107,16 @@ async function latestReadings(client: Client): Promise<(Reading & { readAt: Date
   }));
 }
 
-interface SubscriptionRow {
-  id: string;
-  service: string;
-  plan: string | null;
-  price_micros: string;
-  cycle: 'month' | 'year';
-  renews_on: Date | null;
-  project_id: string | null;
-  created_at: Date;
-}
-
-async function activeSubscriptions(client: Client) {
-  const { rows } = await client.query<SubscriptionRow>(
-    'SELECT id, service, plan, price_micros, cycle, renews_on, project_id, created_at FROM subscriptions WHERE ended_at IS NULL ORDER BY service',
-  );
-  return rows.map((r) => ({
-    id: r.id,
-    service: r.service,
-    plan: r.plan,
-    priceMicros: Number(r.price_micros),
-    cycle: r.cycle,
-    renewsOn: r.renews_on,
-    projectId: r.project_id,
-  }));
-}
-
-/** Opens the alerts whose condition holds, resolves the others (FR-005). */
+/**
+ * Opens the alerts whose condition holds, resolves the others (FR-005). « renewal » stays in the
+ * kinds resolved, so the renewal alerts of the old declared subscriptions close by themselves (047).
+ */
 export async function syncAlerts(
   client: Client,
   organizationId: string,
-  now: Date,
   kinds: string[] = ['quota', 'renewal'],
 ): Promise<void> {
-  const conditions = alertsFor(
-    await latestReadings(client),
-    await activeSubscriptions(client),
-    now,
-  );
+  const conditions = alertsFor(await latestReadings(client));
   const keys = conditions.map((c) => c.key);
   await client.query(
     `UPDATE alerts SET resolved_at = now() WHERE resolved_at IS NULL AND kind = ANY($1) AND NOT (key = ANY($2))`,
@@ -189,7 +159,7 @@ export async function readUsage(
     for (const internal of deps.internalUsage ?? [])
       readings.push(...(await internal(client, now)));
     await saveReadings(client, actor.organizationId, readings);
-    await syncAlerts(client, actor.organizationId, now);
+    await syncAlerts(client, actor.organizationId);
     await record(client, {
       organizationId: actor.organizationId,
       action: 'usage.read',
@@ -207,8 +177,7 @@ export async function readUsage(
 /** What the console and the agents read about usage. */
 export async function usageView(client: Client) {
   const readings = await latestReadings(client);
-  const subscriptions = await activeSubscriptions(client);
-  const total = monthTotal(subscriptions, readings);
+  const total = monthTotal(readings);
   const { rows: alerts } = await client.query<{
     id: string;
     key: string;
@@ -228,10 +197,6 @@ export async function usageView(client: Client) {
       periodEnd: iso(r.periodEnd),
       readAt: r.readAt.toISOString(),
     })),
-    subscriptions: subscriptions.map((s) => ({
-      ...s,
-      renewsOn: s.renewsOn ? s.renewsOn.toISOString().slice(0, 10) : null,
-    })),
     alerts: alerts.map((a) => ({
       id: a.id,
       key: a.key,
@@ -243,16 +208,7 @@ export async function usageView(client: Client) {
   };
 }
 
-const subscriptionBody = z.object({
-  service: z.string().trim().min(1).max(80),
-  plan: z.string().trim().max(80).nullish(),
-  priceUsd: z.number().min(0).max(100_000),
-  cycle: z.enum(['month', 'year']),
-  renewsOn: z.iso.date().nullish(),
-  projectId: z.uuid().nullish(),
-});
-
-/** `/v1/usage`, `/v1/subscriptions`, `/v1/alerts` (US2, US3). */
+/** `/v1/usage` (US1): what is consumed, and a reading on demand. */
 export function usageRoutes(deps: UsageDeps): Hono<AppEnv> {
   return new Hono<AppEnv>()
     .get('/usage', async (c) =>
@@ -261,59 +217,5 @@ export function usageRoutes(deps: UsageDeps): Hono<AppEnv> {
     .post('/usage/refresh', async (c) => {
       const count = await readUsage(deps, c.var.actor);
       return c.json({ readings: count });
-    })
-    .post('/subscriptions', async (c) => {
-      const actor = c.var.actor;
-      const body = subscriptionBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success)
-        throw new AppError('request.invalid', 400, 'Expected service, priceUsd and cycle.');
-      const id = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-        const { rows } = await client.query<{ id: string }>(
-          `INSERT INTO subscriptions (organization_id, service, plan, price_micros, cycle, renews_on, project_id, created_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-          [
-            actor.organizationId,
-            body.data.service,
-            body.data.plan ?? null,
-            Math.round(body.data.priceUsd * 1_000_000),
-            body.data.cycle,
-            body.data.renewsOn ?? null,
-            body.data.projectId ?? null,
-            actor.personId,
-          ],
-        );
-        await record(client, {
-          organizationId: actor.organizationId,
-          action: 'subscription.declared',
-          actorPerson: actor.personId,
-          channel: actor.channel,
-          detail: { service: body.data.service },
-        });
-        await syncAlerts(client, actor.organizationId, deps.now());
-        return rows[0]!.id;
-      });
-      return c.json({ id }, 201);
-    })
-    .delete('/subscriptions/:id', async (c) => {
-      const actor = c.var.actor;
-      const id = c.req.param('id');
-      if (!z.uuid().safeParse(id).success)
-        throw new AppError('subscription.not_found', 404, 'No such subscription.');
-      await withOrganization(deps.pool, actor.organizationId, async (client) => {
-        const { rows } = await client.query<{ service: string }>(
-          'UPDATE subscriptions SET ended_at = now() WHERE id = $1 AND ended_at IS NULL RETURNING service',
-          [id],
-        );
-        if (!rows[0]) throw new AppError('subscription.not_found', 404, 'No such subscription.');
-        await record(client, {
-          organizationId: actor.organizationId,
-          action: 'subscription.ended',
-          actorPerson: actor.personId,
-          channel: actor.channel,
-          detail: { service: rows[0].service },
-        });
-        await syncAlerts(client, actor.organizationId, deps.now());
-      });
-      return c.body(null, 204);
     });
 }
