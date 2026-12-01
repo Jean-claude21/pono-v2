@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as AuthorizeRouteImport } from './routes/authorize'
@@ -17,6 +18,7 @@ import { Route as CatalogRouteImport } from './routes/catalog'
 import { Route as ConnectionsRouteImport } from './routes/connections'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as ImportRouteImport } from './routes/import'
+import { Route as NewRouteImport } from './routes/new'
 import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as UsageRouteImport } from './routes/usage'
@@ -27,6 +29,11 @@ import { Route as ProjectsProjectIdHandoverRouteImport } from './routes/projects
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -64,6 +71,11 @@ const ImportRoute = ImportRouteImport.update({
   path: '/import',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NewRoute = NewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ServersRoute = ServersRouteImport.update({
   id: '/servers',
   path: '/servers',
@@ -98,6 +110,7 @@ const ProjectsProjectIdHandoverRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/agents': typeof AgentsRoute
   '/authorize': typeof AuthorizeRoute
@@ -105,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/connections': typeof ConnectionsRoute
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
+  '/new': typeof NewRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/usage': typeof UsageRoute
@@ -114,6 +128,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/agents': typeof AgentsRoute
   '/authorize': typeof AuthorizeRoute
@@ -121,6 +136,7 @@ export interface FileRoutesByTo {
   '/connections': typeof ConnectionsRoute
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
+  '/new': typeof NewRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/usage': typeof UsageRoute
@@ -131,6 +147,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/agents': typeof AgentsRoute
   '/authorize': typeof AuthorizeRoute
@@ -138,6 +155,7 @@ export interface FileRoutesById {
   '/connections': typeof ConnectionsRoute
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
+  '/new': typeof NewRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/usage': typeof UsageRoute
@@ -149,6 +167,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/account'
     | '/admin'
     | '/agents'
     | '/authorize'
@@ -156,6 +175,7 @@ export interface FileRouteTypes {
     | '/connections'
     | '/health'
     | '/import'
+    | '/new'
     | '/servers'
     | '/settings'
     | '/usage'
@@ -165,6 +185,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/account'
     | '/admin'
     | '/agents'
     | '/authorize'
@@ -172,6 +193,7 @@ export interface FileRouteTypes {
     | '/connections'
     | '/health'
     | '/import'
+    | '/new'
     | '/servers'
     | '/settings'
     | '/usage'
@@ -181,6 +203,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/account'
     | '/admin'
     | '/agents'
     | '/authorize'
@@ -188,6 +211,7 @@ export interface FileRouteTypes {
     | '/connections'
     | '/health'
     | '/import'
+    | '/new'
     | '/servers'
     | '/settings'
     | '/usage'
@@ -198,6 +222,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRoute
   AgentsRoute: typeof AgentsRoute
   AuthorizeRoute: typeof AuthorizeRoute
@@ -205,6 +230,7 @@ export interface RootRouteChildren {
   ConnectionsRoute: typeof ConnectionsRoute
   HealthRoute: typeof HealthRoute
   ImportRoute: typeof ImportRoute
+  NewRoute: typeof NewRoute
   ServersRoute: typeof ServersRoute
   SettingsRoute: typeof SettingsRoute
   UsageRoute: typeof UsageRoute
@@ -220,6 +246,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -271,6 +304,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ImportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/new': {
+      id: '/new'
+      path: '/new'
+      fullPath: '/new'
+      preLoaderRoute: typeof NewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/servers': {
       id: '/servers'
       path: '/servers'
@@ -318,6 +358,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountRoute: AccountRoute,
   AdminRoute: AdminRoute,
   AgentsRoute: AgentsRoute,
   AuthorizeRoute: AuthorizeRoute,
@@ -325,6 +366,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConnectionsRoute: ConnectionsRoute,
   HealthRoute: HealthRoute,
   ImportRoute: ImportRoute,
+  NewRoute: NewRoute,
   ServersRoute: ServersRoute,
   SettingsRoute: SettingsRoute,
   UsageRoute: UsageRoute,

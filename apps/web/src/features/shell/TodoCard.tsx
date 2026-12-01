@@ -1,4 +1,5 @@
 import { useApi } from '@/lib/api';
+import { alertText, type UsageView } from '@/lib/usage';
 import { Card } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
@@ -9,8 +10,7 @@ interface TodoItem {
     | 'rollback_requested'
     | 'production_rolled_back'
     | 'agent_stale'
-    | 'key_missing'
-    | 'plan_ending';
+    | 'key_missing';
   projectId: string | null;
   projectName: string | null;
   detail: Record<string, string | number | null>;
@@ -24,7 +24,6 @@ const TONE: Record<TodoItem['kind'], 'failing' | 'warning'> = {
   production_rolled_back: 'failing',
   agent_stale: 'warning',
   key_missing: 'warning',
-  plan_ending: 'warning',
 };
 
 /** One line per thing that waits for the person, in their words. */
@@ -55,8 +54,6 @@ function say(item: TodoItem): { what: string; action: string } {
             : m.todo_key_emails({ project }),
         action: m.todo_action_give(),
       };
-    case 'plan_ending':
-      return { what: m.todo_plan_ending(), action: m.todo_action_renew() };
   }
 }
 
@@ -64,12 +61,27 @@ function say(item: TodoItem): { what: string; action: string } {
  * What waits for the person now (042): the console's first card. Nothing waiting, nothing shown;
  * otherwise one line per thing, and a button straight to the gesture.
  */
-export function TodoCard() {
+export function TodoCard({ calm = false }: Readonly<{ calm?: boolean }>) {
   const data = useApi<{ items: TodoItem[] }>('/v1/todo');
-  if (!data.result?.ok || data.result.data.items.length === 0) return null;
+  const usage = useApi<UsageView>('/v1/usage');
+  if (!data.result?.ok) return null;
   const items = data.result.data.items;
+  // Usage alerts (a quota, a renewal, a plan ending) join them; release alerts are already items.
+  const alerts = usage.result?.ok
+    ? usage.result.data.alerts.filter((a) => a.kind !== 'release')
+    : [];
+  const count = items.length + alerts.length;
+  if (count === 0)
+    return calm ? (
+      <div className="verdict healthy">
+        <div>
+          <span className="mono-label">{m.overview_calm_label()}</span>
+          <h3>{m.todo_none()}</h3>
+        </div>
+      </div>
+    ) : null;
   return (
-    <Card title={m.todo_title({ count: String(items.length) })} icon="check" wide>
+    <Card title={m.todo_title({ count: String(count) })} icon="check" wide>
       <ul className="lines todo">
         {items.map((item, i) => {
           const { what, action } = say(item);
@@ -84,6 +96,22 @@ export function TodoCard() {
             </li>
           );
         })}
+        {alerts.map((a) => (
+          <li key={a.id}>
+            <div className="line-top">
+              <span className={`state state-${a.level === 'bad' ? 'failing' : 'warning'}`}>
+                {alertText(a)}
+              </span>
+              <a
+                className="btn btn-ghost btn-xs"
+                href={a.kind === 'plan' ? '/settings' : '/usage'}
+                style={{ marginLeft: 'auto' }}
+              >
+                {m.todo_action_look()}
+              </a>
+            </div>
+          </li>
+        ))}
       </ul>
     </Card>
   );

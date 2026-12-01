@@ -74,84 +74,77 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
 
   return (
     <Card title={m.releases_title()} icon="rocket">
-      <div className="spread mt-md">
-        <span className={`protection ${protection} small`}>
-          ● {label('protection', protection)}
-        </span>
-        <div className="row">
+      {/* One line for the rule (045): the mode, what it means, and the way back. */}
+      <div className="rule-line mt-md">
+        <label className="rule-mode" htmlFor={`mode-${projectId}`}>
+          <span className="small soft">{m.rule_mode()}</span>
+          <select
+            id={`mode-${projectId}`}
+            value={mode}
+            disabled={busy}
+            onChange={(e) => {
+              const next = e.target.value as 'ask' | 'auto' | 'bypass';
+              void act(`/v1/projects/${projectId}/release-mode`, 'PUT', {
+                mode: next,
+                ...(next === 'bypass' ? { hours } : {}),
+              });
+            }}
+          >
+            {MODES.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name()}
+              </option>
+            ))}
+          </select>
+        </label>
+        {canRollBack && (
           <button
             type="button"
-            className="btn btn-ghost btn-xs"
+            className="btn btn-ghost btn-sm"
             disabled={busy}
-            onClick={() => act(`/v1/projects/${projectId}/releases/evaluate`)}
+            onClick={() => {
+              if (window.confirm(m.releases_rollback_confirm()))
+                void act(`/v1/projects/${projectId}/rollback`);
+            }}
           >
-            {m.releases_evaluate()}
+            {m.releases_rollback()}
           </button>
-          {protection !== 'protected' && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs"
-              disabled={busy}
-              onClick={() => act(`/v1/projects/${projectId}/protect`)}
-            >
-              {m.releases_protect()}
-            </button>
-          )}
-          {canRollBack && (
-            <button
-              type="button"
-              className="btn btn-danger btn-xs"
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm(m.releases_rollback_confirm()))
-                  void act(`/v1/projects/${projectId}/rollback`);
-              }}
-            >
-              {m.releases_rollback()}
-            </button>
-          )}
-        </div>
+        )}
       </div>
+      <p className="small soft">
+        {MODES.find(([id]) => id === mode)?.[2]()}
+        {mode === 'bypass' && modeUntil ? ` · ${m.mode_until({ date: when(modeUntil) })}` : ''}
+      </p>
+      {mode !== 'bypass' && (
+        <details className="fold small-fold">
+          <summary>{m.rule_bypass_open()}</summary>
+          <div className="row" style={{ gap: 8, alignItems: 'end' }}>
+            <div className="field" style={{ maxWidth: 200 }}>
+              <label htmlFor={`hours-${projectId}`}>{m.mode_bypass_hours()}</label>
+              <input
+                id={`hours-${projectId}`}
+                type="number"
+                min={1}
+                max={720}
+                value={hours}
+                onChange={(e) => setHours(Number(e.target.value))}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() =>
+                act(`/v1/projects/${projectId}/release-mode`, 'PUT', { mode: 'bypass', hours })
+              }
+            >
+              {m.rule_bypass_go()}
+            </button>
+          </div>
+        </details>
+      )}
       {error && <p className="notice warning">{error}</p>}
       {notice && <p className="notice healthy">{notice}</p>}
-
-      <fieldset className="choices">
-        {MODES.map(([id, name, body]) => (
-          <label className="choice" key={id}>
-            <input
-              type="radio"
-              name={`mode-${projectId}`}
-              checked={mode === id}
-              onChange={() =>
-                act(`/v1/projects/${projectId}/release-mode`, 'PUT', {
-                  mode: id,
-                  ...(id === 'bypass' ? { hours } : {}),
-                })
-              }
-            />
-            <strong>
-              {name()}
-              {id === 'bypass' && mode === 'bypass' && modeUntil
-                ? ` · ${m.mode_until({ date: when(modeUntil) })}`
-                : ''}
-            </strong>
-            <span>{body()}</span>
-          </label>
-        ))}
-      </fieldset>
-      {mode !== 'bypass' && (
-        <div className="field" style={{ maxWidth: 220, marginTop: 10 }}>
-          <label htmlFor={`hours-${projectId}`}>{m.mode_bypass_hours()}</label>
-          <input
-            id={`hours-${projectId}`}
-            type="number"
-            min={1}
-            max={720}
-            value={hours}
-            onChange={(e) => setHours(Number(e.target.value))}
-          />
-        </div>
-      )}
 
       {releases.length === 0 ? (
         <p className="mute small mt-md">{m.releases_none()}</p>
@@ -217,6 +210,29 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
           </div>
         ))
       )}
+      <div className="rule-foot">
+        <span className={`protection ${protection} small`}>
+          ● {label('protection', protection)}
+        </span>
+        {protection !== 'protected' && (
+          <button
+            type="button"
+            className="link-btn small"
+            disabled={busy}
+            onClick={() => act(`/v1/projects/${projectId}/protect`)}
+          >
+            {m.releases_protect()}
+          </button>
+        )}
+        <button
+          type="button"
+          className="link-btn small"
+          disabled={busy}
+          onClick={() => act(`/v1/projects/${projectId}/releases/evaluate`)}
+        >
+          {m.releases_evaluate()}
+        </button>
+      </div>
     </Card>
   );
 }

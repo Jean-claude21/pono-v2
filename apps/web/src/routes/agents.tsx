@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { SubNav } from '@/features/shell/SubNav';
 import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
-import { Card, PageHead, StateDot } from '@/features/shell/ui';
+import { Card, Icon, PageHead, StateDot } from '@/features/shell/ui';
 import { ConnectAgent } from '@/features/start/Start';
 import { api, useApi } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
@@ -9,7 +10,8 @@ import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/agents')({
   component: () => (
-    <Shell section="agents">
+    <Shell section="connections">
+      <SubNav group="connections" current="agents" />
       <Agents />
     </Shell>
   ),
@@ -117,7 +119,7 @@ function Agents() {
         <ConnectAgent />
       </Card>
 
-      <div className="grid-cards two">
+      <div>
         <Card
           title={m.agents_linked({ count: String(agents.length) })}
           icon="bot"
@@ -169,85 +171,94 @@ function Agents() {
           </ul>
         </Card>
 
-        <Card title={m.connect_manual()} icon="key">
-          <form className="form" style={{ marginTop: 0 }} onSubmit={give}>
-            <div className="field">
-              <label htmlFor="agent-name">{m.agents_name()}</label>
-              <input
-                id="agent-name"
-                name="name"
-                required
-                maxLength={60}
-                defaultValue="Claude Code"
-              />
-            </div>
-            <div className="tiles" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 0 }}>
+        <details className="fold">
+          <summary>
+            <Icon name="chevron" />
+            <span>{m.connect_manual()}</span>
+          </summary>
+          <div className="fold-body">
+            <form className="form" style={{ marginTop: 0 }} onSubmit={give}>
+              <div className="field">
+                <label htmlFor="agent-name">{m.agents_name()}</label>
+                <input
+                  id="agent-name"
+                  name="name"
+                  required
+                  maxLength={60}
+                  defaultValue="Claude Code"
+                />
+              </div>
+              <div className="tiles" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 0 }}>
+                <button
+                  type="button"
+                  className="tile"
+                  aria-pressed={scope === 'read'}
+                  onClick={() => setScope('read')}
+                >
+                  <h4>{m.agents_scope_read()}</h4>
+                  <p>{m.agents_scope_read_body()}</p>
+                </button>
+                <button
+                  type="button"
+                  className="tile"
+                  aria-pressed={scope === 'act'}
+                  onClick={() => setScope('act')}
+                >
+                  <h4>{m.agents_scope_act()}</h4>
+                  <p>{m.agents_scope_act_body()}</p>
+                </button>
+              </div>
+              {error && <p className="small bad">{error}</p>}
               <button
-                type="button"
-                className="tile"
-                aria-pressed={scope === 'read'}
-                onClick={() => setScope('read')}
+                type="submit"
+                className="btn btn-primary btn-sm"
+                style={{ justifySelf: 'start' }}
               >
-                <h4>{m.agents_scope_read()}</h4>
-                <p>{m.agents_scope_read_body()}</p>
+                {m.agents_give()}
               </button>
-              <button
-                type="button"
-                className="tile"
-                aria-pressed={scope === 'act'}
-                onClick={() => setScope('act')}
-              >
-                <h4>{m.agents_scope_act()}</h4>
-                <p>{m.agents_scope_act_body()}</p>
-              </button>
-            </div>
-            {error && <p className="small bad">{error}</p>}
-            <button
-              type="submit"
-              className="btn btn-primary btn-sm"
-              style={{ justifySelf: 'start' }}
-            >
-              {m.agents_give()}
-            </button>
-            {token && (
-              <div className="verdict healthy" aria-live="polite">
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <span className="mono-label">{m.agents_token_once()}</span>
-                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                    <code className="address" style={{ flex: 1, minWidth: 0 }}>
-                      {token}
-                    </code>
-                    <button type="button" className="btn btn-ghost btn-xs" onClick={copy}>
-                      {copied ? m.agents_copied() : m.agents_copy()}
-                    </button>
-                  </div>
-                  <p className="small mt-sm">{m.agents_config()}</p>
-                  <code className="address">{`claude mcp add --transport http pono ${origin}/mcp --header "Authorization: Bearer ${token}"`}</code>
-                  <p className="small mt-sm">{m.agents_config_codex()}</p>
-                  <code className="address">{`[mcp_servers.pono]
+              {token && (
+                <div className="verdict healthy" aria-live="polite">
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <span className="mono-label">{m.agents_token_once()}</span>
+                    <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                      <code className="address" style={{ flex: 1, minWidth: 0 }}>
+                        {token}
+                      </code>
+                      <button type="button" className="btn btn-ghost btn-xs" onClick={copy}>
+                        {copied ? m.agents_copied() : m.agents_copy()}
+                      </button>
+                    </div>
+                    <p className="small mt-sm">{m.agents_config()}</p>
+                    <code className="address">{`claude mcp add --transport http pono ${origin}/mcp --header "Authorization: Bearer ${token}"`}</code>
+                    <p className="small mt-sm">{m.agents_config_codex()}</p>
+                    <code className="address">{`[mcp_servers.pono]
 url = "${origin}/mcp"
 bearer_token_env_var = "PONO_TOKEN"`}</code>
+                  </div>
                 </div>
-              </div>
-            )}
-          </form>
-        </Card>
+              )}
+            </form>
+          </div>
+        </details>
       </div>
 
-      <section className="block">
-        <div className="block-head">
-          <h2>{m.agents_can_title()}</h2>
-          <p>{m.agents_can_body()}</p>
+      <details className="fold">
+        <summary>
+          <Icon name="chevron" />
+          <span>{m.agents_can_title()}</span>
+        </summary>
+        <div className="fold-body">
+          <p className="small soft">{m.agents_can_body()}</p>
+          <div className="grid-cards">
+            {CAN.map((c) => (
+              <Card key={c.tools} title={c.title()} icon="code">
+                <p className="small soft">{c.body()}</p>
+                <p className="tiny mute figures mt-sm">{c.tools}</p>
+              </Card>
+            ))}
+          </div>
         </div>
-        <div className="grid-cards">
-          {CAN.map((c) => (
-            <Card key={c.tools} title={c.title()} icon="code">
-              <p className="small soft">{c.body()}</p>
-              <p className="tiny mute figures mt-sm">{c.tools}</p>
-            </Card>
-          ))}
-        </div>
-      </section>
+      </details>
 
       <div className="verdict warning mt-lg">
         <div>
