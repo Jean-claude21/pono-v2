@@ -88,7 +88,7 @@ function Servers() {
             },
           ]}
         />
-        <span className="mono-label">
+        <span className="small mute">
           {m.servers_active({
             active: String(active),
             limit: String(slots),
@@ -128,7 +128,7 @@ function Servers() {
       {servers.length === 0 ? (
         <Card title={m.servers_title()} icon="server">
           <p className="small soft">{m.servers_none()}</p>
-          <a className="btn btn-primary btn-sm mt-md" href="/projects">
+          <a className="btn btn-primary btn-sm mt-md" href="/">
             {m.servers_give()}
           </a>
         </Card>

@@ -195,8 +195,12 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
           <>
             {primary}
             <details className="more">
-              <summary className="btn btn-ghost btn-sm" aria-label={m.project_more()}>
-                {m.project_more_symbol()}
+              <summary
+                className="btn btn-ghost btn-sm more-btn"
+                aria-label={m.project_more()}
+                title={m.project_more()}
+              >
+                <Icon name="more" />
               </summary>
               <div className="more-menu">
                 <button type="button" onClick={refresh} disabled={busy}>

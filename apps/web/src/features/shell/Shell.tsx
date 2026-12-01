@@ -151,7 +151,6 @@ export function Shell({
       href: '/settings',
       section: 'account',
       icon: 'settings',
-      figure: slots ? `${slots.active}/${slots.limit}` : undefined,
     },
     ...(isAdmin
       ? [

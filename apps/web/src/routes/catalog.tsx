@@ -120,13 +120,11 @@ function Catalog() {
               .filter((t) => category === 'all' || t.category === category)
               .map((t) => (
                 <section className="card" key={t.id}>
-                  <span className="mono-label">
+                  <h2 style={{ fontSize: 16, fontWeight: 600 }}>{t.name[locale]}</h2>
+                  <p className="tiny mute">
                     {label('category', t.category)}
                     {t.scope && t.scope !== 'pono' ? ` · ${label('scope', t.scope)}` : ''}
-                  </span>
-                  <h2 className="mt-sm" style={{ fontSize: 16, fontWeight: 600 }}>
-                    {t.name[locale]}
-                  </h2>
+                  </p>
                   <p className="small soft mt-sm">{t.description[locale]}</p>
                   <div className="row mt-md" style={{ gap: 6 }}>
                     {t.stack.map((x) => (
@@ -170,11 +168,7 @@ function Catalog() {
                           })}`
                         : ''}
                     </span>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-xs"
-                      onClick={() => pick(t)}
-                    >
+                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => pick(t)}>
                       {m.catalog_use()}
                     </button>
                   </div>

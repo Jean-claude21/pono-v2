@@ -251,7 +251,7 @@ kbd {
   font-size: 13px;
   line-height: 18px;
 }
-.who span {
+.who .rail-text span {
   display: block;
   font-size: 12px;
   line-height: 16px;
@@ -552,10 +552,11 @@ kbd {
 .thin > i {
   position: absolute;
   inset: 0 auto 0 0;
-  width: var(--value);
+  width: 100%;
   border-radius: inherit;
   background: var(--ink-soft);
-  transition: width 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+  clip-path: inset(0 calc(100% - var(--value)) 0 0 round 999px);
+  transition: clip-path 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .thin.warn > i {
   background: var(--warning);
@@ -816,8 +817,7 @@ kbd {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgb(15 15 14 / 40%);
-  backdrop-filter: blur(3px);
+  background: var(--scrim);
   display: grid;
   justify-items: center;
   align-items: start;
@@ -828,7 +828,7 @@ kbd {
   background: var(--paper);
   border: 1px solid var(--hairline-strong);
   border-radius: 12px;
-  box-shadow: 0 24px 60px rgb(0 0 0 / 22%);
+  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 .palette-input {
@@ -885,7 +885,7 @@ dialog.modal {
   border-radius: 12px;
 }
 dialog.modal::backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: var(--scrim);
 }
 
 /* ── Narrower screens ──────────────────────────────────── */
@@ -933,7 +933,7 @@ dialog.modal::backdrop {
     z-index: 40;
     background: var(--canvas);
     border-right: 1px solid var(--hairline);
-    box-shadow: 0 0 40px rgb(0 0 0 / 25%);
+    box-shadow: var(--shadow-dialog);
   }
   .console.menu-open .rail-text {
     display: initial !important;
@@ -985,7 +985,7 @@ dialog.modal::backdrop {
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 22px; border-top: 1px solid var(--hairline); flex-wrap: wrap; }
 .radio-list { display: grid; gap: 8px; margin-top: 14px; }
 
-.toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; max-width: 380px; padding: 12px 16px; background: var(--paper); border: 1px solid var(--hairline); border-left: 3px solid var(--healthy); border-radius: 8px; font-size: 14px; box-shadow: 0 12px 32px rgb(0 0 0 / 25%); transform: translateY(20px); opacity: 0; transition: .2s; pointer-events: none; }
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; max-width: 380px; padding: 12px 16px; background: var(--paper); border: 1px solid var(--hairline); border-left: 3px solid var(--healthy); border-radius: 8px; font-size: 14px; box-shadow: var(--shadow-float); transform: translateY(20px); opacity: 0; transition: .2s; pointer-events: none; }
 .toast.show { transform: none; opacity: 1; }
 
 .progress { margin-top: 16px; padding: 0; }
@@ -1234,7 +1234,7 @@ dialog.modal::backdrop {
 svg.path { display: block; width: 100%; min-width: 760px; height: auto; font-family: var(--sans); }
 .path-lane { fill: var(--paper); stroke: var(--hairline); }
 .path-lane.pono { fill: var(--canvas-alt); stroke: var(--hairline-strong); stroke-dasharray: 5 4; }
-.path-lane-label { font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; fill: var(--ink-mute); }
+.path-lane-label { font-size: 12.5px; font-weight: 600; fill: var(--ink-mute); }
 .path-node { cursor: pointer; outline: none; }
 .path-box { fill: var(--paper); stroke: var(--hairline-strong); }
 .path-node.pono .path-box { fill: var(--paper-2); }
@@ -1322,7 +1322,7 @@ svg.path { display: block; width: 100%; min-width: 760px; height: auto; font-fam
 .more { position: relative; }
 .more > summary { list-style: none; }
 .more > summary::-webkit-details-marker { display: none; }
-.more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 200px; display: grid; padding: 6px; background: var(--paper); border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); box-shadow: 0 10px 28px rgb(0 0 0 / 14%); }
+.more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 200px; display: grid; padding: 6px; background: var(--paper); border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); box-shadow: var(--shadow-float); }
 .more-menu a, .more-menu button { all: unset; cursor: pointer; padding: 8px 10px; border-radius: 4px; font-size: 14px; color: var(--ink); }
 .more-menu a:hover, .more-menu button:hover { background: var(--canvas-alt); }
 .more-menu a:focus-visible, .more-menu button:focus-visible { outline: 2px solid var(--active); }
@@ -1335,4 +1335,83 @@ svg.path { display: block; width: 100%; min-width: 760px; height: auto; font-fam
 .link-btn { all: unset; cursor: pointer; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
 .link-btn:hover { color: var(--ink); }
 .link-btn:focus-visible { outline: 2px solid var(--active); outline-offset: 2px; }
-.link-btn:disabled { opacity: .5; cursor: default; }
+.link-btn:disabled { color: var(--ink-mute); text-decoration: none; cursor: not-allowed; }
+
+/* ── Finish (046): what the walkthrough found ─────────────────────────────── */
+
+/* Cards in a grid line up: the stacking margin is for cards one under another. */
+:where(.grid-cards, .handover-gestures, .project-grid, .plans) > .card + .card { margin-top: 0; }
+/* A lone card in a two-column grid takes the row instead of half of it. */
+.grid-cards.two > :only-child { grid-column: 1 / -1; }
+.handover-gestures form.row { align-items: flex-end; flex-wrap: nowrap; }
+
+/* Headings break evenly; figures line up; the browser's own surfaces follow the palette. */
+.console :is(h1, h2, h3, h4) { text-wrap: balance; }
+.console .num, .console .price, .console .kpi strong { font-variant-numeric: tabular-nums; }
+::selection { background: color-mix(in srgb, var(--active) 22%, transparent); color: var(--ink); }
+.console { accent-color: var(--ink); caret-color: var(--ink); }
+.console .btn:focus-visible { outline: 2px solid var(--active); outline-offset: 2px; }
+
+/* The release: what happened first, then the facts on one quiet line. */
+.release-meta { font-size: 13.5px; line-height: 20px; color: var(--ink-mute); margin-top: 4px; }
+.release-meta strong { color: var(--ink-soft); font-weight: 600; }
+.release-failing .release-meta strong { color: var(--failing); }
+.release-healthy .release-meta strong { color: var(--healthy); }
+
+/* Welcome: the progress sits with the way out, not above the title. */
+.start-aside { display: flex; align-items: center; gap: 12px; }
+.start-head h2 { margin-top: 0; }
+
+/* « Current » is a fact with a mark, not a button. */
+.current-mark { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; font-weight: 600; color: var(--healthy); }
+.current-mark .icon { width: 14px; height: 14px; }
+
+/* Skills: a family title, then one switch per skill. */
+.skill-family { font-size: 13px; font-weight: 600; color: var(--ink-soft); margin-bottom: 4px; }
+.skill-list .switch[disabled] { opacity: .5; cursor: not-allowed; }
+.switch:focus-visible { outline: 2px solid var(--active); outline-offset: 2px; }
+
+/* Services: a drawn icon per kind, beside the name. */
+.provider-logo .icon { width: 17px; height: 17px; color: var(--ink-soft); }
+
+/* The more menu: an icon button the height of its neighbour. */
+.more-btn { padding-inline: 9px; }
+
+/* The path on a phone: the same steps as a list. */
+.path-list { display: none; list-style: none; margin: 0; padding: 0; }
+.path-list li + li { border-top: 1px solid var(--hairline); }
+.path-list button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 22px 22px minmax(0, 1fr) 10px; gap: 10px; align-items: start; padding: 12px 2px; }
+.path-list button:focus-visible { outline: 2px solid var(--active); outline-offset: -2px; border-radius: var(--r-sm); }
+.path-list button[aria-pressed='true'] strong { text-decoration: underline; text-underline-offset: 3px; }
+.path-list-n { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--canvas); font-size: 11px; font-weight: 700; }
+.path-list .path-icon { width: 22px; height: 22px; }
+.path-list .path-icon path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.path-list-text { display: grid; gap: 2px; min-width: 0; }
+.path-list-text strong { font-size: 15px; }
+.path-list-text span { font-size: 13px; line-height: 18px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.path-list-text .path-list-lane { font-size: 12px; color: var(--ink-mute); }
+.path-list-dot { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--idle); }
+.path-list .tone-healthy .path-list-dot { background: var(--healthy); }
+.path-list .tone-active .path-list-dot { background: var(--active); }
+.path-list .tone-warning .path-list-dot { background: var(--warning); }
+.path-list .tone-failing .path-list-dot { background: var(--failing); }
+@media (max-width: 760px) {
+  .path-scroll { display: none; }
+  .path-list { display: block; }
+}
+.project-tile-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.project-tile-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-tile .sub { font-size: 13px; color: var(--ink-mute); overflow-wrap: anywhere; }
+
+/* Every text field looks like one, with or without a .field wrapper (046). */
+.console form :is(input:where(:not([type]), [type='text'], [type='number'], [type='password'], [type='email'], [type='tel'], [type='url']), textarea) {
+  font: inherit; font-size: 14px; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); padding: 7px 10px; min-width: 0;
+}
+.console form :is(input, textarea)::placeholder { color: var(--ink-mute); }
+.console form :is(input, textarea):focus-visible { outline: 2px solid var(--active); outline-offset: 1px; }
+.handover-gestures form.row .btn { min-height: 38px; }
+/* The journal's « when » is words, not figures: body face, room for « il y a 11 heures ». */
+.activity li { grid-template-columns: 136px minmax(0, 1fr); }
+.activity li .figures { font-family: var(--sans); font-size: 13px; }
+@media (max-width: 760px) { .activity li { grid-template-columns: 104px minmax(0, 1fr); } }

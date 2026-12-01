@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '@/lib/api';
+import { Icon } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
 export type Level = 'guided' | 'choosing' | 'expert';
@@ -32,11 +33,14 @@ export function LevelChooser({
           <h3>{title()}</h3>
           <p className="soft small mt-sm">{body()}</p>
           {id === current ? (
-            <span className="mono-label">{m.settings_current()}</span>
+            <span className="current-mark">
+              <Icon name="check" />
+              {m.level_current()}
+            </span>
           ) : (
             <button
               type="button"
-              className="btn btn-primary btn-sm mt-md"
+              className="btn btn-ghost btn-sm mt-md"
               disabled={busy}
               onClick={() => choose(id)}
             >

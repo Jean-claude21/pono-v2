@@ -63,12 +63,14 @@ function HomePage() {
           {recent.map((p) => (
             <li key={p.id}>
               <a className="project-tile" href={`/projects/${p.id}`}>
-                <strong>{p.name}</strong>
-                <StateDot state={p.state} text={label('state', p.state)} />
+                <span className="project-tile-top">
+                  <strong>{p.name}</strong>
+                  <StateDot state={p.state} text={label('state', p.state)} />
+                </span>
                 <span className="sub">
                   {p.productionUrl ? new URL(p.productionUrl).host : label('link', 'missing')}
+                  {` · ${ago(p.lastCommitAt)}`}
                 </span>
-                <span className="sub">{ago(p.lastCommitAt)}</span>
               </a>
             </li>
           ))}

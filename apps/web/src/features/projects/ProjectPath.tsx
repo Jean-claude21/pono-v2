@@ -31,6 +31,7 @@ const LAYOUT: Record<StepId, { col: number; lane: 'mine' | 'pono' }> = {
   database: { col: 5, lane: 'mine' },
 };
 const FLOW: StepId[] = ['ai', 'sandbox', 'code', 'rule', 'hosting'];
+const ORDER: StepId[] = [...FLOW, 'database'];
 const W = 156;
 const H = 118;
 const VW = 1000;
@@ -126,7 +127,15 @@ function Node({
     >
       <rect className="path-halo" x={-6} y={-6} width={W + 12} height={H + 12} rx={12} />
       <rect className="path-box" width={W} height={H} rx={9} />
-      <svg x={12} y={12} width={22} height={22} viewBox="0 0 24 24" className="path-icon">
+      <svg
+        x={12}
+        y={12}
+        width={22}
+        height={22}
+        viewBox="0 0 24 24"
+        className="path-icon"
+        aria-hidden="true"
+      >
         <path d={ICONS[step.id]} />
       </svg>
       <circle className="path-dot" cx={W - 15} cy={23} r={4.5} />
@@ -219,6 +228,35 @@ export function ProjectPath({
           ))}
         </svg>
       </div>
+      {/* On a phone the two lanes do not fit: the same steps, in the same order, as a list. */}
+      <ol className="path-list" aria-label={m.path_title()}>
+        {ORDER.map((id, i) => {
+          const s = by[id];
+          if (!s) return null;
+          return (
+            <li key={id} className={`tone-${s.tone}`}>
+              <button
+                type="button"
+                aria-pressed={id === selected}
+                onClick={() => setSelected(id === selected ? null : id)}
+              >
+                <span className="path-list-n">{i + 1}</span>
+                <svg viewBox="0 0 24 24" className="path-icon" aria-hidden="true">
+                  <path d={ICONS[id]} />
+                </svg>
+                <span className="path-list-text">
+                  <strong>{TITLE[id]()}</strong>
+                  <span>{[s.service, ...lines(s)].filter(Boolean).join(' · ')}</span>
+                  <span className="path-list-lane">
+                    {LAYOUT[id].lane === 'mine' ? m.path_lane_mine() : m.path_lane_pono()}
+                  </span>
+                </span>
+                <span className="path-list-dot" aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+      </ol>
       {current && (
         <div className="path-detail" aria-live="polite">
           <div>

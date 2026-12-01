@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { SubNav } from '@/features/shell/SubNav';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
-import { Icon, PageHead, StateDot } from '@/features/shell/ui';
+import { Icon, PageHead, StateDot, type IconName } from '@/features/shell/ui';
 import { api, useApi, type ConnectionView } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
 import { nameOf } from '@/lib/providers';
@@ -31,6 +31,15 @@ interface Available {
 type Need = 'required' | 'recommended' | 'optional';
 
 /** In the order a person needs them: code first, then where it runs, then the rest. */
+/** A drawn icon per kind of service: the name beside it says which one (046). */
+const KIND_ICON: Record<string, IconName> = {
+  code_host: 'github',
+  hosting: 'globe',
+  database: 'server',
+  analytics: 'chart',
+  ai: 'bot',
+};
+
 const KINDS: readonly { kind: string; need: Need; why: () => string }[] = [
   { kind: 'code_host', need: 'required', why: m.kind_why_code_host },
   { kind: 'hosting', need: 'recommended', why: m.kind_why_hosting },
@@ -170,6 +179,7 @@ function Connections() {
                   available={a}
                   connection={connections.find((c) => c.provider === a.provider)}
                   asked={query.connect === a.provider}
+                  primary={need === 'required' && !done}
                   onChange={data.reload}
                 />
               ))}
@@ -185,11 +195,13 @@ function Provider({
   available,
   connection,
   asked,
+  primary,
   onChange,
 }: Readonly<{
   available: Available;
   connection: ConnectionView | undefined;
   asked: boolean;
+  primary: boolean;
   onChange: () => void;
 }>) {
   const [open, setOpen] = useState(false);
@@ -234,7 +246,9 @@ function Provider({
   return (
     <section className={`card${asked && !connection ? ' asked' : ''}`} id={id}>
       <header className="card-head" style={{ marginBottom: 10 }}>
-        <span className="provider-logo">{name.slice(0, 2).toUpperCase()}</span>
+        <span className="provider-logo" aria-hidden="true">
+          <Icon name={KIND_ICON[available.kind] ?? 'plug'} />
+        </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 style={{ whiteSpace: 'normal' }}>{name}</h2>
           <p className="tiny mute">
@@ -331,14 +345,17 @@ function Provider({
                   >
                     {m.connections_with_key()}
                   </button>
-                  <a className="btn btn-primary btn-xs" href={available.signIn}>
+                  <a
+                    className={`btn btn-xs ${primary ? 'btn-primary' : 'btn-ghost'}`}
+                    href={available.signIn}
+                  >
                     {m.connections_sign_in({ name })}
                   </a>
                 </>
               ) : (
                 <button
                   type="button"
-                  className="btn btn-primary btn-xs"
+                  className={`btn btn-xs ${primary ? 'btn-primary' : 'btn-ghost'}`}
                   onClick={() => setOpen(true)}
                 >
                   {m.connections_connect()}
