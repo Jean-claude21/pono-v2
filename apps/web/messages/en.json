@@ -1042,5 +1042,10 @@
   "rule_bypass_open": "Release without validation, for a limited time",
   "rule_bypass_go": "Turn on",
   "path_rule_waiting": "to validate",
-  "release_number": "#{number}"
+  "release_number": "#{number}",
+  "guard_dependencies": "Dependencies",
+  "finding_dependencies_critical": "Known critical flaw in a dependency",
+  "finding_dependencies_high": "Known high flaw in a dependency",
+  "finding_dependencies_unchecked": "The flaws database did not answer: not checked",
+  "finding_dependencies_malicious": "Known malicious package: it does not go to production"
 }

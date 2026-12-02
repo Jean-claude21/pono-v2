@@ -1042,5 +1042,10 @@
   "rule_bypass_open": "Mettre en ligne sans validation, pour un temps limité",
   "rule_bypass_go": "Activer",
   "path_rule_waiting": "à valider",
-  "release_number": "n° {number}"
+  "release_number": "n° {number}",
+  "guard_dependencies": "Dépendances",
+  "finding_dependencies_critical": "Faille critique connue dans une dépendance",
+  "finding_dependencies_high": "Faille élevée connue dans une dépendance",
+  "finding_dependencies_unchecked": "La base des failles ne répondait pas : non vérifié",
+  "finding_dependencies_malicious": "Paquet malveillant connu : il ne part pas en production"
 }

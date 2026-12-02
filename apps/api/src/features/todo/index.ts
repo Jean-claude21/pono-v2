@@ -134,3 +134,28 @@ export function todoRoutes(deps: { pool: Pool; catalog: Catalog }): Hono<AppEnv>
     c.json({ items: await todo(deps, c.var.actor) }),
   );
 }
+
+/**
+ * Each item in one plain sentence, with its gesture (051): an assistant relays it as it is, so a
+ * missing key is never dropped as « not a decision ». English: the assistant speaks the person's
+ * language.
+ */
+export function sayItem(item: TodoItem): string {
+  const p = item.projectName ?? 'A project';
+  const d = item.detail;
+  const why = typeof d.reason === 'string' && d.reason ? ` (${d.reason})` : '';
+  switch (item.kind) {
+    case 'release_waiting':
+      return `${p}: release #${d.number} waits for your approval in the console.`;
+    case 'release_not_live':
+      return `${p}: release #${d.number} is merged, but production does not serve it yet.`;
+    case 'rollback_requested':
+      return `${p}: a rollback was requested${why}; you decide it in the console.`;
+    case 'production_rolled_back':
+      return `${p}: production was rolled back automatically${why}.`;
+    case 'agent_stale':
+      return `${String(d.agent)} uses an old list of Pono's tools: remove it in your AI and add it again with the same address.`;
+    case 'key_missing':
+      return `${p}: the ${String(d.need)} key is missing (for example ${String(d.example)}); set it in the project's variables in the console.`;
+  }
+}

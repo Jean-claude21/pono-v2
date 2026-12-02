@@ -1,3 +1,4 @@
+import type { VulnerabilityDatabase } from '../releases/guards.js';
 import type { ChangedFile } from '../releases/guards.js';
 import type { DeploymentStatus, LinkStatus } from './domain/state.js';
 
@@ -234,4 +235,6 @@ export interface WorkshopAdapters {
   hostings: Hosting[];
   databases: Database[];
   links: LinkChecker;
+  /** Known flaws of the packages a proposal installs (051); without it, the guard is not run. */
+  vulnerabilities?: VulnerabilityDatabase;
 }

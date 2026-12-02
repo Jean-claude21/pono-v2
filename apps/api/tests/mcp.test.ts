@@ -284,3 +284,19 @@ describe('what waits for the person (050)', () => {
     await client.close();
   });
 });
+
+describe('each waiting item in one sentence (051)', () => {
+  it('says a missing key as a gesture, with the key and where to set it', async () => {
+    const { sayItem } = await import('../src/features/todo/index.js');
+    const said = sayItem({
+      kind: 'key_missing',
+      projectId: 'p',
+      projectName: 'site-cabinet',
+      detail: { need: 'emails', example: 'RESEND_API_KEY' },
+      href: '/projects/p#variables',
+    });
+    expect(said).toBe(
+      "site-cabinet: the emails key is missing (for example RESEND_API_KEY); set it in the project's variables in the console.",
+    );
+  });
+});

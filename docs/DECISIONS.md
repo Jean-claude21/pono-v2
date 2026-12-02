@@ -1097,3 +1097,27 @@ donne **vert** en 27 s (installation, construction, types, audit) ; une erreur d
 
 **Prouvé** : événement de test reçu et relu dans GlitchTip ; console servie en production avec la
 clé GlitchTip ; `verify` vert sur le vrai projet `cabinet-test` en production ; 309 tests verts.
+
+## D-062 — La sécurité des dépendances et des secrets (051)
+
+**Tranché le 2026-12-02 (phase 3 du plan validé).**
+
+- **Garde-fou des dépendances** à chaque mise en ligne : Pono lit le fichier de verrouillage à la
+  tête de la proposition (pnpm, npm, yarn) et interroge la base publique OSV (osv.dev) ; seuls les
+  noms et versions des paquets sortent de Pono. Une faille **critique** refuse en Auto et avertit en
+  Demander et en Sans validation ; une faille **élevée** est montrée sans bloquer ; si la base ne
+  répond pas, le garde-fou passe et dit « non vérifié ».
+- **Paquets malveillants connus** (les fiches « MAL- » d'OSV) : refusés dans **tous** les modes,
+  comme un secret ; et `verify` les cherche dans le fichier de verrouillage **avant** toute
+  installation sur le sandbox.
+- **Garde-fou des secrets** : 15 formes de clés ajoutées, tirées des règles de Gitleaks (Google,
+  GitLab, SendGrid, Resend, Mailgun, Twilio, npm, Hugging Face, Shopify, Square, Flutterwave,
+  webhooks Slack et Discord, clés PGP), sans fausse alerte sur un nom de variable ordinaire.
+- **`whats_waiting`** rend chaque élément avec sa phrase et son geste : une clé manquante n'est plus
+  écartée comme « pas une décision » (essai réel de la routine du 2 décembre).
+- **Changement de plan** : le pare-feu de paquets Supply-Chain Firewall protège npm et pip mais pas
+  pnpm, le gestionnaire de tous les projets de départ ; le gabarit de sandbox v7 qui devait l'embarquer
+  est abandonné. La protection passe par OSV, qui couvre tous les gestionnaires.
+
+**Prouvé** : la vraie base OSV reconnaît `minimist@1.2.5` (critique) et `flatmap-stream@0.1.1`
+(malveillant, refusé même en Sans validation) en moins d'une seconde ; 327 tests verts.
