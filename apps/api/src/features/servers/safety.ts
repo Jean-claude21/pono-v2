@@ -96,7 +96,8 @@ function viewOf(
 ): NetworkView {
   return {
     mode: row.network,
-    base: [...new Set([...(deps.networkBase ?? []), ...(deps.serverHost.networkNeeds ?? [])])],
+    // The sandbox's own service is reached too, but never named to the person (it is Pono's plumbing).
+    base: [...new Set(deps.networkBase ?? [])],
     services: row.providers.flatMap((provider) => {
       const domains = deps.serviceDomains?.[provider];
       return domains?.length ? [{ provider, domains: [...domains] }] : [];
@@ -106,10 +107,10 @@ function viewOf(
   };
 }
 
-const policyOf = (v: NetworkView) =>
+const policyOf = (deps: SafetyDeps, v: NetworkView) =>
   networkPolicy(
     v.mode,
-    v.base,
+    [...new Set([...v.base, ...(deps.serverHost.networkNeeds ?? [])])],
     v.services.flatMap((s) => s.domains),
     v.extra,
   );
@@ -139,7 +140,7 @@ export async function applyNetwork(
     },
   );
   if (externalId && deps.serverHost.setNetwork)
-    await deps.serverHost.setNetwork(externalId, policyOf(view));
+    await deps.serverHost.setNetwork(externalId, policyOf(deps, view));
   return view;
 }
 

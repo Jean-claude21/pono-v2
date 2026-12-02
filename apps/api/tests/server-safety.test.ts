@@ -70,7 +70,9 @@ describe('the network of a project server (D-031)', () => {
     const p = await withServer();
     const first = await (await call(t, p.cookie, `/v1/projects/${p.id}/network`)).json();
     expect(first).toMatchObject({ mode: 'open', extra: [], enforced: true });
-    expect(first.base).toEqual(['registry.npmjs.org', 'api.servers.test']);
+    // The sandbox's own service is reached but never named to the person (062).
+    expect(first.base).toEqual(['registry.npmjs.org']);
+    expect(JSON.stringify(first)).not.toContain('api.servers.test');
     expect(first.services).toEqual([{ provider: 'code', domains: ['code.test'] }]);
 
     const set = await call(t, p.cookie, `/v1/projects/${p.id}/network`, {
