@@ -158,8 +158,8 @@ try {
     refused: JSON.stringify(wrong).includes('edit_not_found'),
   });
 
-  const map = await tool('project_map', {});
-  log('project_map', String(map.map).split(String.fromCharCode(10)).slice(0, 6));
+  const map = await tool('list_files', { map: true });
+  log('list_files map', String(map.map).split(String.fromCharCode(10)).slice(0, 6));
 
   const broken = await mcp.callTool({
     name: 'edit_file',
@@ -186,9 +186,9 @@ try {
     ].join(String.fromCharCode(10)),
   });
   log('apply_patch', patched.applied);
-  const undone = await tool('undo_edit', { path: 'index.html' });
+  const undone = await tool('edit_file', { path: 'index.html', undo: true });
   const title = await (await fetch(preview)).text();
-  log('undo_edit', {
+  log('edit_file undo', {
     action: undone.action,
     titleBack: !title.includes('patched') && title.includes(stamp),
   });

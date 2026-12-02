@@ -36,7 +36,7 @@ const CAN: readonly { title: () => string; body: () => string; tools: string }[]
   {
     title: m.agents_can_projects,
     body: m.agents_can_projects_body,
-    tools: 'list_projects · find_project · resume_project · adopt_project · launch_project',
+    tools: 'find_project · resume_project · adopt_project · launch_project',
   },
   {
     title: m.agents_can_dev,
@@ -62,7 +62,7 @@ const CAN: readonly { title: () => string; body: () => string; tools: string }[]
   {
     title: m.agents_can_servers,
     body: m.agents_can_servers_body,
-    tools: 'list_servers · wake_server · sleep_server · read_usage · read_site_metrics',
+    tools: 'list_servers · set_server · read_usage · read_site_metrics',
   },
   {
     title: m.agents_can_variables,

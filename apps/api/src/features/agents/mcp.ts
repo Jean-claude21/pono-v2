@@ -108,12 +108,13 @@ missing, explain in plain words what it is for, give its link, and continue once
 
 You can code without any machine of your own: each project has a server where its repository lives
 on the dev branch. Call start_dev once (it answers the preview address), then work there with
-project_map, list_files, search_code, read_file, edit_file (or apply_patch for several files),
-write_file and run_command. Read a file before you edit it: edit_file needs old_text as read. An
-edit that breaks a file's syntax is refused; after a change, devServer shows the dev server's
-errors: fix them before going on. undo_edit puts a file back. When dev_status says reloads: true the
-preview follows the files by itself; otherwise call start_dev again after a change. You can see the
-page yourself: preview_screenshot returns a capture (desktop or mobile) and the console errors.
+list_files (map: true in a project you do not know), search_code, read_file, edit_file, apply_patch
+(several files, moves and deletions), write_file and run_command. Read a file before you edit it:
+edit_file needs old_text as read. An edit that breaks a file's syntax is refused; after a change,
+devServer shows the dev server's errors: fix them before going on. edit_file with undo puts a file
+back. When dev_status says reloads: true the preview follows the files by itself; otherwise call
+start_dev again after a change. You can see the page yourself: review_design returns the captures
+(desktop and mobile), the console errors and the findings.
 Look at it after a visible change, then give the preview address to the person. Look at show_changes, then push_changes to save the work on
 dev. Production is built from the default branch, never from dev: an edit reaches it only through
 propose_release, which opens the proposal from dev, under the rule the person chose. Say so when
@@ -124,7 +125,7 @@ else (a client, a friend), share_preview gives a link that lasts the hours chose
 step (a migration, a large rewrite, deleting files), call backup_server: a restore point the person
 can return to from the console. You never restore yourself. When run_command answers blocked, the
 server's network is limited: tell the person which domain is needed and that they add it in the
-project's Network card (get_network shows what is allowed). The network is open by default: when you
+project's Network card (list_servers with the projectId shows what is allowed). The network is open by default: when you
 add a dependency the person does not know, or when the project handles payments or personal data,
 tell them in one sentence that they can limit it in that card.
 
@@ -136,7 +137,8 @@ and verify again. Never say done on a red verdict.
 
 Quality (035). At launch, pass brief: a summary of the whole conversation, not only the last
 message; it becomes PRODUCT.md, and you read PRODUCT.md whenever you resume a project. Before any
-visible change, read the impeccable and frontend-design skills with get_skill: real web fonts, a
+visible change, read the impeccable and frontend-design skills with get_skill (without a name it
+lists them all): real web fonts, a
 palette and a layout specific to the subject, never the browser defaults. Replace all of a
 template's demonstration (its name, figures, examples) with what the person said; never invent
 figures, reviews, clients or promises. After a visible change, call review_design (desktop and
@@ -274,33 +276,30 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
-    'list_projects',
-    { description: "The workshop's projects with their state.", annotations: read },
-    async () =>
-      guard(() =>
-        withOrganization(
-          deps.pool,
-          actor.organizationId,
-          async (client) =>
-            (
-              await client.query(
-                'SELECT id, name, repository, state, state_reason, production_url, link_status FROM projects ORDER BY name',
-              )
-            ).rows,
-        ),
-      ),
-  );
-
-  server.registerTool(
     'find_project',
     {
       description:
-        'Recognizes the project a conversation means, by a name the person said or the git remote of the current folder.',
+        'Recognizes the project a conversation means, by a name the person said (query) or the git remote of the current folder (repository). Without either, lists every project of the workshop with its state.',
       inputSchema: { query: z.string().optional(), repository: z.string().optional() },
       annotations: read,
     },
     async ({ query, repository }) =>
-      guard(async () => recognize(await candidates(deps, actor), { query, repository })),
+      guard(async () =>
+        query || repository
+          ? recognize(await candidates(deps, actor), { query, repository })
+          : {
+              projects: await withOrganization(
+                deps.pool,
+                actor.organizationId,
+                async (client) =>
+                  (
+                    await client.query(
+                      'SELECT id, name, repository, state, state_reason, production_url, link_status FROM projects ORDER BY name',
+                    )
+                  ).rows,
+              ),
+            },
+      ),
   );
 
   server.registerTool(
@@ -338,7 +337,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
               : manifest.status === 'invalid'
                 ? 'pono.yaml does not read: fix the problems listed, in a proposal.'
                 : null,
-            'If the server sleeps, call wake_server.',
+            'If the server sleeps, call set_server with awake: true.',
           ].filter(Boolean),
         };
       }),
@@ -483,11 +482,16 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'pull_changes',
     {
       description:
-        'Takes onto the server what was pushed to `dev` elsewhere (for example from your own machine); the dev server reloads.',
+        "Takes onto the server what was pushed to `dev` elsewhere (for example from your own machine), and writes the project's active skills again; the dev server reloads.",
       inputSchema: { projectId: z.string() },
       annotations: act,
     },
-    async ({ projectId }) => acting(() => pullChanges(deps, actor, projectId)),
+    async ({ projectId }) =>
+      acting(async () => {
+        const pulled = await pullChanges(deps, actor, projectId);
+        const skills = await installSkills(projectId).catch(() => null);
+        return { ...pulled, skills: skills?.installed ?? [] };
+      }),
   );
 
   server.registerTool(
@@ -513,7 +517,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   const project = {
-    projectId: z.string().describe('The project, from list_projects or find_project.'),
+    projectId: z.string().describe('The project, from find_project.'),
   };
 
   server.registerTool(
@@ -531,18 +535,19 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
-    'preview_screenshot',
+    'review_design',
     {
       description:
-        "A capture of a page of the project's preview, taken by the browser on its server, as an image you can look at, with the page's HTTP answer and its console errors. Use it after a visible change to check what the person will see (device mobile for a phone).",
+        "Looks at a page of the preview as the person will: a desktop and a mobile capture taken by the browser on the project's server, the console errors, and the findings a person notices first (the browser's default fonts, a page wider than the phone, images without text, no title or description, the template's demonstration still there). Fix the findings, then call it again. device desktop or mobile gives one quick capture, without findings. Never install a browser yourself and never build an address for a capture: this tool is the way to look.",
       inputSchema: {
         ...project,
         path: z.string().max(300).default('/'),
-        device: z.enum(['desktop', 'mobile']).default('desktop'),
+        device: z.enum(['both', 'desktop', 'mobile']).default('both'),
       },
       annotations: read,
     },
     async ({ projectId, path, device }) => {
+      if (device === 'both') return reviewBoth(projectId, path);
       try {
         const shot = await previewShot(deps, actor, projectId, { path, device });
         return {
@@ -569,48 +574,39 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     },
   );
 
-  server.registerTool(
-    'review_design',
-    {
-      description:
-        "Looks at a page of the preview as the person will: a desktop and a mobile capture taken by the browser on the project's server, the console errors, and the findings a person notices first (the browser's default fonts, a page wider than the phone, images without text, no title or description, the template's demonstration still there). Fix the findings, then call it again. Never install a browser yourself and never build an address for a capture: this tool is the way to look.",
-      inputSchema: { ...project, path: z.string().max(300).default('/') },
-      annotations: read,
-    },
-    async ({ projectId, path }) => {
-      try {
-        const review = await reviewDesign(deps, actor, projectId, path);
-        return {
-          content: [
-            ...review.shots.map((s) => ({
-              type: 'image' as const,
-              data: s.image,
-              mimeType: 'image/jpeg',
-            })),
-            {
-              type: 'text' as const,
-              text: JSON.stringify(
-                {
-                  path,
-                  pages: review.shots.map((s) => ({
-                    device: s.device,
-                    status: s.status,
-                    consoleErrors: s.errors,
-                  })),
-                  findings: review.findings,
-                  say: review.say,
-                },
-                null,
-                2,
-              ),
-            },
-          ],
-        };
-      } catch (error) {
-        return guard(() => Promise.reject(error));
-      }
-    },
-  );
+  async function reviewBoth(projectId: string, path: string) {
+    try {
+      const review = await reviewDesign(deps, actor, projectId, path);
+      return {
+        content: [
+          ...review.shots.map((s) => ({
+            type: 'image' as const,
+            data: s.image,
+            mimeType: 'image/jpeg',
+          })),
+          {
+            type: 'text' as const,
+            text: JSON.stringify(
+              {
+                path,
+                pages: review.shots.map((s) => ({
+                  device: s.device,
+                  status: s.status,
+                  consoleErrors: s.errors,
+                })),
+                findings: review.findings,
+                say: review.say,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    } catch (error) {
+      return guard(() => Promise.reject(error));
+    }
+  }
 
   server.registerTool(
     'verify',
@@ -639,42 +635,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     async ({ projectId, hours }) => acting(() => shareLink(deps, actor, projectId, hours)),
   );
 
-  server.registerTool(
-    'get_network',
-    {
-      description:
-        "Where the project's server may connect: open (anywhere) or limited (the registries, the code host, the connected services and the domains the person added). Only the person changes it, in the console.",
-      inputSchema: project,
-      annotations: read,
-    },
-    async ({ projectId }) =>
-      guard(async () => ({
-        ...(await networkView(deps, actor, projectId)),
-        changeAt: `${deps.publicUrl}/projects/${projectId}`,
-      })),
-  );
-
   async function serverIdOf(projectId: string): Promise<string> {
     const status = (await projectStatus(deps, actor, projectId)) as { server_id: string | null };
     if (!status.server_id)
       throw new AppError('dev.no_server', 409, 'Give this project a server first.');
     return status.server_id;
   }
-
-  server.registerTool(
-    'list_backups',
-    {
-      description:
-        "The server's restore points, newest first: the last seven nights and the last one taken on demand. Restoring is the person's decision, in the console.",
-      inputSchema: project,
-      annotations: read,
-    },
-    async ({ projectId }) =>
-      guard(async () => ({
-        ...(await listBackups(deps, actor, await serverIdOf(projectId))),
-        restoreAt: `${deps.publicUrl}/projects/${projectId}`,
-      })),
-  );
 
   server.registerTool(
     'backup_server',
@@ -692,21 +658,24 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'list_files',
     {
       description:
-        "The repository's files on the project's server (tracked and new, never ignored ones such as node_modules). Narrow with a folder and a glob such as src/**/*.tsx.",
+        "The repository's files on the project's server (tracked and new, never ignored ones such as node_modules). Narrow with a folder and a glob such as src/**/*.tsx. map: true gives a map instead: each file with its line count and its top-level names (functions, classes, components); read it first in a project you do not know, then read_file what matters.",
       inputSchema: {
         ...project,
         path: z.string().optional().describe('A folder, relative to the repository.'),
         pattern: z.string().optional().describe('A glob on the path or the file name.'),
+        map: z.boolean().default(false),
       },
       annotations: read,
     },
-    async ({ projectId, path, pattern }) =>
+    async ({ projectId, path, pattern, map }) =>
       guard(() =>
-        codeOn(deps, actor, projectId, {
-          op: 'list',
-          path: path ?? null,
-          pattern: pattern ?? null,
-        }),
+        map
+          ? codeOn(deps, actor, projectId, { op: 'map', path: path ?? null })
+          : codeOn(deps, actor, projectId, {
+              op: 'list',
+              path: path ?? null,
+              pattern: pattern ?? null,
+            }),
       ),
   );
 
@@ -760,7 +729,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'edit_file',
     {
       description:
-        'Changes a file by exact replacements: each old_text must appear exactly once (or set replace_all), spaces and indentation included. Several changes go in edits; one change can also be given as old_text and new_text directly. All edits apply, or none. Answers the diff; dry_run shows it without writing.',
+        'Changes a file by exact replacements: each old_text must appear exactly once (or set replace_all), spaces and indentation included. Several changes go in edits; one change can also be given as old_text and new_text directly. All edits apply, or none. Answers the diff; dry_run shows it without writing. undo: true puts the file back as it was before its last change by Pono (edit, write, patch), up to 10 steps back.',
       inputSchema: {
         ...project,
         path: z.string(),
@@ -779,11 +748,13 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         new_text: z.string().optional(),
         replace_all: z.boolean().default(false),
         dry_run: z.boolean().default(false),
+        undo: z.boolean().default(false),
       },
       annotations: act,
     },
-    async ({ projectId, path, edits, old_text, new_text, replace_all, dry_run }) =>
+    async ({ projectId, path, edits, old_text, new_text, replace_all, dry_run, undo }) =>
       acting(() => {
+        if (undo) return codeOn(deps, actor, projectId, { op: 'undo', path });
         const list =
           edits ??
           (old_text !== undefined && new_text !== undefined
@@ -817,61 +788,15 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
-    'move_file',
-    {
-      description: 'Moves or renames a file; refused when the destination exists.',
-      inputSchema: { ...project, path: z.string(), to: z.string() },
-      annotations: act,
-    },
-    async ({ projectId, path, to }) =>
-      acting(() => codeOn(deps, actor, projectId, { op: 'move', path, to })),
-  );
-
-  server.registerTool(
-    'delete_file',
-    {
-      description: 'Deletes one file of the repository on the server (git keeps its history).',
-      inputSchema: { ...project, path: z.string() },
-      annotations: { ...act, destructiveHint: true },
-    },
-    async ({ projectId, path }) =>
-      acting(() => codeOn(deps, actor, projectId, { op: 'delete', path })),
-  );
-
-  server.registerTool(
-    'project_map',
-    {
-      description:
-        'A map of the repository: each file with its line count and its top-level names (functions, classes, components). Read it first in a project you do not know, then read_file what matters. Narrow with a folder.',
-      inputSchema: { ...project, path: z.string().optional() },
-      annotations: read,
-    },
-    async ({ projectId, path }) =>
-      guard(() => codeOn(deps, actor, projectId, { op: 'map', path: path ?? null })),
-  );
-
-  server.registerTool(
     'apply_patch',
     {
       description:
-        'Changes several files at once, all or nothing, in the apply_patch format: *** Begin Patch, then *** Add File: <path> (lines starting with +), *** Delete File: <path>, or *** Update File: <path> (optionally *** Move to: <path>) with @@ chunks of context lines (space), removed lines (-) and added lines (+), then *** End Patch. Answers the diff.',
+        'Changes several files at once, all or nothing, in the apply_patch format: *** Begin Patch, then *** Add File: <path> (lines starting with +), *** Delete File: <path>, or *** Update File: <path> (optionally *** Move to: <path>, alone to rename) with @@ chunks of context lines (space), removed lines (-) and added lines (+), then *** End Patch. It is also the way to move or delete a file (git keeps its history; edit_file with undo puts it back). Answers the diff.',
       inputSchema: { ...project, patch: z.string().min(1).max(LIMITS.writeChars) },
-      annotations: act,
+      annotations: { ...act, destructiveHint: true },
     },
     async ({ projectId, patch }) =>
       acting(() => codeOn(deps, actor, projectId, { op: 'patch', patch })),
-  );
-
-  server.registerTool(
-    'undo_edit',
-    {
-      description:
-        'Puts a file back as it was before its last change by Pono (edit, write, patch, move or delete); up to 10 steps back per file.',
-      inputSchema: { ...project, path: z.string() },
-      annotations: act,
-    },
-    async ({ projectId, path }) =>
-      acting(() => codeOn(deps, actor, projectId, { op: 'undo', path })),
   );
 
   server.registerTool(
@@ -1009,7 +934,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'read_usage',
     {
       description:
-        'What the connected services cost this month, every figure with its source, and the open alerts.',
+        'What the connected services cost this month, every figure with its source, and the open alerts. To read the providers again first, call refresh.',
       annotations: read,
     },
     async () => guard(() => withOrganization(deps.pool, actor.organizationId, usageView)),
@@ -1347,51 +1272,32 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
-    'list_skills',
-    {
-      description:
-        "Every skill this organization can use (Pono's, the operator's, its own): name, family and when to use it. Read one with get_skill only when its description fits the task.",
-      annotations: read,
-    },
-    async () =>
-      guard(async () => ({
-        skills: (await catalog()).skills.map((s) => ({
-          name: s.name,
-          family: s.family,
-          description: s.description,
-          scope: s.scope,
-          files: Object.keys(s.files ?? {}),
-        })),
-      })),
-  );
-
-  server.registerTool(
     'get_skill',
     {
       description:
-        'A skill: its instructions (SKILL.md) and the list of its other files (references, scripts, assets). Read those with get_skill_file only when the instructions point to them.',
-      inputSchema: { name: z.string() },
-      annotations: read,
-    },
-    async ({ name }) =>
-      guard(async () => {
-        const skill = (await catalog()).skills.find((s) => s.name === name);
-        if (!skill) throw new AppError('skill.not_found', 404, 'No such skill.');
-        const { files, ...rest } = skill;
-        return { ...rest, files: Object.keys(files ?? {}) };
-      }),
-  );
-
-  server.registerTool(
-    'get_skill_file',
-    {
-      description: "One of a skill's files (a reference, a script, an asset), as its text.",
-      inputSchema: { name: z.string(), path: z.string() },
+        "The skills this organization can use (Pono's, the operator's, its own). Without a name: every skill, its family and when to use it; read one only when its description fits the task. With a name: its instructions (SKILL.md) and the list of its other files (references, scripts, assets). With a name and a path: that file, as its text; read one only when the instructions point to it.",
+      inputSchema: { name: z.string().optional(), path: z.string().optional() },
       annotations: read,
     },
     async ({ name, path }) =>
       guard(async () => {
-        const skill = (await catalog()).skills.find((s) => s.name === name);
+        const skills = (await catalog()).skills;
+        if (!name)
+          return {
+            skills: skills.map((s) => ({
+              name: s.name,
+              family: s.family,
+              description: s.description,
+              scope: s.scope,
+              files: Object.keys(s.files ?? {}),
+            })),
+          };
+        const skill = skills.find((s) => s.name === name);
+        if (!path) {
+          if (!skill) throw new AppError('skill.not_found', 404, 'No such skill.');
+          const { files, ...rest } = skill;
+          return { ...rest, files: Object.keys(files ?? {}) };
+        }
         const content = skill?.files?.[path];
         if (content === undefined)
           throw new AppError('skill.file_not_found', 404, 'No such file in this skill.', {
@@ -1402,24 +1308,21 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
-    'install_skills',
-    {
-      description:
-        "Writes the project's active skills, as SKILL.md folders, on its server (.claude/skills and .agents/skills, kept out of git), where coding agents read them natively. start_dev does it too.",
-      inputSchema: { projectId: z.string() },
-      annotations: act,
-    },
-    async ({ projectId }) => acting(() => installSkills(projectId)),
-  );
-
-  server.registerTool(
     'list_servers',
     {
-      description: 'The project servers, and how many the plan lets run at once.',
+      description:
+        "The project servers, and how many the plan lets run at once. With a projectId, that project's server in detail: where it may connect (open, or limited to the registries, the code host, the connected services and the domains the person added) and its restore points, newest first (the last seven nights and the last one taken on demand). Only the person changes the network or restores, in the console.",
+      inputSchema: { projectId: z.string().optional() },
       annotations: read,
     },
-    async () =>
+    async ({ projectId }) =>
       guard(async () => {
+        if (projectId)
+          return {
+            network: await networkView(deps, actor, projectId),
+            backups: await listBackups(deps, actor, await serverIdOf(projectId)),
+            changeAt: `${deps.publicUrl}/projects/${projectId}`,
+          };
         await syncServers(deps, actor.organizationId);
         return withOrganization(deps.pool, actor.organizationId, serversView);
       }),
@@ -1480,51 +1383,39 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
-    'wake_server',
+    'set_server',
     {
-      description: "Wakes a project's server (it counts against the plan while awake).",
-      inputSchema: { serverId: z.string(), sleepServerId: z.string().optional() },
+      description:
+        "Wakes a project's server (awake: true; it counts against the plan while awake: when the plan is full, name the one to put to sleep in sleepServerId) or puts it to sleep (awake: false; its files stay). serverId comes from list_servers.",
+      inputSchema: {
+        serverId: z.string(),
+        awake: z.boolean(),
+        sleepServerId: z.string().optional(),
+      },
       annotations: act,
     },
-    async ({ serverId, sleepServerId }) =>
+    async ({ serverId, awake, sleepServerId }) =>
       acting(async () => {
-        await wakeServer(deps, actor, serverId, sleepServerId);
-        return { woken: serverId };
+        if (awake) await wakeServer(deps, actor, serverId, sleepServerId);
+        else await sleepServer(deps, actor, serverId);
+        return { serverId, awake };
       }),
   );
 
   server.registerTool(
-    'sleep_server',
+    'refresh',
     {
-      description: "Puts a project's server to sleep; its files stay.",
-      inputSchema: { serverId: z.string() },
-      annotations: act,
-    },
-    async ({ serverId }) =>
-      acting(async () => {
-        await sleepServer(deps, actor, serverId);
-        return { slept: serverId };
-      }),
-  );
-
-  server.registerTool(
-    'refresh_project',
-    {
-      description: "Reads a project's state again at its providers.",
-      inputSchema: { projectId: z.string() },
+      description:
+        "Reads again at the providers: with a projectId, that project's state (hosting, database, repository); without, what every connected service consumed this month.",
+      inputSchema: { projectId: z.string().optional() },
       annotations: act,
     },
     async ({ projectId }) =>
       acting(async () => {
+        if (!projectId) return { readings: await readUsage(deps, actor) };
         await refreshProject(deps, actor, projectId);
         return projectStatus(deps, actor, projectId);
       }),
-  );
-
-  server.registerTool(
-    'refresh_usage',
-    { description: 'Reads what every connected provider consumed.', annotations: act },
-    async () => acting(async () => ({ readings: await readUsage(deps, actor) })),
   );
 
   server.registerTool(
@@ -1690,7 +1581,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-02T12:00:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-02T20:45:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {
