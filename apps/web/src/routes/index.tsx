@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { TodoCard } from '@/features/shell/TodoCard';
 import { SignalsCard } from '@/features/capabilities/Uses';
+import { NightCard } from '@/features/night/Night';
 import { Shell } from '@/features/shell/Shell';
 import { Start } from '@/features/start/Start';
 import { PageHead, StateDot } from '@/features/shell/ui';
@@ -48,6 +49,7 @@ function HomePage() {
       )}
 
       <TodoCard calm={list.length > 0} />
+      <NightCard />
       <SignalsCard />
 
       <section className="home-projects" aria-label={m.home_projects()}>

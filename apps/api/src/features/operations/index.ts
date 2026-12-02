@@ -9,6 +9,7 @@ import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
 import { visitsSignals } from '../analytics/index.js';
 import { dependencySignals } from '../tasks/index.js';
+import { isQuiet, morningSummary, summarySettings } from '../night/index.js';
 import type { SiteAnalytics } from '../analytics/ports.js';
 
 /** Sends a short message to people (D-018). The provider id is an opaque adapter id. */
@@ -48,11 +49,12 @@ const OTHER = { fr: 'Une alerte', en: 'An alert' };
 async function notifyAlerts(deps: OperationsDeps, organizationId: string): Promise<number> {
   if (!deps.notifier) return 0;
   const { alerts, to } = await withOrganization(deps.pool, organizationId, async (client) => {
+    const quiet = isQuiet(await summarySettings(client), deps.now());
     const alerts = (
       await client.query<{ id: string; kind: string; level: string; key: string }>(
         'SELECT id, kind, level, key FROM alerts WHERE resolved_at IS NULL AND notified_at IS NULL ORDER BY created_at',
       )
-    ).rows;
+    ).rows.filter((a) => !quiet || a.level === 'bad');
     const to = (
       await client.query<{ email: string }>('SELECT email FROM organization_recipients($1)', [
         organizationId,
@@ -168,6 +170,8 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
         await dependencySignals(deps, actor).catch(() => report.failures++);
       report.rolledBack += (await autoRollback(deps, actor)).length;
       report.notified += await notifyAlerts(deps, id);
+      // The morning summary (057), at the hour the person chose, in their time zone.
+      if (await morningSummary(deps, id).catch(() => false)) report.notified++;
     } catch (error) {
       report.failures++;
       reportError(error, { where: 'job:cycle', organizationId: id });

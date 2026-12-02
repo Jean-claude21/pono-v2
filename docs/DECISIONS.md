@@ -1220,3 +1220,23 @@ remises à l'IA), écrans vérifiés sur ordinateur, téléphone et en sombre.
 **Prouvé** : 8 tests sur une vraie base (ordre, une par projet, essais puis rendue avec signal et
 commentaire, redonnée par la personne, sources refusées quand fermées, alertes levées puis fermées),
 et en production sur un vrai dépôt GitHub.
+
+## D-067 — La nuit et le matin (057, 5.4)
+
+**Tranché le 2026-12-02.**
+
+- **Résumé du matin**, par e-mail, à l'heure choisie (8 h par défaut) dans le fuseau de la personne.
+  Le fuseau vient de son navigateur, une fois, puis se change dans Compte → Règles. Contenu, dans cet
+  ordre : ce qui attend sa validation, ce qui est fait, ce qui lui est rendu, ce qui a été essayé,
+  ce qui est revenu de ses services. En français puis en anglais, comme les alertes (D-061).
+  Envoyé une fois par jour au plus, et **seulement s'il y a quelque chose à dire**.
+- **Heures calmes** : de 22 h jusqu'au résumé, seules les alertes urgentes partent tout de suite ;
+  les autres attendent et entrent dans le résumé. Sans résumé, pas d'heures calmes.
+- **« Cette nuit »** sur l'accueil : les dernières 24 heures de la routine (rendu, fait, essayé) et
+  le lien vers ce qui attend la validation. Rien de fait : la carte ne s'affiche pas.
+- Le commentaire laissé sur l'issue est en français puis en anglais. Une tâche tout juste ajoutée
+  s'affiche aussitôt dans la console, car GitHub la liste quelques secondes plus tard.
+- Tout passe par le cycle horaire existant : rien de neuf ne réveille la base.
+
+**Prouvé** : 3 tests sur une vraie base (fuseau et heures calmes, ordre du résumé, envoi une seule
+fois et seulement avec du contenu), écrans vérifiés sur ordinateur et téléphone.

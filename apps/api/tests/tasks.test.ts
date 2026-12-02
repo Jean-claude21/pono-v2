@@ -147,7 +147,7 @@ describe('tasks and the night routine (056)', () => {
       expect(r.handedBack).toBe(i === 3);
     }
     expect(t.world.comments.filter((c) => c.fullName === p.repo)).toHaveLength(3);
-    expect(t.world.comments.at(-1)!.body).toContain('handed back');
+    expect(t.world.comments.at(-1)!.body).toContain('Handed back');
     const tasks = (await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks`)).json()).tasks;
     expect(tasks[0]).toMatchObject({ state: 'handed_back', attempts: 3 });
     const signals = async () =>
