@@ -240,7 +240,11 @@ export function SignalsCard({ projectId }: Readonly<{ projectId?: string }>) {
   const signals = data.result?.ok ? data.result.data.signals : [];
   if (!signals.length) return null;
   return (
-    <Card title={m.signals_title({ count: String(signals.length) })} icon="alert">
+    <Card
+      title={m.signals_title({ count: String(signals.length) })}
+      icon="alert"
+      foot={m.signals_foot()}
+    >
       <ul className="lines">
         {signals.slice(0, 8).map((s) => (
           <li key={s.id}>
@@ -252,7 +256,17 @@ export function SignalsCard({ projectId }: Readonly<{ projectId?: string }>) {
             </div>
             <span className="small mute">
               {nameOf(s.source)} · {m.signals_seen({ count: String(s.occurrences) })} ·{' '}
-              {ago(s.lastSeen)}
+              {ago(s.lastSeen)} ·{' '}
+              <button
+                type="button"
+                className="link-btn small"
+                onClick={async () => {
+                  const r = await api(`/v1/signals/${s.id}/resolve`, { method: 'POST' });
+                  if (r.ok) data.reload();
+                }}
+              >
+                {m.signal_close()}
+              </button>
             </span>
           </li>
         ))}

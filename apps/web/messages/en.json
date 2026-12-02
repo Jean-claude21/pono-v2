@@ -1182,5 +1182,8 @@
   "signal_uptime": "{project}: production does not answer",
   "signal_deploy_failed": "{project}: the last production build failed",
   "task_source_chat": "asked in the chat",
-  "task_source_signal": "from a signal"
+  "task_source_signal": "from a signal",
+  "signal_close": "Close",
+  "signals_foot": "Close a signal once dealt with. If its cause is still there, Pono opens it again at its next reading.",
+  "action_signal_resolved": "Signal closed"
 }

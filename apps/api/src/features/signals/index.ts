@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../../platform/context.js';
 import { withOrganization, type Client, type Pool } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
+import { record } from '../journal/index.js';
 
 /**
  * Signals (052, D-063): what came back from a connected service (an error, a site down, a drop in
@@ -125,15 +126,49 @@ export async function listSignals(
     .sort((a, b) => Number(a.resolved) - Number(b.resolved) || RANK[b.level] - RANK[a.level] || 0);
 }
 
-/** `/v1/signals`: what came back, newest first, open ones on top. */
+/**
+ * `/v1/signals`: what came back, newest first, open ones on top. The person closes one they dealt
+ * with (060); if its cause is still there, Pono's next reading opens it again.
+ */
 export function signalRoutes(deps: { pool: Pool }): Hono<AppEnv> {
-  return new Hono<AppEnv>().get('/signals', async (c) => {
-    const projectId = c.req.query('projectId') ?? null;
-    if (projectId && !z.uuid().safeParse(projectId).success)
-      throw new AppError('project.not_found', 404, 'No such project.');
-    const signals = await withOrganization(deps.pool, c.var.actor.organizationId, (client) =>
-      listSignals(client, { projectId, open: c.req.query('open') === '1' }),
-    );
-    return c.json({ signals });
-  });
+  return new Hono<AppEnv>()
+    .get('/signals', async (c) => {
+      const projectId = c.req.query('projectId') ?? null;
+      if (projectId && !z.uuid().safeParse(projectId).success)
+        throw new AppError('project.not_found', 404, 'No such project.');
+      const signals = await withOrganization(deps.pool, c.var.actor.organizationId, (client) =>
+        listSignals(client, { projectId, open: c.req.query('open') === '1' }),
+      );
+      return c.json({ signals });
+    })
+    .post('/signals/:id/resolve', async (c) => {
+      const actor = c.var.actor;
+      if (actor.channel !== 'console')
+        throw new AppError(
+          'policy.console_only',
+          403,
+          'The person closes a signal, in the console.',
+        );
+      const id = c.req.param('id');
+      if (!z.uuid().safeParse(id).success)
+        throw new AppError('signal.not_found', 404, 'No such signal.');
+      await withOrganization(deps.pool, actor.organizationId, async (client) => {
+        const closed = (
+          await client.query<{ project_id: string | null; title: string }>(
+            'UPDATE signals SET resolved_at = now() WHERE id = $1 AND resolved_at IS NULL RETURNING project_id, title',
+            [id],
+          )
+        ).rows[0];
+        if (!closed) throw new AppError('signal.not_found', 404, 'No such open signal.');
+        await record(client, {
+          organizationId: actor.organizationId,
+          projectId: closed.project_id,
+          action: 'signal.resolved',
+          actorPerson: actor.personId,
+          channel: actor.channel,
+          detail: { title: closed.title },
+        });
+      });
+      return c.body(null, 204);
+    });
 }
