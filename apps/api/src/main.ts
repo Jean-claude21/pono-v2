@@ -1,3 +1,4 @@
+import { osvDatabase } from './infrastructure/providers/osv.js';
 import { coolifyHosting } from './infrastructure/providers/coolify.js';
 import { resendNotifier } from './infrastructure/providers/resend.js';
 import { startJobs } from './features/operations/index.js';
@@ -119,6 +120,7 @@ const deps: AppDeps = {
     hostings: [netlify, vercel, cloudflare, coolify],
     databases: [neon],
     links: httpLinkChecker(fetch),
+    vulnerabilities: osvDatabase(fetch),
   },
   serverHost: config.AGENT37_API_KEY
     ? agent37Host({

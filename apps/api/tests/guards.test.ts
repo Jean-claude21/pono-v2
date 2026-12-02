@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   addedLines,
   declaredDestructions,
+  dependenciesGuard,
+  lockedPackages,
   migrationsGuard,
   nextStep,
   previewGuard,
@@ -155,5 +157,127 @@ describe('verdict and next step, by mode (D-006)', () => {
     expect(nextStep(verdict([ok], 'auto'), 'auto')).toBe('ship');
     expect(nextStep(verdict([badMigration], 'bypass'), 'bypass')).toBe('ship');
     expect(nextStep('refused', 'bypass')).toBe('refused');
+  });
+});
+
+describe('the secrets guard knows the common key shapes (051, from Gitleaks)', () => {
+  // Assembled at run time: no string in the repository looks like a real key.
+  const r = (n: number, chars = 'abcdef0123456789') =>
+    Array.from({ length: n }, (_, i) => chars[(i * 7) % chars.length]).join('');
+  const samples: [string, string][] = [
+    ['cloud_api_key', 'AI' + 'za' + r(35, 'AbCdEf012345')],
+    ['code_host_token', 'gl' + 'pat-' + r(20, 'AbCd0123')],
+    ['email_api_key', 'S' + 'G.' + r(22, 'AbCd0123') + '.' + r(43, 'AbCd0123')],
+    ['email_api_key', 'r' + 'e_' + r(8, 'AbCd0123') + '_' + r(20, 'AbCd0123')],
+    ['sms_api_key', 'S' + 'K' + r(32)],
+    ['package_registry_token', 'n' + 'pm_' + r(36, 'AbCd0123')],
+    ['ai_api_key', 'h' + 'f_' + r(34, 'AbCd0123')],
+    ['commerce_token', 'sh' + 'pat_' + r(32)],
+    ['payment_key', 'FLW' + 'SECK-' + r(32) + '-X'],
+    ['chat_webhook', 'https://hooks.' + 'slack.com/services/' + r(30, 'ABC123/')],
+    ['private_key', '-----BEGIN PGP ' + 'PRIVATE KEY BLOCK-----'],
+  ];
+  it.each(samples)('finds a %s', (kind, value) => {
+    const result = secretsGuard([file('src/config.ts', [`const v = "${value}";`])]);
+    expect(result.passed).toBe(false);
+    expect(result.findings[0]).toMatchObject({ code: 'secrets.found', what: kind });
+  });
+});
+
+describe('no false alarm on ordinary code (051)', () => {
+  it('lets a snake_case name that starts with re_ through', () => {
+    const result = secretsGuard([
+      file('src/form.ts', ['const re_validate_userinputhandler = (v: string) => v.trim();']),
+    ]);
+    expect(result.passed).toBe(true);
+  });
+});
+
+describe('the dependencies guard (051)', () => {
+  it('reads the exact packages of npm, pnpm and yarn lockfiles', () => {
+    const npm = JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'site' },
+        'node_modules/minimist': { version: '1.2.5' },
+        'node_modules/a/node_modules/@scope/b': { version: '2.0.0' },
+        'node_modules/local': { link: true },
+      },
+    });
+    expect(lockedPackages('package-lock.json', npm)).toEqual([
+      { name: 'minimist', version: '1.2.5' },
+      { name: '@scope/b', version: '2.0.0' },
+    ]);
+    const pnpm = [
+      "lockfileVersion: '9.0'",
+      'packages:',
+      '  minimist@1.2.5:',
+      '    resolution: {integrity: sha512-x}',
+      "  '@scope/b@2.0.0(react@19.0.0)':",
+      '    resolution: {integrity: sha512-y}',
+    ].join('\n');
+    expect(lockedPackages('pnpm-lock.yaml', pnpm)).toEqual([
+      { name: 'minimist', version: '1.2.5' },
+      { name: '@scope/b', version: '2.0.0' },
+    ]);
+    const yarn = [
+      'minimist@^1.2.0:',
+      '  version "1.2.5"',
+      '',
+      '"@scope/b@^2":',
+      '  version "2.0.0"',
+    ].join('\n');
+    expect(lockedPackages('yarn.lock', yarn)).toEqual([
+      { name: 'minimist', version: '1.2.5' },
+      { name: '@scope/b', version: '2.0.0' },
+    ]);
+  });
+
+  it('fails on a critical flaw, shows a high one, and never blocks when it could not check', () => {
+    const advisories = [
+      {
+        name: 'minimist',
+        version: '1.2.5',
+        id: 'GHSA-xvch-5gv4-984h',
+        severity: 'critical' as const,
+      },
+      { name: 'lodash', version: '4.17.15', id: 'GHSA-p6mc-m468-83gw', severity: 'high' as const },
+    ];
+    const failed = dependenciesGuard('pnpm-lock.yaml', advisories);
+    expect(failed.passed).toBe(false);
+    expect(failed.findings.map((f) => f.code)).toEqual([
+      'dependencies.critical',
+      'dependencies.high',
+    ]);
+    expect(failed.findings[0]!.what).toBe('minimist@1.2.5 (GHSA-xvch-5gv4-984h)');
+    expect(dependenciesGuard('pnpm-lock.yaml', [advisories[1]!]).passed).toBe(true);
+    expect(dependenciesGuard('pnpm-lock.yaml', null)).toMatchObject({
+      passed: true,
+      findings: [{ code: 'dependencies.unchecked' }],
+    });
+    expect(dependenciesGuard(null, null)).toMatchObject({ passed: true, findings: [] });
+  });
+
+  it('refuses a critical flaw in Auto only, and warns where the person decides', () => {
+    const flaw = [{ guard: 'dependencies' as const, passed: false, findings: [] }];
+    expect(verdict(flaw, 'auto')).toBe('refused');
+    expect(verdict(flaw, 'ask')).toBe('warned');
+    expect(verdict(flaw, 'bypass')).toBe('warned');
+    expect(nextStep(verdict(flaw, 'ask'), 'ask')).toBe('waiting');
+    // A secret still refuses in every mode, flaw or not.
+    expect(verdict([...flaw, { guard: 'secrets', passed: false, findings: [] }], 'bypass')).toBe(
+      'refused',
+    );
+  });
+});
+
+describe('a known malicious package (051)', () => {
+  it('refuses in every mode, bypass included', () => {
+    const guard = dependenciesGuard('package-lock.json', [
+      { name: 'evil', version: '1.0.0', id: 'MAL-2025-1', severity: 'critical', malicious: true },
+    ]);
+    expect(guard.findings[0]).toMatchObject({ code: 'dependencies.malicious' });
+    for (const mode of ['ask', 'auto', 'bypass'] as const)
+      expect(verdict([guard], mode)).toBe('refused');
   });
 });
