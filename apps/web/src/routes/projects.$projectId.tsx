@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ProjectDev } from '@/features/projects/ProjectDev';
 import { ProjectManifest } from '@/features/projects/ProjectManifest';
+import { ProjectServices, SignalsCard } from '@/features/capabilities/Uses';
 import { ProjectPath } from '@/features/projects/ProjectPath';
 import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
@@ -215,6 +216,8 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
 
       {onlineNote && <p className="notice">{onlineNote}</p>}
 
+      <SignalsCard projectId={id} />
+
       <ProjectPath
         projectId={id}
         onOpen={(tab) =>
@@ -279,6 +282,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
       >
         <ProjectVariables projectId={id} />
         <ProjectNetwork projectId={id} />
+        <ProjectServices projectId={id} />
         <ProjectManifest projectId={id} />
       </Fold>
 

@@ -7,6 +7,8 @@ import { syncServers, type ServersDeps } from '../servers/index.js';
 import { readUsage, type UsageDeps } from '../usage/index.js';
 import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
+import { visitsSignals } from '../analytics/index.js';
+import type { SiteAnalytics } from '../analytics/ports.js';
 
 /** Sends a short message to people (D-018). The provider id is an opaque adapter id. */
 export interface Notifier {
@@ -19,6 +21,8 @@ export interface OperationsDeps extends ProjectsDeps, ServersDeps, UsageDeps {
   backup?: { owner: Pool; store: BackupStore };
   notifier?: Notifier;
   publicUrl: string;
+  /** Where visits are counted, to read a drop once a day (052). */
+  analytics?: SiteAnalytics[];
 }
 
 export interface CycleReport {
@@ -153,6 +157,11 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
           await evaluateReleases(deps, actor, r.project_id).catch(() => report.failures++);
         await verifyLive(deps, actor, r.project_id).catch(() => report.failures++);
       }
+      // Once a day, at 6 UTC (052): visits that dropped, where the person let them signal.
+      if (deps.analytics && deps.now().getUTCHours() === 6)
+        await visitsSignals({ ...deps, analytics: deps.analytics }, actor).catch(
+          () => report.failures++,
+        );
       report.rolledBack += (await autoRollback(deps, actor)).length;
       report.notified += await notifyAlerts(deps, id);
     } catch (error) {

@@ -114,4 +114,7 @@ export interface ConnectionView {
   account: string;
   status: string;
   createdAt: string;
+  /** What the person lets Pono do with this service (052). */
+  uses: { guide: boolean; signal: boolean };
+  instructions: string;
 }

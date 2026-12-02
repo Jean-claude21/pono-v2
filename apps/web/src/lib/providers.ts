@@ -11,6 +11,8 @@ const NAMES: Record<string, string> = {
   umami: 'Umami Cloud',
   'umami-self': 'Umami',
   posthog: 'PostHog',
+  glitchtip: 'GlitchTip',
+  sentry: 'Sentry',
   agent37: 'Agent37',
   stripe: 'Stripe',
   resend: 'Resend',

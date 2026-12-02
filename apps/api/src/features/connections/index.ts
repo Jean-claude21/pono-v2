@@ -18,6 +18,10 @@ export interface ConnectionView {
   account: string;
   status: 'active' | 'expired' | 'revoked';
   createdAt: string;
+  /** What the person lets Pono do with this service (052): guide the AI, raise signals. */
+  uses: { guide: boolean; signal: boolean };
+  /** How the person wants what comes back handled, in their words (052). */
+  instructions: string;
 }
 
 export interface ConnectionsDeps {
@@ -70,7 +74,7 @@ async function keep(
   });
 }
 
-const COLUMNS = 'id, provider, kind, account, status, created_at';
+const COLUMNS = 'id, provider, kind, account, status, created_at, guide, signal, instructions';
 
 function view(row: {
   id: string;
@@ -79,6 +83,9 @@ function view(row: {
   account: string;
   status: ConnectionView['status'];
   created_at: Date;
+  guide: boolean;
+  signal: boolean;
+  instructions: string;
 }): ConnectionView {
   return {
     id: row.id,
@@ -87,6 +94,8 @@ function view(row: {
     account: row.account,
     status: row.status,
     createdAt: row.created_at.toISOString(),
+    uses: { guide: row.guide, signal: row.signal },
+    instructions: row.instructions,
   };
 }
 

@@ -1,0 +1,131 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { AppEnv } from '../../platform/context.js';
+import { withOrganization, type Client, type Pool } from '../../platform/db.js';
+import { AppError } from '../../platform/errors.js';
+
+/**
+ * Signals (052, D-063): what came back from a connected service (an error, a site down, a drop in
+ * visits, a failed deploy), grouped by fingerprint so that 300 times the same error is one signal.
+ * Everything is visible; only what needs a decision reaches the person (the inbox, the summary).
+ */
+
+export type SignalKind = 'error' | 'uptime' | 'visits_drop' | 'deploy_failed' | 'usage';
+export type SignalLevel = 'info' | 'warn' | 'bad';
+
+export interface NewSignal {
+  organizationId: string;
+  projectId: string | null;
+  source: string;
+  kind: SignalKind;
+  fingerprint: string;
+  title: string;
+  level: SignalLevel;
+  detail?: Record<string, unknown>;
+}
+
+export interface SignalView {
+  id: string;
+  projectId: string | null;
+  source: string;
+  kind: SignalKind;
+  title: string;
+  level: SignalLevel;
+  occurrences: number;
+  firstSeen: string;
+  lastSeen: string;
+  resolved: boolean;
+  detail: Record<string, unknown>;
+}
+
+const RANK: Record<SignalLevel, number> = { info: 0, warn: 1, bad: 2 };
+
+/** Opens a signal, or counts one more arrival of the open one; the level only rises. */
+export async function raiseSignal(
+  client: Client,
+  s: NewSignal,
+): Promise<{ id: string; occurrences: number }> {
+  const { rows } = await client.query<{ id: string; occurrences: number; level: SignalLevel }>(
+    `INSERT INTO signals (organization_id, project_id, source, kind, fingerprint, title, level, detail)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (organization_id, fingerprint) WHERE resolved_at IS NULL DO UPDATE
+       SET occurrences = signals.occurrences + 1, last_seen = now(), title = EXCLUDED.title,
+           detail = signals.detail || EXCLUDED.detail,
+           level = CASE WHEN EXCLUDED.level = 'bad' OR signals.level = 'bad' THEN 'bad'
+                        WHEN EXCLUDED.level = 'warn' OR signals.level = 'warn' THEN 'warn'
+                        ELSE 'info' END
+     RETURNING id, occurrences, level`,
+    [
+      s.organizationId,
+      s.projectId,
+      s.source,
+      s.kind,
+      s.fingerprint.slice(0, 200),
+      s.title.slice(0, 300),
+      s.level,
+      JSON.stringify(s.detail ?? {}),
+    ],
+  );
+  return { id: rows[0]!.id, occurrences: rows[0]!.occurrences };
+}
+
+/** Closes a signal: its cause is gone (fixed, back up, resolved at the provider). */
+export async function resolveSignal(client: Client, fingerprint: string): Promise<void> {
+  await client.query(
+    'UPDATE signals SET resolved_at = now() WHERE fingerprint = $1 AND resolved_at IS NULL',
+    [fingerprint],
+  );
+}
+
+export async function listSignals(
+  client: Client,
+  options: { projectId?: string | null; open?: boolean; limit?: number } = {},
+): Promise<SignalView[]> {
+  const { rows } = await client.query<{
+    id: string;
+    project_id: string | null;
+    source: string;
+    kind: SignalKind;
+    title: string;
+    level: SignalLevel;
+    occurrences: number;
+    first_seen: Date;
+    last_seen: Date;
+    resolved_at: Date | null;
+    detail: Record<string, unknown>;
+  }>(
+    `SELECT id, project_id, source, kind, title, level, occurrences, first_seen, last_seen, resolved_at, detail
+       FROM signals
+      WHERE ($1::uuid IS NULL OR project_id = $1) AND (NOT $2 OR resolved_at IS NULL)
+      ORDER BY resolved_at IS NOT NULL, last_seen DESC LIMIT $3`,
+    [options.projectId ?? null, options.open ?? false, Math.min(options.limit ?? 50, 200)],
+  );
+  return rows
+    .map((r) => ({
+      id: r.id,
+      projectId: r.project_id,
+      source: r.source,
+      kind: r.kind,
+      title: r.title,
+      level: r.level,
+      occurrences: r.occurrences,
+      firstSeen: r.first_seen.toISOString(),
+      lastSeen: r.last_seen.toISOString(),
+      resolved: r.resolved_at !== null,
+      detail: r.detail,
+    }))
+    .sort((a, b) => Number(a.resolved) - Number(b.resolved) || RANK[b.level] - RANK[a.level] || 0);
+}
+
+/** `/v1/signals`: what came back, newest first, open ones on top. */
+export function signalRoutes(deps: { pool: Pool }): Hono<AppEnv> {
+  return new Hono<AppEnv>().get('/signals', async (c) => {
+    const projectId = c.req.query('projectId') ?? null;
+    if (projectId && !z.uuid().safeParse(projectId).success)
+      throw new AppError('project.not_found', 404, 'No such project.');
+    const signals = await withOrganization(deps.pool, c.var.actor.organizationId, (client) =>
+      listSignals(client, { projectId, open: c.req.query('open') === '1' }),
+    );
+    return c.json({ signals });
+  });
+}
