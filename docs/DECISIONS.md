@@ -1312,3 +1312,23 @@ disparaître : il restait ouvert pour toujours. La personne ferme un signal trai
 ferme pas de signal : c'est à la personne de dire qu'elle l'a traité.
 
 **Prouvé** : un test (fermé par la personne, refusé à une clé d'IA, 404 une fois fermé).
+
+## D-071 — Une faille d'un outil de développement ne bloque pas la production (061)
+
+**Tranché le 2026-12-02**, après le tour réel sur la production.
+
+- Le tour réel a été refusé en Auto par une faille critique de `cross-spawn` et des failles élevées
+  de `tar`, venues du greffon Netlify des projets de départ : des outils de construction, absents du
+  site publié, que la personne ne peut pas corriger. Tout projet en Auto aurait été bloqué.
+- Le garde-fou lit maintenant le graphe du fichier de verrouillage (pnpm : depuis les dépendances
+  des racines ; npm : la marque `dev`) : une faille **critique** de ce qu'installe la production
+  refuse comme avant (D-062) ; dans un outil de développement seulement, elle est **montrée sans
+  bloquer** (« outil de développement, ne part pas en ligne »).
+- Un **paquet malveillant** refuse toujours, développement compris : il s'exécute pendant la
+  construction, à côté des clés.
+- Un fichier qu'on ne sait pas lire (yarn, ou sans racines) : rien n'est pris pour du
+  développement, la règle d'avant s'applique.
+
+**Prouvé** : deux tests (graphe pnpm et marque npm ; critique de développement montré, critique de
+production et paquet malveillant refusés), le vrai fichier de `site-cabinet` lu juste
+(`cross-spawn` et `tar` en développement, React en production), suite complète verte (359 tests).

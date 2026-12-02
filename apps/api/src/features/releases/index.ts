@@ -306,16 +306,15 @@ export async function evaluateReleases(
           break;
         }
       }
+    const packages = lock ? lockedPackages(lock.path, lock.content) : [];
     const advisories =
-      lock && vulnerabilities
-        ? await vulnerabilities.check(lockedPackages(lock.path, lock.content)).catch(() => null)
-        : null;
+      lock && vulnerabilities ? await vulnerabilities.check(packages).catch(() => null) : null;
     const guards = [
       secretsGuard(files),
       migrationsGuard(files, declaredDestructions(manifest)),
       previewGuard(preview),
       ...(demo ? [demoGuard(demoFiles, demo.markers)] : []),
-      ...(vulnerabilities && lock ? [dependenciesGuard(lock.path, advisories)] : []),
+      ...(vulnerabilities && lock ? [dependenciesGuard(lock.path, advisories, packages)] : []),
     ];
     const v = verdict(guards, mode, {
       criticalEverywhere: policy.critical_flaws.value === 'all_modes',

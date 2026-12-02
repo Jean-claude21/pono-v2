@@ -1185,5 +1185,6 @@
   "task_source_signal": "venue d’un signal",
   "signal_close": "Fermer",
   "signals_foot": "Ferme un signal une fois traité. Si sa cause est toujours là, Pono le rouvre à sa prochaine lecture.",
-  "action_signal_resolved": "Signal fermé"
+  "action_signal_resolved": "Signal fermé",
+  "finding_dependencies_critical_dev": "Faille critique connue dans un outil de développement : elle ne part pas en ligne, à mettre à jour quand son auteur la corrige"
 }
