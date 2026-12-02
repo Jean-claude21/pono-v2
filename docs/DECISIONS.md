@@ -1121,3 +1121,26 @@ clé GlitchTip ; `verify` vert sur le vrai projet `cabinet-test` en production ;
 
 **Prouvé** : la vraie base OSV reconnaît `minimist@1.2.5` (critique) et `flatmap-stream@0.1.1`
 (malveillant, refusé même en Sans validation) en moins d'une seconde ; 327 tests verts.
+
+## D-063 — Des outils que la personne règle, ses consignes, les signaux (052, phase 4a)
+
+**Tranché le 2026-12-02, à la demande de l'auteur (« que la personne dise si elle veut que le
+système les utilise ou pas, pour un système plus autonome »).**
+
+- **Chaque service connecté par le client** (sur ses propres comptes) devient une capacité qu'il
+  règle dans Connexions : **Guider l'IA** (son IA peut lire ces données pour orienter son travail,
+  oui par défaut) et **Signaler** (un changement ouvre un signal, non par défaut). Un projet peut
+  dire autrement, service par service ; sans choix, il suit le compte.
+- **Ses consignes** (« une baisse de visites sur une page de vente : propose une nouvelle accroche »)
+  sont rassemblées en une skill que l'IA reçoit par `get_capabilities` au début de chaque travail.
+  Pono l'impose : un service dont « Guider » est coupé est refusé à l'IA (`capability.off`). Seule la
+  personne change ces réglages, dans la console ; une clé d'IA n'ouvre aucune de ces routes.
+- **Les signaux** : ce qui revient d'un service, regroupé par empreinte (300 fois la même erreur
+  font un signal), visible sur l'Accueil et la page du projet, et par `list_signals`. Le premier
+  signal réel : une **baisse de visites** d'au moins 40 % sur un site d'au moins 20 visiteurs par
+  jour, lue une fois par jour à 6 h UTC, seulement où « Signaler » est ouvert ; il se ferme seul au
+  retour des visites.
+- Le connecteur de suivi d'erreurs des projets (GlitchTip, Sentry du client) suit en 4b.
+
+**Prouvé** : 333 tests verts (réglages, exception par projet, refus à l'IA, skill, regroupement,
+seuil des visites) ; écrans revus en local.

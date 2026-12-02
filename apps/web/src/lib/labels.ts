@@ -154,6 +154,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'release.not_live': m.action_release_not_live,
     'design.reviewed': m.action_design_reviewed,
     'code.verified': m.action_code_verified,
+    'capability.set': m.action_capability_set,
     'handover.exported': m.action_handover_exported,
     'handover.transferred': m.action_handover_transferred,
     'handover.retired': m.action_handover_retired,
