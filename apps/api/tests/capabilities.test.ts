@@ -167,7 +167,7 @@ describe('activatable tools (052)', () => {
         instructions: '',
       },
     ]);
-    expect(skill).toContain('## umami (analytics)');
+    expect(skill).toContain('### umami (analytics)');
     expect(skill).toContain('Weekly only.');
     expect(skill).toContain('Guide: off. Do not read it');
   });
