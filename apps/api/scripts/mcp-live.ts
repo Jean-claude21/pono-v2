@@ -119,7 +119,14 @@ try {
   const edited = await tool('edit_file', {
     projectId,
     path: 'src/content.ts',
-    edits: [{ old_text: "name: 'Atelier Lumière'", new_text: `name: 'Atelier ${marker}'` }],
+    // As an agent must (035): the template's whole demonstration goes, not only its name.
+    edits: [
+      { old_text: "name: 'Atelier Lumière'", new_text: `name: 'Maison ${marker}'` },
+      { old_text: "figure: '120+'", new_text: "figure: 'Sur rendez-vous'" },
+      { old_text: "figure: '8 ans'", new_text: "figure: 'Devis gratuit'" },
+      { old_text: "figure: '4,9/5'", new_text: "figure: 'Plans en 3D'" },
+      { old_text: "footer: '© Atelier Lumière'", new_text: `footer: '© Maison ${marker}'` },
+    ],
   });
   check(!edited.error, `edit_file (${JSON.stringify(edited.json).slice(0, 120)})`);
   let followed = false;
@@ -169,6 +176,7 @@ try {
       proposed = await tool('propose_release', { projectId });
     }
   }
+  if (!waiting) log('last answer', { next: proposed.json.next, releases: proposed.json.releases });
   check(Boolean(waiting), 'the proposal waits for the person once its preview is built');
   if (waiting) {
     const approved = await call(`/v1/releases/${waiting.id}/approve`, 'POST', {});

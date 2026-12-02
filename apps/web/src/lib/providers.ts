@@ -13,7 +13,8 @@ const NAMES: Record<string, string> = {
   posthog: 'PostHog',
   glitchtip: 'GlitchTip',
   sentry: 'Sentry',
-  agent37: 'Agent37',
+  // The sandbox provider is never named to the person: it is « sandbox » (Pono's plumbing).
+  agent37: 'Sandbox',
   stripe: 'Stripe',
   resend: 'Resend',
   moneroo: 'Moneroo',
