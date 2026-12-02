@@ -219,3 +219,23 @@ une galerie ouverte aux créateurs.
 
 Second fournisseur de serveurs · invités par projet · mode « Pono héberge » · galerie de templates
 par des créateurs · application mobile.
+
+---
+
+## Plan validé le 2026-12-02 · fiabilité, sécurité, autonomie
+
+> Ordre : d'abord voir, ensuite vérifier, ensuite rendre autonome. Une spec par étape, fusionnée
+> dans `dev` ; la production seulement à l'accord de l'auteur. Explication complète :
+> page « Pono avancé » (artefact privé de l'auteur).
+
+| Phase                              | Contenu                                                                                                                                                                                                                                                                                                                                                                                          | Attend de l'auteur                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| 1 · Voir et assainir               | Pono branché sur le GlitchTip de Kete, inscription GlitchTip fermée ; plus d'interrogation toutes les 3 s à l'accueil ; courriels d'alerte en français ; l'IA signale le réseau du sandbox quand c'est utile ; « base non reliée » dans le schéma ; l'inbox lisible par l'assistant ; ménage des branches et des brouillons                                                                      | le compte GlitchTip                            |
+| 2 · Essai des routines             | La routine de chaque assistant (Claude, ChatGPT, Codex) appelle Pono à heure fixe, sur téléphone et ordinateur ; le worker dans le cloud est écarté (tout se fait sur le sandbox Pono)                                                                                                                                                                                                           | coller les consignes                           |
+| 3 · Vérifier et sécurité           | **`verify`** (construction, typage, lint, tests, failles, secrets, design : un verdict) ; OSV-Scanner ; règles Gitleaks ; garde-fou des failles critiques (bloquent en Auto, avertissent ailleurs) ; gabarit de sandbox v7 avec pare-feu de paquets ; alertes GitHub du dépôt                                                                                                                    | accord pour les alertes                        |
+| 4 · Outils activables et consignes | Pour chaque service connecté : « Guider » (l'IA lit ces données) et « Signaler » (un changement crée un signal), par organisation et par projet ; les consignes de la personne, rassemblées en une skill remise à l'IA ; table des signaux et vue « Signaux » ; premiers signaux (visites, déploiement en échec, consommation) ; connecteur de suivi d'erreurs des projets (GlitchTip ou Sentry) | rien                                           |
+| 5 · Pono avancé                    | Tâches GitHub étiquetées « pono » ; plan (ordre, date, budget, 3 essais, une tâche à la fois par projet, projets l'un après l'autre) ; outils de la routine ; signal devenu tâche selon les consignes ; surveillance après mise en ligne ; résumé du matin par courriel, écran « Cette nuit », heures de calme ; essai sur Struo en mode Demander                                                | permissions Issues et Projects de l'App GitHub |
+| 6 · Extension                      | Supabase ; outils MCP allégés ; valeurs de production par Pono (D-007) ; adresse de l'aperçu masquée ; WhatsApp ; second fournisseur de sandboxes                                                                                                                                                                                                                                                | rien                                           |
+
+Choix tranchés : routine à 2 h, résumé à 8 h ; tâches sur GitHub, exécution chez Pono ; résumé par
+courriel puis WhatsApp ; 3 essais par tâche ; erreurs de Pono dans GlitchTip.
