@@ -281,3 +281,88 @@ describe('a known malicious package (051)', () => {
       expect(verdict([guard], mode)).toBe('refused');
   });
 });
+
+describe('a flaw in a development tool never ships (061, D-071)', () => {
+  const pnpm = [
+    "lockfileVersion: '9.0'",
+    'importers:',
+    '  .:',
+    '    dependencies:',
+    '      react:',
+    '        specifier: ^19.0.0',
+    '        version: 19.0.0',
+    '    devDependencies:',
+    '      vite-plugin:',
+    '        specifier: ^1.0.0',
+    '        version: 1.0.0(react@19.0.0)',
+    'packages:',
+    '  react@19.0.0:',
+    '    resolution: {integrity: sha512-a}',
+    '  shared@2.0.0:',
+    '    resolution: {integrity: sha512-b}',
+    '  cross-spawn@7.0.6:',
+    '    resolution: {integrity: sha512-c}',
+    '  vite-plugin@1.0.0:',
+    '    resolution: {integrity: sha512-d}',
+    'snapshots:',
+    '  react@19.0.0:',
+    '    dependencies:',
+    '      shared: 2.0.0',
+    '  shared@2.0.0: {}',
+    '  cross-spawn@7.0.6: {}',
+    '  vite-plugin@1.0.0(react@19.0.0):',
+    '    dependencies:',
+    '      cross-spawn: 7.0.6',
+    '      shared: 2.0.0',
+    '',
+  ].join('\n');
+
+  it('reads which packages only development installs, in pnpm and npm lockfiles', () => {
+    const dev = (list: { name: string; dev?: boolean }[]) =>
+      list
+        .filter((p) => p.dev)
+        .map((p) => p.name)
+        .sort();
+    expect(dev(lockedPackages('pnpm-lock.yaml', pnpm))).toEqual(['cross-spawn', 'vite-plugin']);
+    const npm = JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'site' },
+        'node_modules/react': { version: '19.0.0' },
+        'node_modules/cross-spawn': { version: '7.0.6', dev: true },
+      },
+    });
+    expect(dev(lockedPackages('package-lock.json', npm))).toEqual(['cross-spawn']);
+    // A file that does not read: nothing is taken for development.
+    expect(dev(lockedPackages('pnpm-lock.yaml', 'packages:\n  a@1.0.0:\n  : [\n'))).toEqual([]);
+  });
+
+  it('shows a critical flaw of a development tool without refusing; production and malice still refuse', () => {
+    const packages = lockedPackages('pnpm-lock.yaml', pnpm);
+    const flaw = (name: string, version: string, extra = {}) => ({
+      name,
+      version,
+      id: `GHSA-${name}`,
+      severity: 'critical' as const,
+      ...extra,
+    });
+    const dev = dependenciesGuard('pnpm-lock.yaml', [flaw('cross-spawn', '7.0.6')], packages);
+    expect(dev.passed).toBe(true);
+    expect(dev.findings).toEqual([
+      expect.objectContaining({
+        code: 'dependencies.critical_dev',
+        what: expect.stringContaining('development only'),
+      }),
+    ]);
+    expect(dependenciesGuard('pnpm-lock.yaml', [flaw('shared', '2.0.0')], packages).passed).toBe(
+      false,
+    );
+    expect(
+      dependenciesGuard(
+        'pnpm-lock.yaml',
+        [flaw('cross-spawn', '7.0.6', { malicious: true, id: 'MAL-1' })],
+        packages,
+      ).passed,
+    ).toBe(false);
+  });
+});
