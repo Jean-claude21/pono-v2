@@ -1332,3 +1332,21 @@ ferme pas de signal : c'est à la personne de dire qu'elle l'a traité.
 **Prouvé** : deux tests (graphe pnpm et marque npm ; critique de développement montré, critique de
 production et paquet malveillant refusés), le vrai fichier de `site-cabinet` lu juste
 (`cross-spawn` et `tar` en développement, React en production), suite complète verte (359 tests).
+
+## D-072 — Les tours réels remis à jour, la sandbox jamais nommée (062)
+
+**Tranché le 2026-12-03**, après les trois tours de bout en bout.
+
+- **Tours** (`release-live`, `code-live`, `mcp-live`) relancés après 058 à 061 : tous verts avec
+  les 53 outils. Ils étaient en retard sur le produit : la preview est privée (lue avec la session),
+  `apply_patch` refuse d'écraser un fichier qu'il dit créer (nom propre à chaque tour, puis supprimé
+  par `apply_patch`), et le garde-fou de démonstration exige que toute la démonstration du template
+  parte, pied de page compris. Le produit avait raison chaque fois.
+- **La sandbox jamais nommée** : la carte Réseau et l'outil `list_servers` montraient le domaine du
+  fournisseur de sandboxes. Il reste dans la règle appliquée au serveur, il ne s'affiche plus ; et
+  le fournisseur s'affiche « Sandbox » partout où un nom de service apparaît.
+
+**Prouvé** : les trois tours verts (deux mises en ligne d'affilée en Auto sur `site-cabinet` ; une
+IA code, annule, supprime et pousse sur une vraie sandbox ; un site créé, mis en ligne, validé,
+sauvegardé puis supprimé) ; un test réseau ; 359 tests verts ; écrans vérifiés sur ordinateur et
+téléphone.

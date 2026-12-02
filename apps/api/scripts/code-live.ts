@@ -126,7 +126,7 @@ try {
   const page = await tool('read_file', { path: 'index.html' });
   log('read_file', { lines: page.totalLines });
 
-  const before = await (await fetch(preview)).text();
+  const before = await (await fetch(preview, { headers: { cookie: jar() } })).text();
   const current1 = /<h1 id="msg">([^<]*)<\/h1>/.exec(before)?.[1] ?? 'hello from the server';
   const stamp = `hello from a chat ${Date.now()}`;
   const edited = await tool('edit_file', {
@@ -142,7 +142,7 @@ try {
   let after = '';
   for (let i = 0; i < 20 && !after.includes(stamp); i++) {
     await sleep(500);
-    after = await (await fetch(preview)).text();
+    after = await (await fetch(preview, { headers: { cookie: jar() } })).text();
   }
   log('preview shows the edit', { changed: after.includes(stamp) });
 
@@ -176,7 +176,7 @@ try {
   const patched = await tool('apply_patch', {
     patch: [
       '*** Begin Patch',
-      '*** Add File: notes/patch.md',
+      `*** Add File: notes/patch-${stamp.replace(/\D/g, '')}.md`,
       '+Added by apply_patch from a chat.',
       '*** Update File: index.html',
       '@@',
@@ -185,13 +185,22 @@ try {
       '*** End Patch',
     ].join(String.fromCharCode(10)),
   });
-  log('apply_patch', patched.applied);
+  log('apply_patch', patched.applied ?? patched);
   const undone = await tool('edit_file', { path: 'index.html', undo: true });
-  const title = await (await fetch(preview)).text();
+  const title = await (await fetch(preview, { headers: { cookie: jar() } })).text();
   log('edit_file undo', {
     action: undone.action,
     titleBack: !title.includes('patched') && title.includes(stamp),
   });
+  // Moving and deleting go through apply_patch too (058): the added note leaves the same way.
+  const removed = await tool('apply_patch', {
+    patch: [
+      '*** Begin Patch',
+      `*** Delete File: notes/patch-${stamp.replace(/\D/g, '')}.md`,
+      '*** End Patch',
+    ].join(String.fromCharCode(10)),
+  });
+  log('apply_patch delete', removed.applied ?? removed);
 
   const note = await tool('write_file', {
     path: 'notes/chat.md',
