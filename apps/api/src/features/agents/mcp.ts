@@ -146,7 +146,8 @@ mobile) and fix its findings before showing the person. Answers often carry next
 When the person asks where they stand or what is waiting, call whats_waiting. When you start on a
 project, call get_capabilities: use only the services whose guide is on, and follow the person's
 instructions before your own habits; list_signals says what came back from their services.
-When a scheduled routine starts you (the night work), loop on next_task until it answers none,
+When a scheduled routine starts you (the night work), first turn into tasks the open signals the
+person's instructions say to act on (add_task with signalId), then loop on next_task until it answers none,
 ending every task with report_attempt; when the person asks for something to be done later, or
 your other sources hold a task for one of their projects, add_task with its source.
 
@@ -1060,7 +1061,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'list_signals',
     {
       description:
-        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project.",
+        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy, a serious flaw in a dependency, a task handed back), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project. detail.task is the task already added for a signal. When the person's instructions (get_capabilities) say to act on such a return, add_task with its signalId.",
       inputSchema: { projectId: z.string().optional(), open: z.boolean().default(true) },
       annotations: read,
     },
@@ -1125,23 +1126,25 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'add_task',
     {
       description:
-        'Adds a task to a project (an issue labelled « pono » on its repository), for the routine to take. source says where it comes from: chat (the person asked you now) or the name of your other source (linear, notion, jira, email…), with reference (its id or link) so the person can trace it. A source other than chat is refused when the person closed external sources in their rules. Never add a task the person did not ask for or that their instructions do not call for.',
+        'Adds a task to a project (an issue labelled « pono » on its repository), for the routine to take. source says where it comes from: chat (the person asked you now) or the name of your other source (linear, notion, jira, email…), with reference (its id or link) so the person can trace it. A source other than chat is refused when the person closed external sources in their rules. To answer a signal of list_signals, give its signalId instead (source becomes signal): one task per signal, never two. Never add a task the person did not ask for or that their instructions do not call for.',
       inputSchema: {
         projectId: z.string(),
         title: z.string().min(3).max(200),
         detail: z.string().max(6000).optional(),
-        source: z.string().min(2).max(60),
+        source: z.string().min(2).max(60).default('chat'),
         reference: z.string().max(200).optional(),
+        signalId: z.uuid().optional(),
       },
       annotations: act,
     },
-    async ({ projectId, title, detail, source, reference }) =>
+    async ({ projectId, title, detail, source, reference, signalId }) =>
       acting(async () =>
         addTask(deps, actor, projectId, {
           title,
           detail,
           source: source === 'person' ? 'chat' : source,
           reference,
+          signalId,
         }),
       ),
   );
@@ -1581,7 +1584,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-02T20:45:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-02T21:03:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {
