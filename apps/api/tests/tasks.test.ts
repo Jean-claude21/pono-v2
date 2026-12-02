@@ -243,4 +243,59 @@ describe('tasks and the night routine (056)', () => {
     await dependencySignals(t.deps, actor);
     expect(await open()).toEqual([]);
   });
+
+  it('turns a signal into one task, never two (059)', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const signal = (
+      await tool(client, 'add_signal', {
+        projectId: p.id,
+        title: 'Le formulaire de contact renvoie une erreur',
+        source: 'email',
+      })
+    ).body.signal as { id: string };
+    const added = await tool(client, 'add_task', {
+      projectId: p.id,
+      title: 'Réparer le formulaire de contact',
+      signalId: signal.id,
+    });
+    expect(added.isError).toBeFalsy();
+    expect(added.body).toMatchObject({ source: 'signal' });
+    expect(t.world.issues.get(p.repo)?.at(-1)?.body).toContain(`source: signal (${signal.id})`);
+    const listed = (await tool(client, 'list_signals', { projectId: p.id })).body.signals;
+    expect(listed[0].detail.task).toBe(added.body.number);
+    const twice = await tool(client, 'add_task', {
+      projectId: p.id,
+      title: 'Encore',
+      signalId: signal.id,
+    });
+    expect(twice.isError).toBe(true);
+    expect(twice.text).toContain('task.exists');
+
+    // A signal from Pono's own watch needs no open external sources.
+    await call(t, w.cookie, '/v1/policy/external_sources', {
+      method: 'PUT',
+      body: { value: false },
+    });
+    const org = (await (await call(t, w.cookie, '/v1/me')).json()).organization.id as string;
+    const other = await withOrganization(
+      t.pool,
+      org,
+      async (c) =>
+        (
+          await c.query<{ id: string }>(
+            `INSERT INTO signals (organization_id, project_id, source, kind, fingerprint, title, level)
+           VALUES ($1, $2, 'host', 'uptime', $3, 'down', 'bad') RETURNING id`,
+            [org, p.id, `uptime:${p.id}`],
+          )
+        ).rows[0]!.id,
+    );
+    const fromWatch = await tool(client, 'add_task', {
+      projectId: p.id,
+      title: 'Remettre en ligne',
+      signalId: other,
+    });
+    expect(fromWatch.isError).toBeFalsy();
+  });
 });

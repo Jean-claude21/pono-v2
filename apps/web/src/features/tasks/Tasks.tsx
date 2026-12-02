@@ -92,7 +92,13 @@ export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
               <div className="tiny mute">
                 {[
                   t.due ? m.task_due({ date: when(t.due) }) : null,
-                  t.source !== 'person' ? m.task_source({ source: t.source }) : null,
+                  t.source === 'person'
+                    ? null
+                    : t.source === 'chat'
+                      ? m.task_source_chat()
+                      : t.source === 'signal'
+                        ? m.task_source_signal()
+                        : m.task_source({ source: t.source }),
                   t.attempts
                     ? m.task_attempts({
                         count: String(t.attempts),

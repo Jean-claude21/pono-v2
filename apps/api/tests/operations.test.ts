@@ -238,4 +238,66 @@ describe('the hourly cycle (D-047)', () => {
     expect(untilNextTick(new Date('2026-11-27T10:30:30Z'))).toBe(29.5 * 60_000);
     expect(CYCLE_MINUTES).toBeGreaterThanOrEqual(60);
   });
+
+  it('watches production after a release, where the person lets the hosting signal (059)', async () => {
+    const p = await autoMerged();
+    await call(t, p.cookie, `/v1/projects/${p.id}/release-mode`, {
+      method: 'PUT',
+      body: { mode: 'ask' },
+    });
+    const open = async () =>
+      (await (await call(t, p.cookie, `/v1/signals?open=1&projectId=${p.id}`)).json()).signals as {
+        kind: string;
+        level: string;
+        detail: Record<string, unknown>;
+      }[];
+    const host = (
+      (await (await call(t, p.cookie, '/v1/connections')).json()).connections as {
+        id: string;
+        provider: string;
+      }[]
+    ).find((c) => c.provider === 'host')!;
+
+    // Signal off (the default, D-063): production down shows on the project, no signal.
+    t.world.links.set(p.url, 'down');
+    await cycle([p.org]);
+    expect(await open()).toEqual([]);
+
+    await call(t, p.cookie, `/v1/connections/${host.id}/uses`, {
+      method: 'PUT',
+      body: { signal: true },
+    });
+    await cycle([p.org]);
+    expect(await open()).toEqual([expect.objectContaining({ kind: 'uptime', level: 'bad' })]);
+
+    // Back up: the signal closes by itself. A failed build opens a warning.
+    t.world.links.set(p.url, 'up');
+    t.world.deployments.set(p.site, [
+      ...(t.world.deployments.get(p.site) ?? []),
+      {
+        externalId: 'prod-failed',
+        environment: 'production',
+        status: 'failed',
+        url: null,
+        commitSha: 'abcdef1234567',
+        createdAt: new Date(Date.now() + 60_000),
+      },
+    ]);
+    await cycle([p.org]);
+    expect(await open()).toEqual([
+      expect.objectContaining({
+        kind: 'deploy_failed',
+        level: 'warn',
+        detail: expect.objectContaining({ commit: 'abcdef1' }),
+      }),
+    ]);
+
+    // The person turns signalling off: what was open closes.
+    await call(t, p.cookie, `/v1/connections/${host.id}/uses`, {
+      method: 'PUT',
+      body: { signal: false },
+    });
+    await cycle([p.org]);
+    expect(await open()).toEqual([]);
+  });
 });

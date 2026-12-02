@@ -1150,7 +1150,7 @@
   "task_detail_label": "Détails (facultatif)",
   "routine_title": "Routine de nuit",
   "routine_intro": "Ton IA travaille pendant que tu dors : elle prend tes tâches une à une, vérifie, propose la mise en ligne, et te rend ce qui la bloque. Rien ne part en production sans ta validation.",
-  "routine_prompt": "Routine de nuit Pono. Utilise le connecteur Pono, sans me poser de question.\n\n1. Appelle next_task. S'il ne reste rien, passe à l'étape 6.\n2. Appelle get_capabilities sur le projet de la tâche et suis mes consignes.\n3. Démarre la sandbox du projet (start_dev), fais le travail, puis appelle verify.\n4. Si verify est vert : push_changes, puis propose_release avec un résumé en mots simples. Tu ne valides jamais une mise en ligne.\n5. Appelle report_attempt (done, failed ou blocked) avec une note courte. Reviens à l'étape 1.\n6. Résume la nuit en quelques lignes : ce qui attend ma validation, ce qui m'a été rendu et pourquoi. Appelle whats_waiting pour ne rien oublier.",
+  "routine_prompt": "Routine de nuit Pono. Utilise le connecteur Pono, sans me poser de question.\n\n1. Appelle list_signals. Pour chaque signal ouvert sans tâche (detail.task absent), regarde mes consignes (get_capabilities) : si elles disent d'agir sur ce genre de retour, ajoute la tâche avec add_task et son signalId. Sinon, laisse-le : je le vois dans Pono.\n2. Appelle next_task. S'il ne reste rien, passe à l'étape 7.\n3. Appelle get_capabilities sur le projet de la tâche et suis mes consignes.\n4. Démarre la sandbox du projet (start_dev), fais le travail, puis appelle verify.\n5. Si verify est vert : push_changes, puis propose_release avec un résumé en mots simples. Tu ne valides jamais une mise en ligne.\n6. Appelle report_attempt (done, failed ou blocked) avec une note courte. Reviens à l'étape 2.\n7. Résume la nuit en quelques lignes : ce qui attend ma validation, ce qui m'a été rendu et pourquoi. Appelle whats_waiting pour ne rien oublier.",
   "routine_copy": "Copier la routine",
   "routine_where": "Colle-la dans une tâche planifiée de ton assistant (essayé avec Claude), chaque nuit, par exemple à 2 h.",
   "routine_foot": "Les essais par tâche et les sources acceptées se règlent dans Compte → Règles.",
@@ -1178,5 +1178,9 @@
   "summary_zone": "Dans ton fuseau horaire : {zone}",
   "summary_hour_value": "{hour} h",
   "summary_use_zone": "Utiliser le fuseau de ce navigateur ({zone})",
-  "action_summary_set": "Résumé du matin réglé"
+  "action_summary_set": "Résumé du matin réglé",
+  "signal_uptime": "{project} : la production ne répond plus",
+  "signal_deploy_failed": "{project} : la dernière construction de production a échoué",
+  "task_source_chat": "demandée dans le chat",
+  "task_source_signal": "venue d’un signal"
 }

@@ -1277,3 +1277,27 @@ l'atelier, que `get_skill` sert la liste, la skill et ses fichiers, et que `edit
 Une règle GitHub « CI verte avant fusion » couvre `dev` et `main` : fusion par PR seulement, job
 `check` vert obligatoire, ni force push ni suppression. Elle fait suite à une fusion faite pendant
 une panne des déclenchements de GitHub Actions : la règle rend cette erreur impossible.
+
+## D-069 — Surveiller après la mise en ligne, et un signal qui devient une tâche (059, phase 5)
+
+**Tranché le 2026-12-02.**
+
+- **Surveillance** : la lecture horaire des projets voyait déjà la production qui ne répond plus et
+  la construction de production en échec, sans rien lever. Elle ouvre maintenant un signal :
+  « la production ne répond plus » (urgent) et « la dernière construction a échoué » (à surveiller,
+  l'ancienne version sert encore). Chacun se ferme seul quand sa cause disparaît. Seulement là où la
+  personne a mis « Signaler » sur son hébergement (D-063 : éteint par défaut).
+- **Pas de signal de consommation** : la consommation est déjà une alerte (accueil, courriel) ; la
+  recopier en signal ferait deux fois la même chose.
+- **Des réglages qui agissent** : « Guider » ne s'affiche que là où l'IA lit le service (visites,
+  erreurs) et « Signaler » là où Pono le surveille (visites, erreurs, hébergement). Ailleurs, seules
+  les consignes restent.
+- **Signal → tâche** : `add_task` reçoit `signalId`. Une seule tâche par signal (`task.exists`
+  ensuite), notée sur le signal ; la source est `signal`, toujours permise car le retour vient des
+  services de la personne. La routine commence par `list_signals` et transforme en tâches ceux que
+  ses consignes disent de traiter.
+- Corrigé : une tâche tout juste ajoutée disait toujours « person » comme origine.
+
+**Prouvé** : un test du cycle horaire (éteint : rien ; allumé : panne urgente, puis fermée au
+retour ; construction échouée ; tout se ferme quand la personne éteint) et un test signal → tâche
+(une seule, permise même sources externes fermées) ; suite complète verte (356 tests).

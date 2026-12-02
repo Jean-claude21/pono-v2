@@ -165,11 +165,30 @@ export async function addTask(
     detail?: string | undefined;
     source: string;
     reference?: string | undefined;
+    /** A signal this task answers (059): one task per signal, from the person's own services. */
+    signalId?: string | undefined;
   },
 ): Promise<TaskView> {
-  const source = input.source.trim().toLowerCase().slice(0, 60) || 'person';
+  const source = input.signalId
+    ? 'signal'
+    : input.source.trim().toLowerCase().slice(0, 60) || 'person';
+  const reference = input.signalId ?? input.reference;
   const p = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    if (!['person', 'chat'].includes(source)) {
+    if (input.signalId) {
+      const signal = (
+        await client.query<{ project_id: string | null; task: number | null }>(
+          "SELECT project_id, (detail->>'task')::int AS task FROM signals WHERE id = $1",
+          [input.signalId],
+        )
+      ).rows[0];
+      if (!signal) throw new AppError('signal.not_found', 404, 'No such signal.');
+      if (signal.project_id && signal.project_id !== projectId)
+        throw new AppError('request.invalid', 400, 'This signal belongs to another project.');
+      if (signal.task !== null)
+        throw new AppError('task.exists', 409, 'This signal already has its task.', {
+          number: signal.task,
+        });
+    } else if (!['person', 'chat'].includes(source)) {
       const policy = await policyOf(client);
       if (policy.external_sources.value === false)
         throw new AppError(
@@ -186,7 +205,7 @@ export async function addTask(
   const origin =
     source === 'person'
       ? ''
-      : `\n\n---\nAdded through Pono · source: ${source}${input.reference ? ` (${input.reference.slice(0, 200)})` : ''}`;
+      : `\n\n---\nAdded through Pono · source: ${source}${reference ? ` (${reference.slice(0, 200)})` : ''}`;
   const issue = await host.createIssue(credential, p.repository, {
     title: input.title.slice(0, 200),
     body: `${(input.detail ?? '').slice(0, 6000)}${origin}`.trim(),
@@ -198,6 +217,11 @@ export async function addTask(
        ON CONFLICT (project_id, number) DO UPDATE SET source = EXCLUDED.source, title = EXCLUDED.title`,
       [actor.organizationId, p.id, issue.number, source, issue.title.slice(0, 200)],
     );
+    if (input.signalId)
+      await client.query(
+        `UPDATE signals SET detail = detail || jsonb_build_object('task', $2::int) WHERE id = $1`,
+        [input.signalId, issue.number],
+      );
     await record(client, {
       organizationId: actor.organizationId,
       projectId: p.id,
@@ -207,7 +231,7 @@ export async function addTask(
       detail: { number: issue.number, source },
     });
   });
-  return view(p, issue, undefined, Number.POSITIVE_INFINITY);
+  return { ...view(p, issue, undefined, Number.POSITIVE_INFINITY), source };
 }
 
 /**
