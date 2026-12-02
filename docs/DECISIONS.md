@@ -1048,3 +1048,28 @@ IA ». C'est une exception assumée à D-022 (« la couleur ne dit que l'état �
 par sa couleur. Les marques noires suivent la couleur du texte, pour rester lisibles en thème
 sombre. Sources : Simple Icons (CC0), Lobe Icons (MIT), le dépôt de Coolify. Un seul module :
 `apps/web/src/features/shell/logos.tsx`.
+
+## D-060 — `verify` : un verdict avant de dire « c'est fait » (049)
+
+**Tranché le 2026-12-02, à la demande de l'auteur (l'outil qui fait mieux travailler le chat).** Un
+chat a peu d'appels d'outils par message et dit volontiers « c'est fait » sans rien relancer. `verify`
+lui donne un juge en un seul appel :
+
+- sur le sandbox, en tâche de fond, un petit programme (`devloop/verify.cjs`) installe si besoin, puis
+  lance la construction, le contrôle des types, le lint et les tests trouvés dans `package.json`,
+  puis l'audit des dépendances de production ; il écrit son rapport après chaque étape ;
+- la **construction passe avant les types** : elle écrit les fichiers générés (l'arbre de routes de
+  TanStack) que le contrôle des types lit ;
+- pnpm et yarn passent par `npx`, à la version épinglée du projet, comme la boucle de dev ;
+- Pono ajoute le garde-fou des secrets sur ce qui a changé et un regard sur la page si l'aperçu
+  tourne ;
+- un build long répond « en cours » : l'IA rappelle `verify`, qui suit la même exécution sans la
+  relancer ;
+- rouge si une étape échoue, si une faille est critique ou si un secret est trouvé ; une faille
+  haute ou une remarque de design reste un avertissement ;
+- la phrase pour la personne ne dit que ce qui a été vérifié : un projet sans tests n'est jamais dit
+  « testé ».
+
+**Prouvé** sur un vrai sandbox (`apps/api/scripts/verify-live.ts`) : le site de départ de Pono, propre,
+donne **vert** en 27 s (installation, construction, types, audit) ; une erreur de type plantée donne
+**rouge** en 13 s avec la ligne exacte. 308 tests et `pnpm check` verts.

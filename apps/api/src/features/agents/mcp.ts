@@ -36,6 +36,7 @@ import {
   startDev,
   stopDev,
 } from '../devloop/index.js';
+import { verifyProject } from '../devloop/verify.js';
 import { checkSecrets, listVariables, requestVariable, variableName } from '../variables/index.js';
 import { activeCredentials, type Connectable } from '../connections/index.js';
 import { LEVEL_GUIDANCE, LEVELS, levelOf, setLevel } from '../identity/index.js';
@@ -116,7 +117,15 @@ else (a client, a friend), share_preview gives a link that lasts the hours chose
 step (a migration, a large rewrite, deleting files), call backup_server: a restore point the person
 can return to from the console. You never restore yourself. When run_command answers blocked, the
 server's network is limited: tell the person which domain is needed and that they add it in the
-project's Network card (get_network shows what is allowed).
+project's Network card (get_network shows what is allowed). The network is open by default: when you
+add a dependency the person does not know, or when the project handles payments or personal data,
+tell them in one sentence that they can limit it in that card.
+
+Verify (049). Before you tell the person a change is done, and before push_changes, call verify: on
+the project's server it installs when needed and runs the type check, the lint, the build and the
+tests, audits the dependencies for known flaws, checks the changes for secrets and looks at the page,
+then answers one verdict. Running: call it again, it follows the same run. Red: fix what next says
+and verify again. Never say done on a red verdict.
 
 Quality (035). At launch, pass brief: a summary of the whole conversation, not only the last
 message; it becomes PRODUCT.md, and you read PRODUCT.md whenever you resume a project. Before any
@@ -588,6 +597,22 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         return guard(() => Promise.reject(error));
       }
     },
+  );
+
+  server.registerTool(
+    'verify',
+    {
+      description:
+        "One verdict on the project, before you say it is done: on the project's server it installs when needed and runs the type check, the lint, the build and the tests, audits the production dependencies for known flaws, checks what changed for secrets, and looks at the page when the dev server runs. A long build answers running: call it again, it follows the same run. Red: fix what next says, then verify again.",
+      inputSchema: {
+        ...project,
+        path: z.string().max(300).default('/'),
+        wait_seconds: z.number().int().min(5).max(100).default(45),
+      },
+      annotations: act,
+    },
+    async ({ projectId, path, wait_seconds }) =>
+      acting(() => verifyProject(deps, actor, projectId, { path, wait: wait_seconds })),
   );
 
   server.registerTool(
@@ -1421,7 +1446,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-11-29T01:00:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-02T00:00:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

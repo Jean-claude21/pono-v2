@@ -70,7 +70,7 @@ const previewEntry = (deps: DevLoopDeps, projectId: string) =>
 /** How long the person's own link lasts: a working session. */
 const OWN_PREVIEW_SECONDS = 12 * 3600;
 
-interface Target {
+export interface Target {
   projectId: string;
   repository: string;
   defaultBranch: string;
@@ -84,7 +84,7 @@ interface Target {
 }
 
 /** The project's awake server, and the development values to hide from logs. */
-async function target(deps: DevLoopDeps, actor: Actor, projectId: string): Promise<Target> {
+export async function target(deps: DevLoopDeps, actor: Actor, projectId: string): Promise<Target> {
   if (!z.uuid().safeParse(projectId).success)
     throw new AppError('project.not_found', 404, 'No such project.');
   return withOrganization(deps.pool, actor.organizationId, async (client) => {
@@ -141,7 +141,7 @@ async function gitAccess(deps: DevLoopDeps, actor: Actor, repository: string) {
   throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
 }
 
-async function journal(
+export async function journal(
   deps: DevLoopDeps,
   actor: Actor,
   projectId: string,
