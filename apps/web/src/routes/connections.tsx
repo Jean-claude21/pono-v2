@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { Icon, PageHead, StateDot, type IconName } from '@/features/shell/ui';
 import { Logo, LOGO_OF } from '@/features/shell/logos';
+import { ConnectionUses } from '@/features/capabilities/Uses';
 import { api, useApi, type ConnectionView } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
 import { nameOf } from '@/lib/providers';
@@ -274,6 +275,9 @@ function Provider({
           />
         ) : (
           <StateDot state="idle" text={m.connections_not_connected()} />
+        )}
+        {connection && connection.status === 'active' && available.kind !== 'code_host' && (
+          <ConnectionUses connection={connection} onChange={onChange} />
         )}
         {open && (
           <form className="form" onSubmit={submit}>

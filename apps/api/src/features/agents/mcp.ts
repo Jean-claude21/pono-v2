@@ -72,6 +72,8 @@ import {
 } from '../servers/index.js';
 import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
+import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
+import { listSignals } from '../signals/index.js';
 import {
   connectUrl,
   GOAL_OF_NEED,
@@ -135,7 +137,9 @@ palette and a layout specific to the subject, never the browser defaults. Replac
 template's demonstration (its name, figures, examples) with what the person said; never invent
 figures, reviews, clients or promises. After a visible change, call review_design (desktop and
 mobile) and fix its findings before showing the person. Answers often carry next: follow it.
-When the person asks where they stand or what is waiting, call whats_waiting.
+When the person asks where they stand or what is waiting, call whats_waiting. When you start on a
+project, call get_capabilities: use only the services whose guide is on, and follow the person's
+instructions before your own habits; list_signals says what came back from their services.
 
 Never install a browser or a tool to look at the page, and never build an address yourself: the
 only addresses you give are the ones Pono answers (previewUrl, share_preview, productionUrl). When a
@@ -1041,9 +1045,66 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       annotations: read,
     },
     async ({ projectId, days }) =>
-      guard(() =>
-        siteMetrics({ ...deps, analytics: deps.analytics ?? [] }, actor, projectId, days),
-      ),
+      guard(async () => {
+        // The person decides whether their visits guide the AI (052).
+        const allowed = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+          const row = (
+            await client.query<{ analytics_provider: string | null }>(
+              'SELECT analytics_provider FROM projects WHERE id = $1',
+              [projectId],
+            )
+          ).rows[0];
+          return row?.analytics_provider
+            ? mayGuide(client, projectId, row.analytics_provider)
+            : true;
+        });
+        if (!allowed)
+          throw new AppError(
+            'capability.off',
+            403,
+            'The person did not let their visits guide you: do not use them for this project.',
+          );
+        return siteMetrics({ ...deps, analytics: deps.analytics ?? [] }, actor, projectId, days);
+      }),
+  );
+
+  server.registerTool(
+    'get_capabilities',
+    {
+      description:
+        'What the person lets you use for a project, and how they want each return handled, in their own words: for each connected service, guide (you may read it to orient your work) and signal (a change raises a signal). Call it when you start on a project, then follow instructions before your own habits; never use a service whose guide is off.',
+      inputSchema: { projectId: z.string() },
+      annotations: read,
+    },
+    async ({ projectId }) =>
+      guard(async () => {
+        if (!z.uuid().safeParse(projectId).success)
+          throw new AppError('project.not_found', 404, 'No such project.');
+        const caps = await withOrganization(deps.pool, actor.organizationId, (client) =>
+          capabilitiesOf(client, projectId),
+        );
+        return { services: caps, instructions: ownerSkill(caps) };
+      }),
+  );
+
+  server.registerTool(
+    'list_signals',
+    {
+      description:
+        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project.",
+      inputSchema: { projectId: z.string().optional(), open: z.boolean().default(true) },
+      annotations: read,
+    },
+    async ({ projectId, open }) =>
+      guard(async () => {
+        if (projectId && !z.uuid().safeParse(projectId).success)
+          throw new AppError('project.not_found', 404, 'No such project.');
+        return {
+          signals: await withOrganization(deps.pool, actor.organizationId, (client) =>
+            listSignals(client, { projectId: projectId ?? null, open }),
+          ),
+        };
+      }),
   );
 
   server.registerTool(

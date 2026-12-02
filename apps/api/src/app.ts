@@ -30,6 +30,8 @@ import { projectRoutes, type WorkshopAdapters } from './features/projects/index.
 import { releaseRoutes } from './features/releases/index.js';
 import { handoverRoutes } from './features/handover/index.js';
 import { todoRoutes } from './features/todo/index.js';
+import { capabilityRoutes } from './features/capabilities/index.js';
+import { signalRoutes } from './features/signals/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
 import { usageRoutes, type InternalUsage, type UsageSource } from './features/usage/index.js';
 import type { AppEnv } from './platform/context.js';
@@ -117,6 +119,8 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', releaseRoutes(deps));
   v1.route('/', handoverRoutes(deps));
   v1.route('/', todoRoutes(deps));
+  v1.route('/', capabilityRoutes(deps));
+  v1.route('/', signalRoutes(deps));
   v1.route('/catalog', catalogRoutes(deps));
   v1.route('/launch', launchRoutes(deps));
   v1.route('/agents', agentRoutes(deps));
