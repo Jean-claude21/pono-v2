@@ -29,13 +29,15 @@ export interface CycleReport {
   failures: number;
 }
 
-const ALERT_SUBJECT: Record<string, string> = {
-  quota: 'A subscription is near its limit',
-  spend: 'A spend crossed its threshold',
-  server: 'A project server needs you',
-  release: 'A release needs you',
-  plan: 'Your paid plan ends soon',
+/** What each alert says, in French then in English (the person's language is not stored, 050). */
+const ALERT_SUBJECT: Record<string, { fr: string; en: string }> = {
+  quota: { fr: 'Un service approche de sa limite', en: 'A service is near its limit' },
+  spend: { fr: 'Une dépense a passé son seuil', en: 'A spend crossed its threshold' },
+  server: { fr: 'Un sandbox a besoin de toi', en: 'A sandbox needs you' },
+  release: { fr: 'Une mise en ligne a besoin de toi', en: 'A release needs you' },
+  plan: { fr: 'Ton forfait payé se termine bientôt', en: 'Your paid plan ends soon' },
 };
+const OTHER = { fr: 'Une alerte', en: 'An alert' };
 
 /** Tells the members of an organization about the alerts that opened since the last cycle. */
 async function notifyAlerts(deps: OperationsDeps, organizationId: string): Promise<number> {
@@ -54,19 +56,35 @@ async function notifyAlerts(deps: OperationsDeps, organizationId: string): Promi
     return { alerts, to };
   });
   if (!alerts.length || !to.length) return 0;
-  const lines = alerts.map((a) => `- ${ALERT_SUBJECT[a.kind] ?? a.kind} (${a.level})`);
+  const say = (a: { kind: string }) => ALERT_SUBJECT[a.kind] ?? OTHER;
+  const level = {
+    warn: { fr: 'à surveiller', en: 'warning' },
+    bad: { fr: 'urgent', en: 'urgent' },
+  };
+  const lines = (lang: 'fr' | 'en') =>
+    alerts.map((a) => `• ${say(a)[lang]} (${level[a.level as 'warn' | 'bad']?.[lang] ?? a.level})`);
   // A period does not renew itself (D-023): the message says where to pay it again (D-044).
-  const renew = alerts.some((a) => a.kind === 'plan')
-    ? [`Pay the next period: ${deps.publicUrl}/settings`]
-    : [];
+  const plan = alerts.some((a) => a.kind === 'plan');
+  const first = say(alerts[0]!);
   await deps.notifier.send({
     to,
     subject:
       alerts.length === 1
-        ? `Pono — ${ALERT_SUBJECT[alerts[0]!.kind] ?? 'An alert'}`
-        : `Pono — ${alerts.length} alerts`,
+        ? `Pono : ${first.fr} · ${first.en}`
+        : `Pono : ${alerts.length} alertes · ${alerts.length} alerts`,
     // Never a secret, never a figure that is not already in the console.
-    text: [...lines, '', ...renew, `Open the console: ${deps.publicUrl}/usage`].join('\n'),
+    text: [
+      ...lines('fr'),
+      '',
+      ...(plan ? [`Payer la période suivante : ${deps.publicUrl}/settings`] : []),
+      `Ouvrir la console : ${deps.publicUrl}/`,
+      '',
+      'In English',
+      ...lines('en'),
+      '',
+      ...(plan ? [`Pay the next period: ${deps.publicUrl}/settings`] : []),
+      `Open the console: ${deps.publicUrl}/`,
+    ].join('\n'),
   });
   await withOrganization(deps.pool, organizationId, (client) =>
     client.query('UPDATE alerts SET notified_at = now() WHERE id = ANY($1::uuid[])', [

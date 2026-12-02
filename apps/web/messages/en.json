@@ -936,6 +936,8 @@
   "path_no_release": "no release",
   "path_not_online": "not online yet",
   "path_no_database": "no database",
+  "path_database_not_connected": "no database connected",
+  "path_connect_database": "Connect a database",
   "path_verdict_release_waiting": "A release is waiting for your validation.",
   "path_verdict_production_down": "Production does not answer.",
   "path_verdict_release_not_live": "The last release was not built: the previous version stays online.",

@@ -76,6 +76,11 @@ function useQuery() {
 function Connections() {
   const data = useApi<{ connections: ConnectionView[]; available: Available[] }>('/v1/connections');
   const query = useQuery();
+  // Opened on a kind (« #kind-database », from the project path): that section, once loaded.
+  useEffect(() => {
+    if (data.result?.ok && window.location.hash.startsWith('#kind-'))
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [data.result]);
   if (!data.result) return <p className="mute">{m.loading()}</p>;
   if (!data.result.ok) return <p className="notice">{label('error', data.result.error.code)}</p>;
   const { connections, available } = data.result.data;
