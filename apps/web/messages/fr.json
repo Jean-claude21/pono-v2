@@ -1182,5 +1182,8 @@
   "signal_uptime": "{project} : la production ne répond plus",
   "signal_deploy_failed": "{project} : la dernière construction de production a échoué",
   "task_source_chat": "demandée dans le chat",
-  "task_source_signal": "venue d’un signal"
+  "task_source_signal": "venue d’un signal",
+  "signal_close": "Fermer",
+  "signals_foot": "Ferme un signal une fois traité. Si sa cause est toujours là, Pono le rouvre à sa prochaine lecture.",
+  "action_signal_resolved": "Signal fermé"
 }

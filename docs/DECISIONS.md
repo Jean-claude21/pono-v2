@@ -1301,3 +1301,14 @@ une panne des déclenchements de GitHub Actions : la règle rend cette erreur im
 **Prouvé** : un test du cycle horaire (éteint : rien ; allumé : panne urgente, puis fermée au
 retour ; construction échouée ; tout se ferme quand la personne éteint) et un test signal → tâche
 (une seule, permise même sources externes fermées) ; suite complète verte (356 tests).
+
+## D-070 — Fermer un signal (060)
+
+**Tranché le 2026-12-02.**
+
+Un signal apporté par l'IA (un courriel, un avis) n'avait aucune cause que Pono puisse voir
+disparaître : il restait ouvert pour toujours. La personne ferme un signal traité, dans la console
+(« Fermer », journalisé). Si sa cause est toujours là, la lecture suivante le rouvre. Une IA ne
+ferme pas de signal : c'est à la personne de dire qu'elle l'a traité.
+
+**Prouvé** : un test (fermé par la personne, refusé à une clé d'IA, 404 une fois fermé).

@@ -298,4 +298,32 @@ describe('tasks and the night routine (056)', () => {
     });
     expect(fromWatch.isError).toBeFalsy();
   });
+
+  it('the person closes a signal they dealt with; an AI cannot (060)', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const signal = (
+      await tool(client, 'add_signal', {
+        projectId: p.id,
+        title: 'Un client signale une page lente',
+        source: 'email',
+      })
+    ).body.signal as { id: string };
+    const asAgent = await t.app.request(`/v1/signals/${signal.id}/resolve`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${w.token}` },
+    });
+    expect([401, 403]).toContain(asAgent.status);
+    const open = async () =>
+      (await (await call(t, w.cookie, `/v1/signals?open=1&projectId=${p.id}`)).json()).signals;
+    expect(await open()).toHaveLength(1);
+    expect(
+      (await call(t, w.cookie, `/v1/signals/${signal.id}/resolve`, { method: 'POST' })).status,
+    ).toBe(204);
+    expect(await open()).toEqual([]);
+    expect(
+      (await call(t, w.cookie, `/v1/signals/${signal.id}/resolve`, { method: 'POST' })).status,
+    ).toBe(404);
+  });
 });

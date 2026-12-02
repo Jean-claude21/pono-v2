@@ -158,6 +158,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'errors.linked': m.action_errors_linked,
     'policy.set': m.action_policy_set,
     'task.added': m.action_task_added,
+    'signal.resolved': m.action_signal_resolved,
     'summary.set': m.action_summary_set,
     'task.done': m.action_task_done,
     'task.failed': m.action_task_failed,
