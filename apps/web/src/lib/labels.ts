@@ -156,6 +156,8 @@ const tables: Record<string, Record<string, () => string>> = {
     'code.verified': m.action_code_verified,
     'capability.set': m.action_capability_set,
     'errors.linked': m.action_errors_linked,
+    'policy.set': m.action_policy_set,
+    'instructions.set': m.action_instructions_set,
     'handover.exported': m.action_handover_exported,
     'handover.transferred': m.action_handover_transferred,
     'handover.retired': m.action_handover_retired,
@@ -257,6 +259,9 @@ const tables: Record<string, Record<string, () => string>> = {
     emails: m.tneed_emails,
   },
   error: {
+    'policy.locked': m.error_policy_locked,
+    'policy.bypass_off': m.error_policy_bypass_off,
+    'policy.console_only': m.error_policy_console_only,
     'handover.person_only': m.error_handover_person_only,
     'handover.unsupported': m.error_handover_unsupported,
     'provider.permission': m.error_provider_permission,

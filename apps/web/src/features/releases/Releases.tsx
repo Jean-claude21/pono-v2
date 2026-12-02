@@ -26,6 +26,8 @@ interface Release {
 
 interface ReleasesView {
   mode: 'ask' | 'auto' | 'bypass';
+  /** « Sans validation » closed by the rules (055), by the person or locked by Pono. */
+  bypass: { allowed: boolean; locked: boolean };
   modeUntil: string | null;
   protection: string;
   /** Whether an earlier production version exists to go back to. */
@@ -53,7 +55,7 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   if (!data.result?.ok) return null;
-  const { mode, modeUntil, protection, canRollBack, releases } = data.result.data;
+  const { mode, modeUntil, protection, canRollBack, releases, bypass } = data.result.data;
 
   const act = async (path: string, method = 'POST', body?: unknown) => {
     setBusy(true);
@@ -91,7 +93,7 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
             }}
           >
             {MODES.map(([id, name]) => (
-              <option key={id} value={id}>
+              <option key={id} value={id} disabled={id === 'bypass' && !bypass.allowed}>
                 {name()}
               </option>
             ))}
@@ -115,7 +117,14 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
         {MODES.find(([id]) => id === mode)?.[2]()}
         {mode === 'bypass' && modeUntil ? ` · ${m.mode_until({ date: when(modeUntil) })}` : ''}
       </p>
-      {mode !== 'bypass' && (
+      {mode !== 'bypass' && !bypass.allowed && (
+        <p className="rule-lock tiny mt-sm">
+          <Icon name="lock" />
+          {bypass.locked ? m.rules_bypass_locked() : m.rules_bypass_closed()}{' '}
+          <a href="/rules">{m.rules_see()}</a>
+        </p>
+      )}
+      {mode !== 'bypass' && bypass.allowed && (
         <details className="fold small-fold">
           <summary>
             <Icon name="chevron" />

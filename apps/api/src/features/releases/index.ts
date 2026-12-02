@@ -1,3 +1,4 @@
+import { policyOf } from '../policy/index.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
@@ -238,7 +239,11 @@ export async function evaluateReleases(
   const p = await withOrganization(deps.pool, actor.organizationId, (client) =>
     project(client, projectId),
   );
-  const mode = modeInForce(p, deps.now());
+  // The policy (055): a closed « Sans validation » falls back to asking; a critical flaw may refuse
+  // in every mode.
+  const policy = await withOrganization(deps.pool, actor.organizationId, policyOf);
+  const inForce = modeInForce(p, deps.now());
+  const mode = inForce === 'bypass' && policy.bypass_allowed.value === false ? 'ask' : inForce;
   const { host, code, hosting, hostingCred } = await tools(deps, actor, p);
   const proposals = await host.listProposals(code, p.repository, p.default_branch);
   const readDeployments = () =>
@@ -312,7 +317,9 @@ export async function evaluateReleases(
       ...(demo ? [demoGuard(demoFiles, demo.markers)] : []),
       ...(vulnerabilities && lock ? [dependenciesGuard(lock.path, advisories)] : []),
     ];
-    const v = verdict(guards, mode);
+    const v = verdict(guards, mode, {
+      criticalEverywhere: policy.critical_flaws.value === 'all_modes',
+    });
     const step = nextStep(v, mode);
     const status = step === 'refused' ? 'refused' : 'waiting';
     const releaseId = await withOrganization(deps.pool, actor.organizationId, async (client) => {
@@ -803,19 +810,29 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
       .get('/projects/:id/releases', async (c) => {
         const { canRollBack } = await verifyLive(deps, c.var.actor, c.req.param('id'));
         const releases = await listReleases(deps, c.var.actor, c.req.param('id'));
-        const p = await withOrganization(deps.pool, c.var.actor.organizationId, (client) =>
-          client.query<{
-            release_mode: ReleaseMode;
-            release_mode_until: Date | null;
-            production_protection: string;
-          }>(
-            'SELECT release_mode, release_mode_until, production_protection FROM projects WHERE id = $1',
-            [c.req.param('id')],
-          ),
+        const [p, policy] = await withOrganization(
+          deps.pool,
+          c.var.actor.organizationId,
+          async (client) =>
+            [
+              await client.query<{
+                release_mode: ReleaseMode;
+                release_mode_until: Date | null;
+                production_protection: string;
+              }>(
+                'SELECT release_mode, release_mode_until, production_protection FROM projects WHERE id = $1',
+                [c.req.param('id')],
+              ),
+              await policyOf(client),
+            ] as const,
         );
         const row = p.rows[0]!;
+        const inForce = modeInForce(row, deps.now());
+        const bypassAllowed = policy.bypass_allowed.value !== false;
         return c.json({
-          mode: modeInForce(row, deps.now()),
+          mode: inForce === 'bypass' && !bypassAllowed ? 'ask' : inForce,
+          // « Sans validation » closed by the rules (055): who closed it, so the console says so.
+          bypass: { allowed: bypassAllowed, locked: policy.bypass_allowed.locked },
           modeUntil: row.release_mode_until?.toISOString() ?? null,
           protection: row.production_protection,
           canRollBack,
@@ -848,6 +865,16 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
       .put('/projects/:id/release-mode', async (c) => {
         const body = modeBody.safeParse(await c.req.json().catch(() => null));
         if (!body.success) throw new AppError('request.invalid', 400, 'Expected a mode.');
+        // The release without validation exists only where the policy allows it (055).
+        if (body.data.mode === 'bypass') {
+          const policy = await withOrganization(deps.pool, c.var.actor.organizationId, policyOf);
+          if (policy.bypass_allowed.value === false)
+            throw new AppError(
+              'policy.bypass_off',
+              403,
+              'Pono does not allow releases without validation on your plan.',
+            );
+        }
         await setReleaseMode(
           deps,
           c.var.actor,

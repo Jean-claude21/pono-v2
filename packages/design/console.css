@@ -1428,3 +1428,22 @@ svg.path { display: block; width: 100%; min-width: 760px; height: auto; font-fam
 .uses-label { font-size: 13.5px; font-weight: 600; }
 .uses textarea { width: 100%; }
 .lines select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); }
+
+/* ── Rules (055): the base, the criteria, the instructions ────────────────── */
+
+.rules-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.rule-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--hairline); }
+.rule-row:first-child { border-top: 0; padding-top: 4px; }
+.rule-row.locked .uses-label { color: var(--ink-soft); }
+.rule-lock { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-mute); white-space: nowrap; }
+.rule-lock svg { width: 13px; height: 13px; }
+.uses-text .rule-lock, .uses-text .link-btn { margin-top: 4px; justify-self: start; }
+.rule-number { width: 76px; font: inherit; font-variant-numeric: tabular-nums; font-size: 14px; padding: 5px 8px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); text-align: right; }
+.rule-number:disabled { color: var(--ink-mute); background: var(--paper-2); }
+.text-healthy { color: var(--healthy); }
+.text-warning { color: var(--warning); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (max-width: 640px) {
+  .rule-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .rule-row > :last-child { align-self: flex-start; }
+}

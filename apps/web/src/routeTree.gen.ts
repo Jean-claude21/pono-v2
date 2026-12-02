@@ -19,6 +19,7 @@ import { Route as ConnectionsRouteImport } from './routes/connections'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as NewRouteImport } from './routes/new'
+import { Route as RulesRouteImport } from './routes/rules'
 import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as UsageRouteImport } from './routes/usage'
@@ -76,6 +77,11 @@ const NewRoute = NewRouteImport.update({
   path: '/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RulesRoute = RulesRouteImport.update({
+  id: '/rules',
+  path: '/rules',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ServersRoute = ServersRouteImport.update({
   id: '/servers',
   path: '/servers',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
   '/new': typeof NewRoute
+  '/rules': typeof RulesRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/usage': typeof UsageRoute
@@ -137,6 +144,7 @@ export interface FileRoutesByTo {
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
   '/new': typeof NewRoute
+  '/rules': typeof RulesRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/usage': typeof UsageRoute
@@ -156,6 +164,7 @@ export interface FileRoutesById {
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
   '/new': typeof NewRoute
+  '/rules': typeof RulesRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/usage': typeof UsageRoute
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/import'
     | '/new'
+    | '/rules'
     | '/servers'
     | '/settings'
     | '/usage'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/import'
     | '/new'
+    | '/rules'
     | '/servers'
     | '/settings'
     | '/usage'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/import'
     | '/new'
+    | '/rules'
     | '/servers'
     | '/settings'
     | '/usage'
@@ -231,6 +243,7 @@ export interface RootRouteChildren {
   HealthRoute: typeof HealthRoute
   ImportRoute: typeof ImportRoute
   NewRoute: typeof NewRoute
+  RulesRoute: typeof RulesRoute
   ServersRoute: typeof ServersRoute
   SettingsRoute: typeof SettingsRoute
   UsageRoute: typeof UsageRoute
@@ -311,6 +324,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rules': {
+      id: '/rules'
+      path: '/rules'
+      fullPath: '/rules'
+      preLoaderRoute: typeof RulesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/servers': {
       id: '/servers'
       path: '/servers'
@@ -367,6 +387,7 @@ const rootRouteChildren: RootRouteChildren = {
   HealthRoute: HealthRoute,
   ImportRoute: ImportRoute,
   NewRoute: NewRoute,
+  RulesRoute: RulesRoute,
   ServersRoute: ServersRoute,
   SettingsRoute: SettingsRoute,
   UsageRoute: UsageRoute,

@@ -32,6 +32,7 @@ import { handoverRoutes } from './features/handover/index.js';
 import { todoRoutes } from './features/todo/index.js';
 import { capabilityRoutes } from './features/capabilities/index.js';
 import { signalRoutes } from './features/signals/index.js';
+import { policyRoutes } from './features/policy/index.js';
 import { errorsHook, errorsRoutes, type ErrorTracker } from './features/errors/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
 import { usageRoutes, type InternalUsage, type UsageSource } from './features/usage/index.js';
@@ -124,6 +125,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', todoRoutes(deps));
   v1.route('/', capabilityRoutes(deps));
   v1.route('/', signalRoutes(deps));
+  v1.route('/', policyRoutes(deps));
   v1.route('/', errorsRoutes(deps));
   v1.route('/catalog', catalogRoutes(deps));
   v1.route('/launch', launchRoutes(deps));

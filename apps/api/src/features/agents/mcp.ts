@@ -74,6 +74,7 @@ import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { listSignals } from '../signals/index.js';
+import { generalInstructions, policyOf } from '../policy/index.js';
 import { readErrors, type ErrorTracker } from '../errors/index.js';
 import {
   connectUrl,
@@ -1074,7 +1075,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'get_capabilities',
     {
       description:
-        'What the person lets you use for a project, and how they want each return handled, in their own words: for each connected service, guide (you may read it to orient your work) and signal (a change raises a signal). Call it when you start on a project, then follow instructions before your own habits; never use a service whose guide is off.',
+        "The person's rules for a project, in their own words: instructions (general, then for this project, then for each connected service), the services you may use (guide: you may read it to orient your work; signal: a change raises a signal) and the rules in force. Call it when you start on a project, then follow instructions before your own habits; never use a service whose guide is off.",
       inputSchema: { projectId: z.string() },
       annotations: read,
     },
@@ -1082,10 +1083,23 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       guard(async () => {
         if (!z.uuid().safeParse(projectId).success)
           throw new AppError('project.not_found', 404, 'No such project.');
-        const caps = await withOrganization(deps.pool, actor.organizationId, (client) =>
-          capabilitiesOf(client, projectId),
-        );
-        return { services: caps, instructions: ownerSkill(caps) };
+        return withOrganization(deps.pool, actor.organizationId, async (client) => {
+          const caps = await capabilitiesOf(client, projectId);
+          const general = await generalInstructions(client);
+          const project =
+            (
+              await client.query<{ instructions: string }>(
+                'SELECT instructions FROM projects WHERE id = $1',
+                [projectId],
+              )
+            ).rows[0]?.instructions ?? '';
+          const policy = await policyOf(client);
+          return {
+            services: caps,
+            instructions: ownerSkill(caps, { general, project }),
+            rules: Object.fromEntries(Object.values(policy).map((p) => [p.key, p.value])),
+          };
+        });
       }),
   );
 
