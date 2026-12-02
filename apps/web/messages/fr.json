@@ -983,6 +983,7 @@
   "action_release_live": "Mise en ligne servie par la production",
   "action_release_not_live": "Construction de la production échouée",
   "action_design_reviewed": "Page regardée (ordinateur et mobile)",
+  "action_code_verified": "Projet vérifié par l’IA",
   "action_handover_exported": "Fiche de remise exportée",
   "action_handover_transferred": "Dépôt transféré au client",
   "action_handover_retired": "Projet retiré de Pono",
