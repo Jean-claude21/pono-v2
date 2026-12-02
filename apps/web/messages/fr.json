@@ -1163,5 +1163,20 @@
   "action_task_retried": "Tâche redonnée à la routine",
   "error_policy_external_off": "Tes règles ferment les tâches et signaux venus d'ailleurs.",
   "error_tasks_unsupported": "Ton hébergeur de code ne gère pas les tâches.",
-  "error_tasks_person_only": "Tu es la seule personne à pouvoir redonner une tâche."
+  "error_tasks_person_only": "Tu es la seule personne à pouvoir redonner une tâche.",
+  "night_title": "Cette nuit",
+  "night_foot": "Ce que ta routine a fait ces dernières 24 heures. Le détail est sur chaque tâche.",
+  "night_waiting": "{count} mise(s) en ligne attendent ta validation.",
+  "night_handed_back": "Rendu, c'est à toi de décider",
+  "night_done": "Fait, à valider",
+  "night_tried": "Essayé, ton IA réessaiera",
+  "summary_title": "Résumé du matin",
+  "summary_foot": "De {from} h jusqu'au résumé, seules les alertes urgentes partent tout de suite ; les autres t'attendent dans le résumé. Il n'est envoyé que s'il y a quelque chose à dire.",
+  "summary_on": "M’envoyer un résumé chaque matin",
+  "summary_on_help": "Par e-mail : ce qui attend ta validation, ce que ta routine a fait, ce qui t’est rendu.",
+  "summary_hour": "Heure du résumé",
+  "summary_zone": "Dans ton fuseau horaire : {zone}",
+  "summary_hour_value": "{hour} h",
+  "summary_use_zone": "Utiliser le fuseau de ce navigateur ({zone})",
+  "action_summary_set": "Résumé du matin réglé"
 }
