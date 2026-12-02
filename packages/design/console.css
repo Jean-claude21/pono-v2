@@ -1415,3 +1415,8 @@ svg.path { display: block; width: 100%; min-width: 760px; height: auto; font-fam
 .activity li { grid-template-columns: 136px minmax(0, 1fr); }
 .activity li .figures { font-family: var(--sans); font-size: 13px; }
 @media (max-width: 760px) { .activity li { grid-template-columns: 104px minmax(0, 1fr); } }
+
+/* Brand marks in a service card (047): the mark's own colours, the ink for black ones. */
+.provider-logo .logo { width: 18px; height: 18px; color: var(--ink); }
+.connect-agent .segmented button { display: inline-flex; align-items: center; gap: 6px; }
+.connect-agent .segmented .logo { width: 14px; height: 14px; color: var(--ink); }

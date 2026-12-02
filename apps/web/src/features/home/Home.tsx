@@ -7,7 +7,7 @@ import { getLocale } from '@/paraglide/runtime.js';
 import * as m from '@/paraglide/messages.js';
 import pathShot from './captures/console-chemin.webp';
 import homeShot from './captures/console-accueil.webp';
-import { Logo, type LogoName } from './logos';
+import { Logo, type LogoName } from '@/features/shell/logos';
 
 const SIGN_IN = '/auth/sign-in/github';
 const MCP_ADDRESS = 'https://pono.kete.digital/mcp';
@@ -40,7 +40,15 @@ const WORKS_WITH: readonly { group: () => string; tools: readonly [LogoName, str
       ['netlify', 'Netlify'],
       ['vercel', 'Vercel'],
       ['cloudflare', 'Cloudflare'],
+      ['coolify', 'Coolify'],
       ['neon', 'Neon'],
+    ],
+  },
+  {
+    group: m.home_works_visits,
+    tools: [
+      ['umami', 'Umami'],
+      ['posthog', 'PostHog'],
     ],
   },
 ];
