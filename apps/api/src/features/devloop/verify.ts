@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Actor } from '../../platform/context.js';
 import { AppError } from '../../platform/errors.js';
+import { LOCKFILES, lockedPackages } from '../releases/guards.js';
 import { checkSecrets } from '../variables/index.js';
 import { LIMITS, readRun, runCommand } from './code.js';
 import { q, redact, workdir } from './domain.js';
@@ -11,6 +12,7 @@ import {
   reviewDesign,
   target,
   type DevLoopDeps,
+  type Target,
 } from './index.js';
 
 /**
@@ -124,6 +126,30 @@ async function start(deps: DevLoopDeps, externalId: string, repository: string):
   return result.job;
 }
 
+/** Packages known to be malicious in the repository's lockfile, read on the sandbox; [] when unsure. */
+async function maliciousInLockfile(deps: DevLoopDeps, t: Target): Promise<string[]> {
+  const db = deps.adapters.vulnerabilities;
+  if (!db) return [];
+  try {
+    const out = await deps.serverHost.run(
+      t.externalId,
+      `cd "${workdir(t.repository)}" 2>/dev/null || exit 0; for f in ${LOCKFILES.join(' ')}; do if [ -f "$f" ]; then echo "<<<lock>>>$f"; cat "$f"; exit 0; fi; done`,
+      { timeoutMs: 30_000 },
+    );
+    const at = out.stdout.indexOf('<<<lock>>>');
+    if (at < 0) return [];
+    const rest = out.stdout.slice(at + '<<<lock>>>'.length);
+    const nl = rest.indexOf('\n');
+    const advisories = await db.check(lockedPackages(rest.slice(0, nl).trim(), rest.slice(nl + 1)));
+    return [
+      ...new Set(
+        advisories.filter((a) => a.malicious).map((a) => `${a.name}@${a.version} (${a.id})`),
+      ),
+    ];
+  } catch {
+    return [];
+  }
+}
 /** The first line of an output that says what went wrong, for the next step's wording. */
 function firstProblem(output: string): string {
   const line = output
@@ -242,11 +268,29 @@ export async function verifyProject(
   const t = await target(deps, actor, projectId);
   const wait = Math.min(Math.max(options.wait ?? 45, 5), 100) * 1000;
   const current = running.get(projectId);
-  if (!current || Date.now() - current.startedAt > STALE_MS)
+  if (!current || Date.now() - current.startedAt > STALE_MS) {
+    // Before anything is installed: a package known to be malicious stops everything (051).
+    const malicious = await maliciousInLockfile(deps, t);
+    if (malicious.length)
+      return {
+        verdict: 'red',
+        steps: [
+          {
+            step: 'malware',
+            status: 'failed',
+            summary: `Known malicious package in the lockfile, nothing was installed: ${malicious.join(', ')}`,
+          },
+        ],
+        next: [
+          `Remove ${malicious.join(', ')} from the dependencies and the lockfile, never install it, then verify again.`,
+        ],
+        say: 'A known malicious package is in the project: I installed nothing and I am removing it.',
+      };
     running.set(projectId, {
       job: await start(deps, t.externalId, t.repository),
       startedAt: Date.now(),
     });
+  }
 
   const deadline = Date.now() + wait;
   let report: RunnerReport = {};

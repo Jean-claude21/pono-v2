@@ -11,6 +11,9 @@ import {
   declaredDemo,
   declaredDestructions,
   demoGuard,
+  dependenciesGuard,
+  LOCKFILES,
+  lockedPackages,
   migrationsGuard,
   nextStep,
   previewGuard,
@@ -285,11 +288,29 @@ export async function evaluateReleases(
           })),
         )
       : [];
+    // Known flaws in what the proposal installs (051): the first lockfile found at its head.
+    const vulnerabilities = deps.adapters.vulnerabilities;
+    let lock: { path: string; content: string } | null = null;
+    if (vulnerabilities)
+      for (const path of LOCKFILES) {
+        const content = await host
+          .fileAt(code, p.repository, path, proposal.headSha)
+          .catch(() => null);
+        if (content) {
+          lock = { path, content };
+          break;
+        }
+      }
+    const advisories =
+      lock && vulnerabilities
+        ? await vulnerabilities.check(lockedPackages(lock.path, lock.content)).catch(() => null)
+        : null;
     const guards = [
       secretsGuard(files),
       migrationsGuard(files, declaredDestructions(manifest)),
       previewGuard(preview),
       ...(demo ? [demoGuard(demoFiles, demo.markers)] : []),
+      ...(vulnerabilities && lock ? [dependenciesGuard(lock.path, advisories)] : []),
     ];
     const v = verdict(guards, mode);
     const step = nextStep(v, mode);

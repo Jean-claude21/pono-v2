@@ -21,7 +21,7 @@ export interface Finding {
   what?: string;
 }
 
-export type GuardName = 'secrets' | 'migrations' | 'preview' | 'demo';
+export type GuardName = 'secrets' | 'migrations' | 'preview' | 'demo' | 'dependencies';
 
 export interface GuardResult {
   guard: GuardName;
@@ -58,6 +58,28 @@ const SECRET_PATTERNS: [string, RegExp][] = [
   ['hosting_token', /\bnfp_[A-Za-z0-9]{20,}\b/],
   ['server_key', /\bsk_live_[A-Za-z0-9]{20,}\b/],
   ['private_key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  // From Gitleaks' rules (MIT), the common keys with a recognisable shape (051).
+  ['private_key', /-----BEGIN PGP PRIVATE KEY BLOCK-----/],
+  ['cloud_api_key', /\bAIza[0-9A-Za-z_-]{35}\b/],
+  ['code_host_token', /\bglpat-[A-Za-z0-9_-]{20,}\b/],
+  ['email_api_key', /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/],
+  // A real key mixes capitals and digits: a snake_case name (re_validate_user…) never matches.
+  [
+    'email_api_key',
+    /\bre_[A-Za-z0-9]{8}_(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Z])[A-Za-z0-9]{20,}\b/,
+  ],
+  ['email_api_key', /\bkey-[0-9a-f]{32}\b/],
+  ['sms_api_key', /\bSK[0-9a-f]{32}\b/],
+  ['package_registry_token', /\bnpm_[A-Za-z0-9]{36}\b/],
+  ['ai_api_key', /\bhf_[A-Za-z0-9]{34}\b/],
+  ['commerce_token', /\bshp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}\b/],
+  ['payment_key', /\bsq0(?:atp|csp)-[0-9A-Za-z_-]{22,43}\b/],
+  ['payment_key', /\bFLWSECK-[0-9a-f]{32}-X\b/],
+  ['chat_webhook', /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9_/]{20,}/],
+  [
+    'chat_webhook',
+    /https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{20,}/,
+  ],
   [
     'database_url_password',
     /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s:/@]+:[^\s@/]{3,}@/,
@@ -228,7 +250,14 @@ export function verdict(results: GuardResult[], mode: ReleaseMode): Verdict {
   const failed = results.filter((r) => !r.passed);
   if (failed.length === 0) return 'passed';
   if (failed.some((r) => r.guard === 'secrets')) return 'refused';
-  return mode === 'bypass' ? 'warned' : 'refused';
+  // A package known to be malicious refuses in every mode, like a secret (051).
+  if (failed.some((r) => r.findings.some((f) => f.code === 'dependencies.malicious')))
+    return 'refused';
+  if (failed.some((r) => r.guard !== 'dependencies'))
+    return mode === 'bypass' ? 'warned' : 'refused';
+  // Only a critical flaw in a dependency (051): it refuses where nobody looks (Auto), and warns
+  // where the person decides (Ask, and the time-boxed bypass).
+  return mode === 'auto' ? 'refused' : 'warned';
 }
 
 /** What happens to a change that is not refused: wait for a person, or ship. */
@@ -237,4 +266,107 @@ export function nextStep(v: Verdict, mode: ReleaseMode): 'refused' | 'waiting' |
   if (mode === 'ask') return 'waiting';
   if (mode === 'auto') return v === 'passed' ? 'ship' : 'waiting';
   return 'ship';
+}
+
+// --- Dependencies (051): known flaws in what the project installs ------------------------------
+
+export interface LockedPackage {
+  name: string;
+  version: string;
+}
+
+export interface Advisory extends LockedPackage {
+  id: string;
+  severity: 'critical' | 'high' | 'moderate' | 'low' | 'unknown';
+  /** A package known to be malicious (a « MAL- » record): it refuses in every mode, like a secret. */
+  malicious?: boolean;
+}
+
+/** A database of known flaws, behind a port (D-003): it answers the flaws of the packages given. */
+export interface VulnerabilityDatabase {
+  readonly id: string;
+  check(packages: LockedPackage[]): Promise<Advisory[]>;
+}
+
+/** The lockfiles read, in this order, at the proposal's head. */
+export const LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock'] as const;
+
+/** The exact packages a lockfile installs (npm v1 to v3, pnpm v6 to v9, yarn v1), without duplicates. */
+export function lockedPackages(path: string, content: string): LockedPackage[] {
+  const seen = new Map<string, LockedPackage>();
+  const add = (name: string, version: string) => {
+    if (!name || !/^\d/.test(version)) return;
+    seen.set(`${name}@${version}`, { name, version });
+  };
+  if (path.endsWith('package-lock.json')) {
+    try {
+      const lock = JSON.parse(content) as {
+        packages?: Record<string, { version?: string; link?: boolean }>;
+        dependencies?: Record<string, { version?: string; dependencies?: unknown }>;
+      };
+      for (const [key, value] of Object.entries(lock.packages ?? {})) {
+        if (!key || value.link || !value.version) continue;
+        add(key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length), value.version);
+      }
+      const walk = (deps: Record<string, { version?: string; dependencies?: unknown }> = {}) => {
+        for (const [name, value] of Object.entries(deps)) {
+          if (value.version) add(name, value.version);
+          walk(value.dependencies as typeof deps);
+        }
+      };
+      walk(lock.dependencies);
+    } catch {
+      return [];
+    }
+  } else if (path.endsWith('pnpm-lock.yaml')) {
+    const block = /^(?:packages|snapshots):\s*$/m.exec(content);
+    if (!block) return [];
+    for (const m of content
+      .slice(block.index)
+      .matchAll(/^ {2}'?\/?((?:@[^@/\s']+\/)?[^@/\s'(]+)@([^(:'\s]+)/gm))
+      add(m[1]!, m[2]!);
+  } else if (path.endsWith('yarn.lock')) {
+    for (const m of content.matchAll(
+      /^"?((?:@[^@\s"/]+\/)?[^@\s",]+)@[^\n]*:\n\s+version:? "?([^"\n]+)"?/gm,
+    ))
+      add(m[1]!, m[2]!.trim());
+  }
+  return [...seen.values()];
+}
+
+/**
+ * Known flaws in the packages the proposal installs (051). A critical flaw fails the guard (it
+ * refuses in Auto, warns elsewhere, see `verdict`); a high one is shown without failing. When the
+ * database cannot be reached, the guard passes and says it did not check: an outage never blocks.
+ */
+export function dependenciesGuard(
+  lockfile: string | null,
+  advisories: Advisory[] | null,
+): GuardResult {
+  if (!lockfile) return { guard: 'dependencies', passed: true, findings: [] };
+  if (!advisories)
+    return {
+      guard: 'dependencies',
+      passed: true,
+      findings: [{ code: 'dependencies.unchecked', file: lockfile }],
+    };
+  const malicious = advisories.filter((a) => a.malicious);
+  const critical = advisories.filter((a) => a.severity === 'critical' && !a.malicious);
+  const high = advisories.filter((a) => a.severity === 'high');
+  const line = (a: Advisory) => `${a.name}@${a.version} (${a.id})`;
+  return {
+    guard: 'dependencies',
+    passed: critical.length === 0 && malicious.length === 0,
+    findings: [
+      ...malicious
+        .slice(0, 10)
+        .map((a) => ({ code: 'dependencies.malicious', file: lockfile, what: line(a) })),
+      ...critical
+        .slice(0, 10)
+        .map((a) => ({ code: 'dependencies.critical', file: lockfile, what: line(a) })),
+      ...high
+        .slice(0, 10)
+        .map((a) => ({ code: 'dependencies.high', file: lockfile, what: line(a) })),
+    ],
+  };
 }

@@ -71,7 +71,7 @@ import {
   wakeServer,
 } from '../servers/index.js';
 import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
-import { todo } from '../todo/index.js';
+import { sayItem, todo } from '../todo/index.js';
 import {
   connectUrl,
   GOAL_OF_NEED,
@@ -1008,7 +1008,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'whats_waiting',
     {
       description:
-        "What waits for the person now, as the console shows it on Home: a release to approve, a production that does not serve its release, a rollback, a missing key, an outdated connector, a usage alert. Call it when the person asks « where am I? » or « what's waiting? », then say each item in plain words with where to act (its link). Nothing waiting: say so in one sentence.",
+        "What waits for the person now, as the console shows it on Home: a release to approve, a production that does not serve its release, a rollback, a missing key, an outdated connector, a usage alert. Call it when the person asks « where am I? » or « what's waiting? », then relay every item, its say sentence and its link: a missing key or an outdated connector waits for the person as much as a decision. Nothing waiting: say so in one sentence.",
       annotations: read,
     },
     async () =>
@@ -1017,10 +1017,15 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         const alerts = (
           await withOrganization(deps.pool, actor.organizationId, usageView)
         ).alerts.filter((a) => a.kind !== 'release');
+        const count = items.length + alerts.length;
         return {
-          items: items.map((i) => ({ ...i, href: `${deps.publicUrl}${i.href}` })),
+          // Everything listed waits for the person: decisions and gestures alike.
+          summary: count
+            ? `${count} thing${count > 1 ? 's' : ''} wait${count > 1 ? '' : 's'} for the person.`
+            : 'Nothing waits for the person.',
+          items: items.map((i) => ({ ...i, say: sayItem(i), href: `${deps.publicUrl}${i.href}` })),
           alerts,
-          calm: items.length === 0 && alerts.length === 0,
+          calm: count === 0,
         };
       }),
   );
