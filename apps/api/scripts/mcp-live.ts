@@ -1,9 +1,9 @@
 /**
  * A whole project made by a chat agent over MCP alone, for real (D-036 to D-038): the way ChatGPT or
  * Claude.ai drive Pono. Running console (http://localhost:3000), API with PONO_SERVER_TEMPLATE=pono-web.
- *   list_templates → launch_project « site » → start_dev → preview_screenshot → edit_file → the
+ *   list_templates → launch_project « site » → start_dev → review_design → edit_file → the
  *   preview follows without start_dev → push_changes → put_online → production shows the edit →
- *   get_network, backup_server, list_backups → server, site and repository released (KEEP=1 keeps).
+ *   backup_server, list_servers (network, restore points) → server, site and repository released (KEEP=1 keeps).
  * Prints what it sees, never a key.
  *
  *   GITHUB_TOKEN=$(gh auth token) node --env-file=../../../.secrets/.admin.env --import tsx scripts/mcp-live.ts
@@ -107,7 +107,7 @@ try {
   }
   check(dev.phase === 'running' && dev.http === 200, 'the dev server answers');
 
-  const first = await tool('preview_screenshot', { projectId, device: 'mobile' });
+  const first = await tool('review_design', { projectId, device: 'mobile' });
   const image = first.content.find((c) => c.type === 'image');
   check(Boolean(image?.data && image.mimeType === 'image/jpeg'), 'the agent sees the preview');
   log('capture', {
@@ -129,7 +129,7 @@ try {
     followed = JSON.stringify(out.json).includes(marker);
   }
   check(followed, 'the preview follows the edit without start_dev');
-  const second = await tool('preview_screenshot', { projectId, device: 'desktop' });
+  const second = await tool('review_design', { projectId, device: 'desktop' });
   check(
     second.content.some((c) => c.type === 'image'),
     'a second look after the edit',
@@ -176,14 +176,14 @@ try {
   }
   check(await shows(marker), 'production shows the edit once the person approves');
 
-  const network = (await tool('get_network', { projectId })).json;
-  log('network', network);
   const backup = await tool('backup_server', { projectId });
   check(!backup.error, `backup_server (${JSON.stringify(backup.json).slice(0, 120)})`);
-  const backups = (await tool('list_backups', { projectId })).json;
+  const server = (await tool('list_servers', { projectId })).json;
+  log('network', server.network);
+  const backups = server.backups;
   check(
     JSON.stringify(backups).length > 20,
-    `list_backups (${JSON.stringify(backups).slice(0, 160)})`,
+    `list_servers backups (${JSON.stringify(backups).slice(0, 160)})`,
   );
 } finally {
   await client.close();

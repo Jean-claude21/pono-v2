@@ -389,8 +389,7 @@ describe('the hand that writes, through Pono (D-027)', () => {
         'search_code',
         'edit_file',
         'write_file',
-        'move_file',
-        'delete_file',
+        'apply_patch',
         'show_changes',
         'run_command',
         'command_output',
@@ -424,6 +423,21 @@ describe('the hand that writes, through Pono (D-027)', () => {
       path: 'src/a.ts',
       edits: [{ old: 'a', new: 'b' }],
     });
+
+    // One tool fewer (058): undo is edit_file's, and the map is list_files'.
+    const last = () =>
+      JSON.parse(
+        Buffer.from(
+          /PONO_IN='([^']+)'/.exec(
+            t.world.commands.filter((c) => c.command.includes('PONO_IN=')).at(-1)!.command,
+          )![1]!,
+          'base64',
+        ).toString(),
+      );
+    await tool(actor, 'edit_file', { projectId: w.id, path: 'src/a.ts', undo: true });
+    expect(last()).toMatchObject({ op: 'undo', path: 'src/a.ts' });
+    await tool(reader, 'list_files', { projectId: w.id, map: true });
+    expect(last()).toMatchObject({ op: 'map' });
 
     const outside = await tool(actor, 'write_file', { projectId: w.id, path: '../x', content: '' });
     expect(outside).toMatchObject({ error: true, body: { error: { code: 'code.bad_path' } } });

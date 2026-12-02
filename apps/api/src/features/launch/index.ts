@@ -81,7 +81,7 @@ export function nextSteps(input: {
         ]),
     ...(input.design
       ? [
-          'Read the impeccable skill with get_skill before any visible change (its references with get_skill_file when it points to them): a visual world from the audience, real fonts, a palette, a layout specific to this subject.',
+          'Read the impeccable skill with get_skill before any visible change (its references with get_skill and their path when it points to them): a visual world from the audience, real fonts, a palette, a layout specific to this subject.',
         ]
       : []),
     ...(input.hasDemo

@@ -76,7 +76,7 @@ function context(seen) {
   ];
   if (p.server_status)
     lines.push(
-      `Its Pono server is ${p.server_status}${p.server_status === 'sleeping' ? ' (wake_server to work on it)' : ''}.`,
+      `Its Pono server is ${p.server_status}${p.server_status === 'sleeping' ? ' (set_server with awake: true to work on it)' : ''}.`,
     );
   else lines.push('It has no Pono server yet.');
   if (seen.dev?.previewUrl)

@@ -239,3 +239,6 @@ par des créateurs · application mobile.
 
 Choix tranchés : routine à 2 h, résumé à 8 h ; tâches sur GitHub, exécution chez Pono ; résumé par
 courriel puis WhatsApp ; 3 essais par tâche ; erreurs de Pono dans GlitchTip.
+
+Avancement : phase 5 codée et en production (055 règles, 056 tâches et routine, 057 nuit et
+matin ; reste l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP allégés (D-068).

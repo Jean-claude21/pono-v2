@@ -143,7 +143,7 @@ describe('skills over MCP, a little at a time (D-028)', () => {
       })
     ).json();
 
-    const listed = await tool(token, 'list_skills');
+    const listed = await tool(token, 'get_skill');
     const basics = listed.body.skills.find((s: { name: string }) => s.name === 'pono-basics');
     expect(basics).toMatchObject({ family: 'safety', files: ['references/workbench.md'] });
     expect(basics.body).toBeUndefined();
@@ -152,13 +152,13 @@ describe('skills over MCP, a little at a time (D-028)', () => {
     expect(got.body.body).toContain('dev');
     expect(got.body.files).toEqual(['references/workbench.md']);
 
-    const file = await tool(token, 'get_skill_file', {
+    const file = await tool(token, 'get_skill', {
       name: 'pono-basics',
       path: 'references/workbench.md',
     });
     expect(file.body.content).toContain('apply_patch');
     expect(
-      await tool(token, 'get_skill_file', { name: 'pono-basics', path: 'references/none.md' }),
+      await tool(token, 'get_skill', { name: 'pono-basics', path: 'references/none.md' }),
     ).toMatchObject({ error: true });
 
     const created = await tool(token, 'create_skill', {
@@ -169,7 +169,7 @@ describe('skills over MCP, a little at a time (D-028)', () => {
       files: { 'references/palette.md': '# Palette' },
     });
     expect(created.error).toBe(false);
-    const again = await tool(token, 'get_skill_file', {
+    const again = await tool(token, 'get_skill', {
       name: 'house-style',
       path: 'references/palette.md',
     });
