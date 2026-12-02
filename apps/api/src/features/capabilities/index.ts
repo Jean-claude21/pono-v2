@@ -99,7 +99,7 @@ export function ownerSkill(
   lines.push('## Each service', '');
   if (!caps.length) lines.push('No service is connected besides the code host.');
   for (const c of caps) {
-    lines.push(`## ${c.provider} (${c.kind})`);
+    lines.push(`### ${c.provider} (${c.kind})`);
     lines.push(
       c.guide
         ? '- Guide: you may read it to orient your work.'

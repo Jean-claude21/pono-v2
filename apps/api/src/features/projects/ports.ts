@@ -13,6 +13,27 @@ export interface Repository {
   pushedAt: Date | null;
 }
 
+/** An issue at the code host: a task (056). */
+export interface Issue {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  labels: string[];
+  /** The due date of its milestone, when it has one. */
+  due: Date | null;
+  createdAt: Date;
+}
+
+/** An open security alert on a dependency, as the code host reports it. */
+export interface DependencyAlert {
+  number: number;
+  package: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  summary: string;
+  url: string;
+}
+
 export interface CodeHost {
   readonly id: string;
   listRepositories(credential: string): Promise<Repository[]>;
@@ -53,6 +74,18 @@ export interface CodeHost {
   sshUrl?(fullName: string): string;
   /** Lets the repository serve as a starter that other repositories are generated from. */
   markAsTemplate(credential: string, fullName: string): Promise<void>;
+  /** Open issues carrying `label`, pull requests left out: the project's tasks (056). */
+  listIssues?(credential: string, fullName: string, label: string): Promise<Issue[]>;
+  /** Opens an issue (056): a task the person or their assistant adds. */
+  createIssue?(
+    credential: string,
+    fullName: string,
+    input: { title: string; body: string; labels: string[] },
+  ): Promise<Issue>;
+  /** Writes on an issue (056): how an attempt went, in the person's view of the task. */
+  commentIssue?(credential: string, fullName: string, number: number, body: string): Promise<void>;
+  /** The code host's open security alerts on the dependencies (056); empty when it has none. */
+  dependencyAlerts?(credential: string, fullName: string): Promise<DependencyAlert[]>;
   /** Open proposals (pull requests) towards the default branch (phase 5). */
   listProposals(credential: string, fullName: string, base: string): Promise<Proposal[]>;
   proposalFiles(credential: string, fullName: string, number: number): Promise<ChangedFile[]>;

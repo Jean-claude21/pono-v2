@@ -14,7 +14,12 @@ import type {
   Repository,
 } from '../../src/features/projects/index.js';
 import type { ChangedFile } from '../../src/features/releases/guards.js';
-import type { BranchComparison, Proposal } from '../../src/features/projects/ports.js';
+import type {
+  BranchComparison,
+  DependencyAlert,
+  Issue,
+  Proposal,
+} from '../../src/features/projects/ports.js';
 import type { SiteAnalytics } from '../../src/features/analytics/index.js';
 import type {
   HostedServer,
@@ -278,6 +283,10 @@ export interface World {
   unpublished: string[];
   backups: Map<string, ServerBackup[]>;
   restored: string[];
+  /** Issues by repository (056), comments written on them, and Dependabot alerts. */
+  issues: Map<string, Issue[]>;
+  comments: { fullName: string; number: number; body: string }[];
+  alerts: Map<string, DependencyAlert[]>;
 }
 
 export function world(): World {
@@ -321,6 +330,9 @@ export function world(): World {
     unpublished: [],
     backups: new Map(),
     restored: [],
+    issues: new Map(),
+    comments: [],
+    alerts: new Map(),
   };
 }
 
@@ -374,6 +386,29 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     },
     async listProposals(_c, fullName) {
       return w.proposals.get(fullName) ?? [];
+    },
+    async listIssues(_c, fullName, label) {
+      return (w.issues.get(fullName) ?? []).filter((i) => i.labels.includes(label));
+    },
+    async createIssue(_c, fullName, input) {
+      const list = w.issues.get(fullName) ?? [];
+      const made = {
+        number: list.length + 1,
+        title: input.title,
+        body: input.body,
+        url: `https://code.test/${fullName}/issues/${list.length + 1}`,
+        labels: input.labels,
+        due: null,
+        createdAt: new Date(),
+      };
+      w.issues.set(fullName, [...list, made]);
+      return made;
+    },
+    async commentIssue(_c, fullName, number, body) {
+      w.comments.push({ fullName, number, body });
+    },
+    async dependencyAlerts(_c, fullName) {
+      return w.alerts.get(fullName) ?? [];
     },
     async proposalFiles(_c, fullName, number) {
       return w.proposalFiles.get(`${fullName}#${number}`) ?? [];

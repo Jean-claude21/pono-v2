@@ -11,6 +11,7 @@ import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafet
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
 import { Releases } from '@/features/releases/Releases';
+import { TasksCard } from '@/features/tasks/Tasks';
 import { Shell } from '@/features/shell/Shell';
 import { Icon, PageHead, StateDot } from '@/features/shell/ui';
 import { api, useApi, type DeploymentView, type JournalLine, type ProjectView } from '@/lib/api';
@@ -226,6 +227,10 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
           reveal(tab === 'dev' ? 'sandbox' : tab === 'variables' ? 'settings' : 'releases')
         }
       />
+
+      <section id="tasks" className="project-section">
+        <TasksCard projectId={id} />
+      </section>
 
       <section id="releases" className="project-section">
         <Releases projectId={id} />

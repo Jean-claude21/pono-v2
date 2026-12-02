@@ -1,5 +1,11 @@
 import type { Connectable } from '../../features/connections/index.js';
-import type { CodeHost, Proposal, Repository } from '../../features/projects/index.js';
+import type {
+  CodeHost,
+  DependencyAlert,
+  Issue,
+  Proposal,
+  Repository,
+} from '../../features/projects/index.js';
 import type { ChangedFile } from '../../features/releases/guards.js';
 import { fetchJson, ProviderError, type Fetch } from '../../platform/http.js';
 
@@ -24,6 +30,31 @@ function headers(token: string): Record<string, string> {
   };
 }
 
+interface IssueAnswer {
+  number: number;
+  title: string;
+  body: string | null;
+  html_url: string;
+  labels: ({ name?: string } | string)[];
+  milestone: { due_on: string | null } | null;
+  created_at: string;
+  pull_request?: unknown;
+}
+
+function issue(i: IssueAnswer): Issue {
+  return {
+    number: i.number,
+    title: i.title,
+    body: i.body ?? '',
+    url: i.html_url,
+    labels: i.labels.map((l) => (typeof l === 'string' ? l : (l.name ?? ''))).filter(Boolean),
+    due: i.milestone?.due_on ? new Date(i.milestone.due_on) : null,
+    createdAt: new Date(i.created_at),
+  };
+}
+
+const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
+
 function repository(r: RepoAnswer): Repository {
   return {
     fullName: r.full_name,
@@ -43,7 +74,8 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
     fields: ['token'],
     keyUrl: 'https://github.com/settings/tokens?type=beta',
     serverDomains: ['github.com', '*.github.com', '*.githubusercontent.com'],
-    keyScopes: 'Contents and Pull requests: read and write; Metadata: read',
+    keyScopes:
+      'Contents, Pull requests and Issues: read and write; Dependabot alerts and Metadata: read',
     async verify(fields) {
       const token = fields.token!;
       const user = await fetchJson<{ login: string }>(fetchImpl, {
@@ -204,6 +236,64 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         headers: headers(token),
         body: { is_template: true },
       });
+    },
+    async listIssues(token, fullName, label) {
+      const issues = await fetchJson<IssueAnswer[]>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/issues?state=open&labels=${encodeURIComponent(label)}&per_page=100`,
+        headers: headers(token),
+      });
+      return issues.filter((i) => !i.pull_request).map(issue);
+    },
+    async createIssue(token, fullName, input) {
+      return issue(
+        await fetchJson<IssueAnswer>(fetchImpl, {
+          provider: ID,
+          url: `${API}/repos/${fullName}/issues`,
+          method: 'POST',
+          headers: headers(token),
+          body: input,
+        }),
+      );
+    },
+    async commentIssue(token, fullName, number, body) {
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/issues/${number}/comments`,
+        method: 'POST',
+        headers: headers(token),
+        body: { body },
+      });
+    },
+    async dependencyAlerts(token, fullName) {
+      try {
+        const alerts = await fetchJson<
+          {
+            number: number;
+            html_url: string;
+            dependency: { package: { name: string } };
+            security_advisory: { summary: string; severity: string };
+          }[]
+        >(fetchImpl, {
+          provider: ID,
+          url: `${API}/repos/${fullName}/dependabot/alerts?state=open&per_page=100`,
+          headers: headers(token),
+        });
+        return alerts.map((a): DependencyAlert => ({
+          number: a.number,
+          package: a.dependency.package.name,
+          severity: (SEVERITIES as readonly string[]).includes(a.security_advisory.severity)
+            ? (a.security_advisory.severity as DependencyAlert['severity'])
+            : 'medium',
+          summary: a.security_advisory.summary,
+          url: a.html_url,
+        }));
+      } catch (error) {
+        // Alerts turned off on the repository, or not readable with this access: none to report.
+        if (error instanceof ProviderError && (error.status === 403 || error.status === 404))
+          return [];
+        throw error;
+      }
     },
     async listProposals(token, fullName, base) {
       const pulls = await fetchJson<

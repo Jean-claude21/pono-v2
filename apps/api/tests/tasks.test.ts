@@ -1,0 +1,246 @@
+import { randomUUID } from 'node:crypto';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { listSignals } from '../src/features/signals/index.js';
+import { byPriority, dependencySignals } from '../src/features/tasks/index.js';
+import { systemActor } from '../src/platform/context.js';
+import { withOrganization } from '../src/platform/db.js';
+import { call, signIn, testApp, type TestApp } from './support/app.js';
+
+let t: TestApp;
+beforeAll(() => {
+  t = testApp();
+});
+afterAll(async () => t.pool.end());
+
+async function agent(token: string): Promise<Client> {
+  const client = new Client({ name: 'test-agent', version: '1.0.0' });
+  const transport = new StreamableHTTPClientTransport(new URL('http://pono.test/mcp'), {
+    requestInit: { headers: { authorization: `Bearer ${token}` } },
+    fetch: (url, init) =>
+      Promise.resolve(
+        t.app.request(String(url).replace('http://pono.test', ''), init as RequestInit),
+      ),
+  });
+  await client.connect(transport);
+  return client;
+}
+const tool = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
+  const r = (await client.callTool({ name, arguments: args })) as {
+    content: { type: string; text: string }[];
+    isError?: boolean;
+  };
+  const text = r.content.find((c) => c.type === 'text')!.text;
+  return {
+    body: JSON.parse(text.startsWith('{') || text.startsWith('[') ? text : '{}'),
+    text,
+    isError: r.isError,
+  };
+};
+
+/** A person with the code host, `count` projects, and an agent key that may act. */
+async function workshop(count = 1) {
+  const login = `t${randomUUID().slice(0, 8)}`;
+  const cookie = await signIn(t, login);
+  await call(t, cookie, '/v1/connections', {
+    method: 'POST',
+    body: { provider: 'code', fields: { token: 'good' } },
+  });
+  const projects: { id: string; repo: string }[] = [];
+  for (let i = 0; i < count; i++) {
+    const name = `site-${randomUUID().slice(0, 6)}`;
+    t.world.repositories.push({
+      fullName: `jc/${name}`,
+      name,
+      defaultBranch: 'main',
+      url: '',
+      private: true,
+      pushedAt: null,
+    });
+    const project = await (
+      await call(t, cookie, '/v1/projects', { method: 'POST', body: { repository: `jc/${name}` } })
+    ).json();
+    projects.push({ id: (project.project ?? project).id as string, repo: `jc/${name}` });
+  }
+  const key = await (
+    await call(t, cookie, '/v1/agents', { method: 'POST', body: { name: 'Claude', scope: 'act' } })
+  ).json();
+  return { cookie, projects, token: key.token as string };
+}
+
+const issue = (number: number, title: string, due: string | null, labels = ['pono']) => ({
+  number,
+  title,
+  body: '',
+  url: `https://code.test/i/${number}`,
+  labels,
+  due: due ? new Date(due) : null,
+  createdAt: new Date(2026, 0, number),
+});
+
+describe('tasks and the night routine (056)', () => {
+  it('orders by due date, then age', () => {
+    const list = [issue(3, 'c', null), issue(2, 'b', '2026-12-20'), issue(1, 'a', null)];
+    expect(list.sort(byPriority).map((i) => i.number)).toEqual([2, 1, 3]);
+  });
+
+  it('the person adds a task: an issue labelled « pono », ready for the routine', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const added = await call(t, w.cookie, `/v1/projects/${p.id}/tasks`, {
+      method: 'POST',
+      body: { title: 'Ajouter la page Tarifs', detail: 'Trois offres.' },
+    });
+    expect(added.status).toBe(201);
+    expect(t.world.issues.get(p.repo)?.[0]).toMatchObject({
+      title: 'Ajouter la page Tarifs',
+      labels: ['pono'],
+    });
+    const tasks = (await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks`)).json()).tasks;
+    expect(tasks).toEqual([
+      expect.objectContaining({ number: 1, state: 'ready', source: 'person', attempts: 0 }),
+    ]);
+  });
+
+  it('gives one task per project per night, the earliest due first, then stops', async () => {
+    const w = await workshop(2);
+    const [a, b] = w.projects as [{ id: string; repo: string }, { id: string; repo: string }];
+    t.world.issues.set(a.repo, [
+      issue(1, 'later', null),
+      issue(2, 'urgent', '2026-12-03'),
+      issue(3, 'not a task', null, ['bug']),
+    ]);
+    t.world.issues.set(b.repo, [issue(7, 'only one', null)]);
+    const client = await agent(w.token);
+    const first = (await tool(client, 'next_task')).body;
+    const second = (await tool(client, 'next_task')).body;
+    const third = (await tool(client, 'next_task')).body;
+    const taken = [first.task, second.task].map((x: { projectId: string; number: number }) => [
+      x.projectId,
+      x.number,
+    ]);
+    expect(taken).toEqual(
+      expect.arrayContaining([
+        [a.id, 2],
+        [b.id, 7],
+      ]),
+    );
+    expect(third.task).toBeNull();
+    expect(first.attemptsLeft).toBe(3);
+  });
+
+  it('a failed task is tried again up to the limit, then handed back with a signal; the person gives it back', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    t.world.issues.set(p.repo, [issue(4, 'Formulaire de contact', null)]);
+    const client = await agent(w.token);
+    for (let i = 1; i <= 3; i++) {
+      const r = (
+        await tool(client, 'report_attempt', {
+          projectId: p.id,
+          number: 4,
+          outcome: 'failed',
+          note: `Le test du formulaire échoue encore (${i}).`,
+        })
+      ).body;
+      expect(r.handedBack).toBe(i === 3);
+    }
+    expect(t.world.comments.filter((c) => c.fullName === p.repo)).toHaveLength(3);
+    expect(t.world.comments.at(-1)!.body).toContain('handed back');
+    const tasks = (await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks`)).json()).tasks;
+    expect(tasks[0]).toMatchObject({ state: 'handed_back', attempts: 3 });
+    const signals = async () =>
+      (await (await call(t, w.cookie, `/v1/signals?open=1&projectId=${p.id}`)).json()).signals;
+    expect(await signals()).toEqual([expect.objectContaining({ kind: 'task', level: 'warn' })]);
+
+    // The AI cannot give it back; the person can.
+    const retry = await call(t, w.cookie, `/v1/projects/${p.id}/tasks/4/retry`, { method: 'POST' });
+    expect(retry.status).toBe(204);
+    expect(
+      (await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks`)).json()).tasks[0],
+    ).toMatchObject({ state: 'ready', attempts: 0 });
+    expect(await signals()).toEqual([]);
+  });
+
+  it('a blocked task goes back at once; a done one is not offered again', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    t.world.issues.set(p.repo, [issue(1, 'Clé de paiement', null), issue(2, 'Titre', null)]);
+    const client = await agent(w.token);
+    const blocked = (
+      await tool(client, 'report_attempt', {
+        projectId: p.id,
+        number: 1,
+        outcome: 'blocked',
+        note: 'Il faut ta clé de paiement.',
+      })
+    ).body;
+    expect(blocked.handedBack).toBe(true);
+    await tool(client, 'report_attempt', {
+      projectId: p.id,
+      number: 2,
+      outcome: 'done',
+      note: 'Nouveau titre proposé.',
+    });
+    expect((await tool(client, 'next_task')).body.task).toBeNull();
+  });
+
+  it('takes tasks and signals from other sources only when the rules allow it', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const added = await tool(client, 'add_task', {
+      projectId: p.id,
+      title: 'Corriger le lien du pied de page',
+      source: 'linear',
+      reference: 'ENG-12',
+    });
+    expect(added.isError).toBeFalsy();
+    expect(t.world.issues.get(p.repo)?.at(-1)?.body).toContain('source: linear (ENG-12)');
+    const signal = await tool(client, 'add_signal', {
+      projectId: p.id,
+      title: 'Un client signale un paiement refusé',
+      source: 'email',
+    });
+    expect(signal.isError).toBeFalsy();
+
+    await call(t, w.cookie, '/v1/policy/external_sources', {
+      method: 'PUT',
+      body: { value: false },
+    });
+    const refused = await tool(client, 'add_task', {
+      projectId: p.id,
+      title: 'Autre tâche',
+      source: 'notion',
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('policy.external_off');
+    // What the person asks in the chat always goes through.
+    expect(
+      (await tool(client, 'add_task', { projectId: p.id, title: 'Depuis le chat', source: 'chat' }))
+        .isError,
+    ).toBeFalsy();
+  });
+
+  it("raises the code host's serious dependency alerts once, and closes them when fixed", async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    t.world.alerts.set(p.repo, [
+      { number: 1, package: 'next', severity: 'critical', summary: 'RCE', url: 'u1' },
+      { number: 2, package: 'tiny', severity: 'low', summary: 'meh', url: 'u2' },
+    ]);
+    const org = (await (await call(t, w.cookie, '/v1/me')).json()).organization.id as string;
+    const actor = systemActor(org);
+    expect(await dependencySignals(t.deps, actor)).toBe(1);
+    expect(await dependencySignals(t.deps, actor)).toBe(0);
+    const open = () =>
+      withOrganization(t.pool, actor.organizationId, (client) =>
+        listSignals(client, { projectId: p.id, open: true }),
+      );
+    expect(await open()).toEqual([expect.objectContaining({ kind: 'dependency', level: 'bad' })]);
+    t.world.alerts.set(p.repo, []);
+    await dependencySignals(t.deps, actor);
+    expect(await open()).toEqual([]);
+  });
+});

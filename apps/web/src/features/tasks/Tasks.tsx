@@ -1,0 +1,187 @@
+import { useState, type FormEvent } from 'react';
+import { Card, Icon, StateDot } from '@/features/shell/ui';
+import { api, useApi } from '@/lib/api';
+import { ago, label, when } from '@/lib/labels';
+import * as m from '@/paraglide/messages.js';
+
+/**
+ * Tasks (056): the project's issues labelled « pono », in the order the night routine takes them,
+ * with how each attempt went. The person adds one here or on the code host, and gives back to the
+ * routine a task it handed back.
+ */
+
+interface TaskView {
+  number: number;
+  title: string;
+  url: string;
+  due: string | null;
+  source: string;
+  attempts: number;
+  lastOutcome: 'done' | 'failed' | 'blocked' | null;
+  lastNote: string | null;
+  lastAttemptAt: string | null;
+  state: 'ready' | 'done' | 'handed_back' | 'later';
+}
+
+const DOT: Record<TaskView['state'], string> = {
+  ready: 'idle',
+  done: 'healthy',
+  handed_back: 'warning',
+  later: 'idle',
+};
+const STATE: Record<TaskView['state'], () => string> = {
+  ready: m.task_state_ready,
+  done: m.task_state_done,
+  handed_back: m.task_state_handed_back,
+  later: m.task_state_ready,
+};
+
+export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
+  const data = useApi<{ tasks: TaskView[] }>(`/v1/projects/${projectId}/tasks`);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A code host that holds no tasks, or none connected: the card has nothing to say.
+  if (!data.result?.ok) return null;
+  const tasks = data.result.data.tasks;
+
+  const add = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const title = String(form.get('title') ?? '').trim();
+    const detail = String(form.get('detail') ?? '').trim();
+    setBusy(true);
+    setError(null);
+    const r = await api(`/v1/projects/${projectId}/tasks`, {
+      method: 'POST',
+      body: { title, ...(detail ? { detail } : {}) },
+    });
+    setBusy(false);
+    if (!r.ok) return setError(label('error', r.error.code));
+    setAdding(false);
+    data.reload();
+  };
+  const retry = async (number: number) => {
+    setBusy(true);
+    const r = await api(`/v1/projects/${projectId}/tasks/${number}/retry`, { method: 'POST' });
+    setBusy(false);
+    if (!r.ok) setError(label('error', r.error.code));
+    data.reload();
+  };
+
+  return (
+    <Card
+      title={m.tasks_title({ count: String(tasks.filter((t) => t.state !== 'done').length) })}
+      icon="list"
+      foot={m.tasks_foot()}
+    >
+      {tasks.length === 0 && !adding && <p className="mute small">{m.tasks_none()}</p>}
+      {tasks.length > 0 && (
+        <ol className="lines tasks">
+          {tasks.map((t) => (
+            <li key={t.number}>
+              <div className="line-top">
+                <a className="name" href={t.url} target="_blank" rel="noreferrer">
+                  #{t.number} {t.title}
+                </a>
+                <StateDot state={DOT[t.state]} text={STATE[t.state]()} />
+              </div>
+              <div className="tiny mute">
+                {[
+                  t.due ? m.task_due({ date: when(t.due) }) : null,
+                  t.source !== 'person' ? m.task_source({ source: t.source }) : null,
+                  t.attempts
+                    ? m.task_attempts({
+                        count: String(t.attempts),
+                        when: t.lastAttemptAt ? ago(t.lastAttemptAt) : '',
+                      })
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+              {t.lastNote && <p className="small soft task-note">{t.lastNote}</p>}
+              {t.state === 'handed_back' && (
+                <button
+                  type="button"
+                  className="link-btn small"
+                  disabled={busy}
+                  onClick={() => retry(t.number)}
+                >
+                  {m.task_retry()}
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {adding ? (
+        <form className="task-add" onSubmit={add}>
+          <div className="field">
+            <label htmlFor={`task-title-${projectId}`}>{m.task_title_label()}</label>
+            <input
+              id={`task-title-${projectId}`}
+              name="title"
+              required
+              minLength={3}
+              maxLength={200}
+              placeholder={m.task_title_placeholder()}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={`task-detail-${projectId}`}>{m.task_detail_label()}</label>
+            <textarea id={`task-detail-${projectId}`} name="detail" rows={3} maxLength={6000} />
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
+              {m.task_add_go()}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(false)}>
+              {m.task_add_cancel()}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm mt-sm"
+          onClick={() => setAdding(true)}
+        >
+          <Icon name="plus" />
+          {m.task_add()}
+        </button>
+      )}
+      {error && <p className="notice warning">{error}</p>}
+    </Card>
+  );
+}
+
+/**
+ * The night routine (056): the prompt the person pastes into their assistant's scheduled task.
+ * Pono writes it from its own tools, so it never names one that does not exist.
+ */
+export function RoutineCard() {
+  const prompt = m.routine_prompt();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // The text stays selectable by hand.
+    }
+  };
+  return (
+    <Card title={m.routine_title()} icon="moon" foot={m.routine_foot()}>
+      <p className="small soft">{m.routine_intro()}</p>
+      <pre className="routine-prompt">{prompt}</pre>
+      <div className="row" style={{ gap: 8, justifyContent: 'space-between' }}>
+        <span className="tiny mute">{m.routine_where()}</span>
+        <button type="button" className="btn btn-primary btn-sm" onClick={copy}>
+          {copied ? m.connect_copied() : m.routine_copy()}
+        </button>
+      </div>
+    </Card>
+  );
+}

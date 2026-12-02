@@ -200,6 +200,17 @@ function titleOf(s: SignalView): string {
       project: String(s.detail.project ?? ''),
       drop: String(Math.round(s.detail.drop * 100)),
     });
+  if (s.kind === 'task' && typeof s.detail.number === 'number')
+    return m.signal_task({
+      project: String(s.detail.project ?? ''),
+      number: String(s.detail.number),
+    });
+  if (s.kind === 'dependency' && typeof s.detail.package === 'string')
+    return m.signal_dependency({
+      project: String(s.detail.project ?? ''),
+      package: s.detail.package,
+      severity: String(s.detail.severity ?? ''),
+    });
   return s.title;
 }
 
