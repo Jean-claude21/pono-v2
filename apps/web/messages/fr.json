@@ -1068,5 +1068,18 @@
   "signals_seen": "vu {count} fois",
   "action_capability_set": "Réglage d’un service changé",
   "uses_save": "Enregistrer les consignes",
-  "signal_visits_drop": "{project} : visiteurs en baisse de {drop} % hier"
+  "signal_visits_drop": "{project} : visiteurs en baisse de {drop} % hier",
+  "kind_why_errors": "Pour voir les erreurs de tes sites en production. Avec « Signaler », chaque nouvelle erreur devient un signal ; avec « Guider », ton IA les lit pour les corriger.",
+  "connections_kind_errors": "Suivi d'erreurs",
+  "provider_glitchtip": "Erreurs et disponibilité, sur glitchtip.com ou ton propre serveur",
+  "provider_sentry": "Erreurs des sites, sur sentry.io",
+  "field_org": "Organisation (son identifiant)",
+  "errors_title": "Suivi d'erreurs",
+  "errors_foot": "Pono reçoit les alertes de ton suivi d'erreurs pour ce projet. Tu choisis ce qu'il en fait dans Connexions.",
+  "errors_choose": "Le projet de ton suivi d’erreurs qui surveille ce site",
+  "errors_none": "Aucun",
+  "errors_unreachable": "Ton suivi d'erreurs n'a pas répondu : vérifie sa clé dans Connexions.",
+  "errors_installed": "Relié : Pono a posé lui-même l’alerte dans ton suivi d’erreurs.",
+  "errors_paste": "Ton suivi d'erreurs ne laisse pas Pono poser l'alerte : colle cette adresse dans ses webhooks.",
+  "action_errors_linked": "Suivi d'erreurs relié"
 }

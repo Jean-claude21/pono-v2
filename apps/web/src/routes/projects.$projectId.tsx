@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ProjectDev } from '@/features/projects/ProjectDev';
 import { ProjectManifest } from '@/features/projects/ProjectManifest';
 import { ProjectServices, SignalsCard } from '@/features/capabilities/Uses';
+import { ErrorsLink } from '@/features/capabilities/ErrorsLink';
 import { ProjectPath } from '@/features/projects/ProjectPath';
 import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
@@ -283,6 +284,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
         <ProjectVariables projectId={id} />
         <ProjectNetwork projectId={id} />
         <ProjectServices projectId={id} />
+        <ErrorsLink projectId={id} />
         <ProjectManifest projectId={id} />
       </Fold>
 

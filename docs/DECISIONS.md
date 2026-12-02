@@ -1144,3 +1144,27 @@ système les utilise ou pas, pour un système plus autonome »).**
 
 **Prouvé** : 333 tests verts (réglages, exception par projet, refus à l'IA, skill, regroupement,
 seuil des visites) ; écrans revus en local.
+
+## D-064 — Le suivi d'erreurs du client (054, phase 4b)
+
+**Tranché le 2026-12-02.** Distinct du GlitchTip de Kete (qui surveille Pono lui-même, D-061) : ici,
+c'est **le traqueur du client, sur son propre compte**.
+
+- **Connecteurs GlitchTip et Sentry** (même interface) : l'organisation, la clé, et pour GlitchTip
+  l'adresse de son instance s'il l'héberge lui-même. Catégorie « Suivi d'erreurs » dans Connexions,
+  avec « Guider » et « Signaler » comme les autres services.
+- **Chaque projet Pono est relié à un projet du traqueur**, dans ses réglages. Pono pose lui-même
+  l'alerte dans GlitchTip ; Sentry demande une intégration, alors la console donne l'adresse à coller.
+- **Le webhook** `/hooks/errors/<jeton>` : un jeton par connexion, gardé scellé et retrouvé par son
+  empreinte grâce à une fonction de la base qui ne lit que cela ; une alerte n'arrive donc que dans
+  l'organisation de ce client. Elle devient un signal (erreur, ou site tombé) seulement où
+  « Signaler » est ouvert. Réponse 202 dans tous les cas, pour qu'un traqueur ne réessaie pas en
+  boucle ; un jeton inconnu reçoit 404.
+- **`read_errors`** : l'IA lit les erreurs ouvertes du projet pour les corriger, seulement avec
+  « Guider » ouvert.
+
+**Prouvé** contre un vrai GlitchTip (celui de Kete, tenant le rôle d'un client) : connexion avec
+adresse propre, liste des projets, lien, alerte au format GlitchTip devenue signal, jeton inconnu
+refusé, et l'IA lit la vraie erreur ouverte ; GlitchTip accepte l'alerte que Pono pose, et refuse une
+adresse privée (localhost), ce qui protège contre un webhook détourné. 337 tests verts, dont
+l'isolement entre deux organisations.

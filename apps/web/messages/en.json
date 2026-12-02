@@ -1068,5 +1068,18 @@
   "signals_seen": "seen {count} times",
   "action_capability_set": "A service setting changed",
   "uses_save": "Save the instructions",
-  "signal_visits_drop": "{project}: visitors down {drop} % yesterday"
+  "signal_visits_drop": "{project}: visitors down {drop} % yesterday",
+  "kind_why_errors": "To see the errors of your sites in production. With « Signal », each new error becomes a signal; with « Guide », your AI reads them to fix them.",
+  "connections_kind_errors": "Error tracking",
+  "provider_glitchtip": "Errors and uptime, on glitchtip.com or your own server",
+  "provider_sentry": "Site errors, on sentry.io",
+  "field_org": "Organization (its slug)",
+  "errors_title": "Error tracking",
+  "errors_foot": "Pono receives the alerts of your error tracker for this project. You choose what it does with them in Connections.",
+  "errors_choose": "The error tracker project that watches this site",
+  "errors_none": "None",
+  "errors_unreachable": "Your error tracker did not answer: check its key in Connections.",
+  "errors_installed": "Linked: Pono installed the alert in your error tracker itself.",
+  "errors_paste": "Your error tracker does not let Pono install the alert: paste this address in its webhooks.",
+  "action_errors_linked": "Error tracking linked"
 }

@@ -155,6 +155,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'design.reviewed': m.action_design_reviewed,
     'code.verified': m.action_code_verified,
     'capability.set': m.action_capability_set,
+    'errors.linked': m.action_errors_linked,
     'handover.exported': m.action_handover_exported,
     'handover.transferred': m.action_handover_transferred,
     'handover.retired': m.action_handover_retired,
@@ -216,6 +217,7 @@ const tables: Record<string, Record<string, () => string>> = {
   channel: { console: m.channel_console, mcp: m.channel_mcp, system: m.channel_system },
   kind: {
     analytics: m.connections_kind_analytics,
+    errors: m.connections_kind_errors,
     code_host: m.connections_kind_code_host,
     hosting: m.connections_kind_hosting,
     database: m.connections_kind_database,
@@ -225,6 +227,7 @@ const tables: Record<string, Record<string, () => string>> = {
     accountId: m.field_accountId,
     apiKey: m.field_apiKey,
     url: m.field_url,
+    org: m.field_org,
     username: m.field_username,
     password: m.field_password,
     host: m.field_host,

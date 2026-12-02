@@ -38,6 +38,7 @@ const KIND_ICON: Record<string, IconName> = {
   hosting: 'globe',
   database: 'server',
   analytics: 'chart',
+  errors: 'alert',
 };
 
 /** In the order a person needs them: code first, then where it runs, then the rest. */
@@ -46,6 +47,7 @@ const KINDS: readonly { kind: string; need: Need; why: () => string }[] = [
   { kind: 'hosting', need: 'recommended', why: m.kind_why_hosting },
   { kind: 'database', need: 'recommended', why: m.kind_why_database },
   { kind: 'analytics', need: 'optional', why: m.kind_why_analytics },
+  { kind: 'errors', need: 'optional', why: m.kind_why_errors },
 ];
 
 const ROLES: Record<string, () => string> = {
@@ -58,6 +60,8 @@ const ROLES: Record<string, () => string> = {
   umami: m.provider_umami,
   'umami-self': m.provider_umami_self,
   posthog: m.provider_posthog,
+  glitchtip: m.provider_glitchtip,
+  sentry: m.provider_sentry,
 };
 
 /** What the page was opened for: `?connect=` a provider or a kind, or the end of a sign-in. */
