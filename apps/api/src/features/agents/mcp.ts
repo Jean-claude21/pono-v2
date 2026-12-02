@@ -74,6 +74,7 @@ import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { listSignals } from '../signals/index.js';
+import { readErrors, type ErrorTracker } from '../errors/index.js';
 import {
   connectUrl,
   GOAL_OF_NEED,
@@ -87,6 +88,7 @@ import { recognize, type Candidate } from './recognize.js';
 
 export interface McpDeps extends LaunchDeps, UsageDeps {
   catalog: Catalog;
+  errorTrackers?: ErrorTracker[];
   publicUrl: string;
   connectable: Connectable[];
 }
@@ -1085,6 +1087,30 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         );
         return { services: caps, instructions: ownerSkill(caps) };
       }),
+  );
+
+  server.registerTool(
+    'read_errors',
+    {
+      description:
+        "The open errors of a project's production, read at the person's error tracker (GlitchTip or Sentry): title, where it happens, how often, its link. Read them to fix the most frequent first, then verify. Refused when the person did not let their tracker guide you.",
+      inputSchema: { projectId: z.string(), limit: z.number().int().min(1).max(50).default(10) },
+      annotations: read,
+    },
+    async ({ projectId, limit }) =>
+      guard(() =>
+        readErrors(
+          {
+            pool: deps.pool,
+            sealer: deps.sealer,
+            errorTrackers: deps.errorTrackers ?? [],
+            publicUrl: deps.publicUrl,
+          },
+          actor,
+          projectId,
+          limit,
+        ),
+      ),
   );
 
   server.registerTool(

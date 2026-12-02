@@ -32,6 +32,7 @@ import { handoverRoutes } from './features/handover/index.js';
 import { todoRoutes } from './features/todo/index.js';
 import { capabilityRoutes } from './features/capabilities/index.js';
 import { signalRoutes } from './features/signals/index.js';
+import { errorsHook, errorsRoutes, type ErrorTracker } from './features/errors/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
 import { usageRoutes, type InternalUsage, type UsageSource } from './features/usage/index.js';
 import type { AppEnv } from './platform/context.js';
@@ -66,6 +67,8 @@ export interface AppDeps {
   wait?: (ms: number) => Promise<void>;
   /** Where projects' visits are counted (D-017): Umami, PostHog. */
   analytics?: SiteAnalytics[];
+  /** The person's error trackers (054): GlitchTip, Sentry. */
+  errorTrackers?: ErrorTracker[];
   admins: string[];
   serverAccount?: () => Promise<{ balanceMicros: number; activeLimit: number } | null>;
   walletTopUp?: (amountUsd: number) => Promise<string>;
@@ -121,6 +124,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', todoRoutes(deps));
   v1.route('/', capabilityRoutes(deps));
   v1.route('/', signalRoutes(deps));
+  v1.route('/', errorsRoutes(deps));
   v1.route('/catalog', catalogRoutes(deps));
   v1.route('/launch', launchRoutes(deps));
   v1.route('/agents', agentRoutes(deps));
@@ -130,6 +134,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   app.all('/mcp', mcpHandler(deps));
   app.route('/billing', billingWebhook(deps));
   app.route('/hooks', codeHook(deps));
+  app.route('/hooks', errorsHook(deps));
   // A shared preview at Pono's address (035): opened without an account, until its end.
   app.get('/s/:token', async (c) => c.redirect(await openSharedLink(deps, c.req.param('token'))));
 

@@ -1,3 +1,4 @@
+import { glitchtipErrors, sentryErrors } from './infrastructure/providers/errors.js';
 import { osvDatabase } from './infrastructure/providers/osv.js';
 import { coolifyHosting } from './infrastructure/providers/coolify.js';
 import { resendNotifier } from './infrastructure/providers/resend.js';
@@ -84,8 +85,22 @@ const neon = neonDatabase(fetch);
 const umami = umamiCloud(fetch);
 const umamiSelf = umamiSelfHosted(fetch);
 const posthog = posthogAnalytics(fetch);
+const glitchtip = glitchtipErrors(fetch);
+const sentry = sentryErrors(fetch);
 
-const connectable = [github, netlify, vercel, cloudflare, coolify, neon, umami, umamiSelf, posthog];
+const connectable = [
+  github,
+  netlify,
+  vercel,
+  cloudflare,
+  coolify,
+  neon,
+  umami,
+  umamiSelf,
+  posthog,
+  glitchtip,
+  sentry,
+];
 
 /**
  * What a server with a limited network always reaches (D-031): the package registries, so that an
@@ -114,6 +129,7 @@ const deps: AppDeps = {
     connectable.flatMap((p) => (p.serverDomains ? [[p.id, p.serverDomains]] : [])),
   ),
   analytics: [umami, umamiSelf, posthog],
+  errorTrackers: [glitchtip, sentry],
   usageSources: [githubUsage(fetch), netlifyUsage(fetch), cloudflareUsage(fetch), neonUsage(fetch)],
   adapters: {
     codeHosts: [github],
