@@ -107,7 +107,9 @@ describe('Pono’s periodic task (D-018)', () => {
     );
     expect(entry.channel).toBe('system');
     expect(sent.at(-1)!.to).toEqual([`${p.login}@dev.pono.test`]);
-    expect(sent.at(-1)!.text).toContain('http://console.test/usage');
+    expect(sent.at(-1)!.text).toContain('Ouvrir la console : http://console.test/');
+    expect(sent.at(-1)!.text).toContain('Open the console: http://console.test/');
+    expect(sent.at(-1)!.subject).not.toContain('—');
 
     const again = await cycle([p.org]);
     expect(again.rolledBack).toBe(0);

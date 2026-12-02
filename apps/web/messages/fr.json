@@ -936,6 +936,8 @@
   "path_no_release": "aucune mise en ligne",
   "path_not_online": "pas encore en ligne",
   "path_no_database": "aucune base",
+  "path_database_not_connected": "aucune base reliée",
+  "path_connect_database": "Relier une base",
   "path_verdict_release_waiting": "Une mise en ligne attend ta validation.",
   "path_verdict_production_down": "La production ne répond pas.",
   "path_verdict_release_not_live": "La dernière mise en ligne n’a pas été construite : la version précédente reste en ligne.",

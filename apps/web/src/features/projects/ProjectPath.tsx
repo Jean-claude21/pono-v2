@@ -96,7 +96,8 @@ function lines(s: Step): string[] {
         ? [m.path_not_online()]
         : [String(f.url ?? '').replace(/^https?:\/\//u, ''), label('link', s.state)];
     case 'database':
-      return s.state === 'none' ? [m.path_no_database()] : [label('found', s.state)];
+      if (s.state !== 'none') return [label('found', s.state)];
+      return f.connected === false ? [m.path_database_not_connected()] : [m.path_no_database()];
   }
 }
 
@@ -288,7 +289,12 @@ export function ProjectPath({
                 {m.project_open_production()}
               </a>
             )}
-            {current.id === 'database' && (
+            {current.id === 'database' && current.facts.connected === false && (
+              <a className="btn btn-primary btn-sm" href="/connections#kind-database">
+                {m.path_connect_database()}
+              </a>
+            )}
+            {current.id === 'database' && current.facts.connected !== false && (
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"

@@ -1073,3 +1073,27 @@ lui donne un juge en un seul appel :
 **Prouvé** sur un vrai sandbox (`apps/api/scripts/verify-live.ts`) : le site de départ de Pono, propre,
 donne **vert** en 27 s (installation, construction, types, audit) ; une erreur de type plantée donne
 **rouge** en 13 s avec la ligne exacte. 308 tests et `pnpm check` verts.
+
+## D-061 — Voir et assainir : GlitchTip, plus d'interrogation, l'inbox pour l'assistant (050)
+
+**Tranché le 2026-12-02 (phase 1 du plan validé).**
+
+- **Les erreurs de Pono vont au GlitchTip de Kete** (`glitchtip.kete.digital`), plus au compte
+  sentry.io partagé dont un projet bruyant d'une autre organisation épuisait le quota. Organisation
+  « kete », projet « pono », compte dédié ; accès dans `.secrets/kete/glitchtip.env`. L'inscription
+  ouverte de l'instance est fermée.
+- **Plus d'interrogation toutes les 3 s** sur l'accueil pendant qu'on relie son IA : la console relit
+  quand la personne revient sur l'onglet. La base peut dormir.
+- **Les courriels d'alerte** sont en français, puis en anglais (la langue de la personne n'est pas
+  enregistrée), sans tiret.
+- **L'IA signale le réseau du sandbox** quand elle ajoute une dépendance inconnue ou touche aux
+  paiements et aux données personnelles.
+- **L'étape « Base » du schéma** distingue « aucune base » de « aucune base reliée », avec le lien
+  vers la section des bases dans Connexions.
+- **`whats_waiting`** : l'assistant lit l'inbox (« À faire maintenant » et les alertes de
+  consommation) quand la personne demande où elle en est.
+- Ménage : anciennes branches fusionnées supprimées, `ARCHITECTURE.md` réécrit selon l'architecture
+  validée, maquette `design/chemin-remise.html` rangée dans le dépôt.
+
+**Prouvé** : événement de test reçu et relu dans GlitchTip ; console servie en production avec la
+clé GlitchTip ; `verify` vert sur le vrai projet `cabinet-test` en production ; 309 tests verts.

@@ -71,6 +71,7 @@ import {
   wakeServer,
 } from '../servers/index.js';
 import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
+import { todo } from '../todo/index.js';
 import {
   connectUrl,
   GOAL_OF_NEED,
@@ -134,6 +135,7 @@ palette and a layout specific to the subject, never the browser defaults. Replac
 template's demonstration (its name, figures, examples) with what the person said; never invent
 figures, reviews, clients or promises. After a visible change, call review_design (desktop and
 mobile) and fix its findings before showing the person. Answers often carry next: follow it.
+When the person asks where they stand or what is waiting, call whats_waiting.
 
 Never install a browser or a tool to look at the page, and never build an address yourself: the
 only addresses you give are the ones Pono answers (previewUrl, share_preview, productionUrl). When a
@@ -1002,6 +1004,27 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     async () => guard(() => withOrganization(deps.pool, actor.organizationId, usageView)),
   );
 
+  server.registerTool(
+    'whats_waiting',
+    {
+      description:
+        "What waits for the person now, as the console shows it on Home: a release to approve, a production that does not serve its release, a rollback, a missing key, an outdated connector, a usage alert. Call it when the person asks « where am I? » or « what's waiting? », then say each item in plain words with where to act (its link). Nothing waiting: say so in one sentence.",
+      annotations: read,
+    },
+    async () =>
+      guard(async () => {
+        const items = await todo({ pool: deps.pool, catalog: deps.catalog }, actor);
+        const alerts = (
+          await withOrganization(deps.pool, actor.organizationId, usageView)
+        ).alerts.filter((a) => a.kind !== 'release');
+        return {
+          items: items.map((i) => ({ ...i, href: `${deps.publicUrl}${i.href}` })),
+          alerts,
+          calm: items.length === 0 && alerts.length === 0,
+        };
+      }),
+  );
+
   const catalog = () => catalogFor(deps.pool, deps.catalog, actor.organizationId);
 
   server.registerTool(
@@ -1446,7 +1469,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-02T00:00:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-02T02:00:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

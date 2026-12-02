@@ -116,7 +116,13 @@ export async function projectPath(
         [projectId],
       )
     ).rows[0];
-    return { agent, lastAgentAt, server, release, production };
+    // Whether a database account is connected at all (050): the path then says « connect one ».
+    const databaseConnected = (
+      await client.query<{ yes: boolean }>(
+        "SELECT EXISTS (SELECT 1 FROM connections WHERE kind = 'database' AND status = 'active') AS yes",
+      )
+    ).rows[0]!.yes;
+    return { agent, lastAgentAt, server, release, production, databaseConnected };
   });
 
   const serverTone: Tone =
@@ -196,7 +202,7 @@ export async function projectPath(
       tone: !p.database_provider ? 'idle' : p.database_status === 'found' ? 'healthy' : 'warning',
       service: p.database_provider,
       state: p.database_provider ? p.database_status : 'none',
-      facts: {},
+      facts: { connected: facts.databaseConnected },
     },
   ];
   // The banner answers before it explains (D-022): what needs the person now.
