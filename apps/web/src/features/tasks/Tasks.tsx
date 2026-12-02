@@ -41,9 +41,11 @@ export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [added, setAdded] = useState<TaskView[]>([]);
   // A code host that holds no tasks, or none connected: the card has nothing to say.
   if (!data.result?.ok) return null;
-  const tasks = data.result.data.tasks;
+  const listed = data.result.data.tasks;
+  const tasks = [...listed, ...added.filter((a) => !listed.some((t) => t.number === a.number))];
 
   const add = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -52,13 +54,14 @@ export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
     const detail = String(form.get('detail') ?? '').trim();
     setBusy(true);
     setError(null);
-    const r = await api(`/v1/projects/${projectId}/tasks`, {
+    const r = await api<TaskView>(`/v1/projects/${projectId}/tasks`, {
       method: 'POST',
       body: { title, ...(detail ? { detail } : {}) },
     });
     setBusy(false);
     if (!r.ok) return setError(label('error', r.error.code));
     setAdding(false);
+    setAdded((list) => [...list, r.data]);
     data.reload();
   };
   const retry = async (number: number) => {

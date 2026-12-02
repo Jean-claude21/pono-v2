@@ -194,9 +194,9 @@ export async function addTask(
   });
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     await client.query(
-      `INSERT INTO task_runs (organization_id, project_id, number, source) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (project_id, number) DO UPDATE SET source = EXCLUDED.source`,
-      [actor.organizationId, p.id, issue.number, source],
+      `INSERT INTO task_runs (organization_id, project_id, number, source, title) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (project_id, number) DO UPDATE SET source = EXCLUDED.source, title = EXCLUDED.title`,
+      [actor.organizationId, p.id, issue.number, source, issue.title.slice(0, 200)],
     );
     await record(client, {
       organizationId: actor.organizationId,
@@ -261,9 +261,9 @@ export async function nextTask(
     if (!ready) continue;
     await withOrganization(deps.pool, actor.organizationId, (client) =>
       client.query(
-        `INSERT INTO task_runs (organization_id, project_id, number, claimed_at) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (project_id, number) DO UPDATE SET claimed_at = EXCLUDED.claimed_at`,
-        [actor.organizationId, p.id, ready.number, deps.now()],
+        `INSERT INTO task_runs (organization_id, project_id, number, claimed_at, title) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (project_id, number) DO UPDATE SET claimed_at = EXCLUDED.claimed_at, title = EXCLUDED.title`,
+        [actor.organizationId, p.id, ready.number, deps.now(), ready.title.slice(0, 200)],
       ),
     );
     return { task: ready, attemptsLeft: max - ready.attempts };
@@ -332,10 +332,10 @@ export async function reportAttempt(
   const { host, credential } = await codeHost(deps, actor);
   const head =
     input.outcome === 'done'
-      ? 'Pono · attempt done, waiting for your validation.'
+      ? 'Pono · essai réussi, en attente de ta validation. Attempt done, waiting for your validation.'
       : run.handed_back
-        ? `Pono · handed back to you after ${run.attempts} attempt${run.attempts > 1 ? 's' : ''}.`
-        : `Pono · attempt ${run.attempts} of ${max} did not succeed; the routine tries again another night.`;
+        ? `Pono · rendue après ${run.attempts} essai(s), elle t'attend. Handed back to you after ${run.attempts} attempt(s).`
+        : `Pono · essai ${run.attempts} sur ${max} sans succès, la routine réessaiera une autre nuit. Attempt ${run.attempts} of ${max} did not succeed; the routine tries again another night.`;
   await host
     .commentIssue?.(credential, p.repository, input.number, `${head}\n\n${note}`)
     .catch(() => undefined);

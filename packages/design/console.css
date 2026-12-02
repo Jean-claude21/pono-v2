@@ -1455,3 +1455,13 @@ svg.path { display: block; width: 100%; min-width: 760px; height: auto; font-fam
 .task-note { margin: 4px 0 2px; }
 .task-add { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hairline); }
 .routine-prompt { white-space: pre-wrap; font: 13px/1.55 var(--mono); background: var(--paper-2); border: 1px solid var(--hairline); border-radius: var(--r-sm); padding: 12px 14px; margin: 10px 0 12px; color: var(--ink-soft); max-height: 320px; overflow: auto; }
+
+/* ── Last night (057) ─────────────────────────────────────────────────────── */
+
+.night-block + .night-block { margin-top: 12px; }
+.night-block h3 { margin: 0 0 4px; font-weight: 600; text-transform: none; }
+.night-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.night-list .name { color: var(--ink); font-weight: 600; text-decoration: none; }
+.night-list .name:hover { text-decoration: underline; text-underline-offset: 3px; }
+select.rule-number { width: auto; text-align: left; }
+.night-waiting { margin-bottom: 14px; }

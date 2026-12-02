@@ -1163,5 +1163,20 @@
   "action_task_retried": "Task given back to the routine",
   "error_policy_external_off": "Your rules close tasks and signals from elsewhere.",
   "error_tasks_unsupported": "Your code host does not hold tasks.",
-  "error_tasks_person_only": "Only you can give a task back."
+  "error_tasks_person_only": "Only you can give a task back.",
+  "night_title": "Last night",
+  "night_foot": "What your routine did in the last 24 hours. The detail is on each task.",
+  "night_waiting": "{count} release(s) wait for your validation.",
+  "night_handed_back": "Handed back, your call",
+  "night_done": "Done, to validate",
+  "night_tried": "Tried, your AI will try again",
+  "summary_title": "Morning summary",
+  "summary_foot": "From {from}:00 until the summary, only urgent alerts leave at once; the others wait for you in the summary. It is sent only when there is something to say.",
+  "summary_on": "Send me a summary every morning",
+  "summary_on_help": "By email: what waits for your validation, what your routine did, what was handed back.",
+  "summary_hour": "Summary hour",
+  "summary_zone": "In your time zone: {zone}",
+  "summary_hour_value": "{hour}:00",
+  "summary_use_zone": "Use this browser's time zone ({zone})",
+  "action_summary_set": "Morning summary set"
 }
