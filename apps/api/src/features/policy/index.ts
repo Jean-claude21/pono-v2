@@ -35,8 +35,6 @@ export const CRITERIA = {
   bypass_allowed: { kind: 'boolean', default: true },
   /** How many attempts the night routine makes on a task before handing it back. */
   max_attempts: { kind: 'number', min: 1, max: 5, default: 3 },
-  /** Minutes of sandbox the night routine may use, per project and per night. */
-  night_minutes: { kind: 'number', min: 10, max: 240, default: 60 },
   /** The assistant may add tasks and signals from its other sources (Linear, Notion…). */
   external_sources: { kind: 'boolean', default: true },
 } as const satisfies Record<string, Criterion>;

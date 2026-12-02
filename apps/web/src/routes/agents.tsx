@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { Card, Icon, PageHead, StateDot } from '@/features/shell/ui';
 import { ConnectAgent } from '@/features/start/Start';
+import { RoutineCard } from '@/features/tasks/Tasks';
 import { api, useApi } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -118,6 +119,8 @@ function Agents() {
       <Card title={m.agents_connect_title()} icon="plug">
         <ConnectAgent />
       </Card>
+
+      <RoutineCard />
 
       <Card
         title={m.agents_linked({ count: String(agents.length) })}

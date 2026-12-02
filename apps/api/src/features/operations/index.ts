@@ -8,6 +8,7 @@ import { readUsage, type UsageDeps } from '../usage/index.js';
 import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
 import { visitsSignals } from '../analytics/index.js';
+import { dependencySignals } from '../tasks/index.js';
 import type { SiteAnalytics } from '../analytics/ports.js';
 
 /** Sends a short message to people (D-018). The provider id is an opaque adapter id. */
@@ -162,6 +163,9 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
         await visitsSignals({ ...deps, analytics: deps.analytics }, actor).catch(
           () => report.failures++,
         );
+      // Once a day, at 6 UTC too (056): the code host's security alerts on the dependencies.
+      if (deps.now().getUTCHours() === 6)
+        await dependencySignals(deps, actor).catch(() => report.failures++);
       report.rolledBack += (await autoRollback(deps, actor)).length;
       report.notified += await notifyAlerts(deps, id);
     } catch (error) {

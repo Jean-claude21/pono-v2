@@ -146,35 +146,35 @@ describe('the rules of the game (055)', () => {
     const operator = await signIn(t, 'operator');
     const w = await workshop();
     // Imposed at Pono's own default, so the other test files keep their behaviour.
-    const imposed = await call(t, operator, '/v1/admin/policy/night_minutes', {
+    const imposed = await call(t, operator, '/v1/admin/policy/max_attempts', {
       method: 'PUT',
-      body: { value: 60, locked: true },
+      body: { value: 3, locked: true },
     });
     expect(imposed.status).toBe(204);
     try {
       const entry = (await (await call(t, w.cookie, '/v1/policy')).json()).criteria.find(
-        (c: { key: string }) => c.key === 'night_minutes',
+        (c: { key: string }) => c.key === 'max_attempts',
       );
-      expect(entry).toMatchObject({ value: 60, source: 'operator', locked: true });
-      const refused = await call(t, w.cookie, '/v1/policy/night_minutes', {
+      expect(entry).toMatchObject({ value: 3, source: 'operator', locked: true });
+      const refused = await call(t, w.cookie, '/v1/policy/max_attempts', {
         method: 'PUT',
-        body: { value: 30 },
+        body: { value: 2 },
       });
       expect(refused.status).toBe(403);
       expect((await refused.json()).error.code).toBe('policy.locked');
       // A person is not the operator.
       expect(
         (
-          await call(t, w.cookie, '/v1/admin/policy/night_minutes', {
+          await call(t, w.cookie, '/v1/admin/policy/max_attempts', {
             method: 'PUT',
-            body: { value: 10, locked: true },
+            body: { value: 1, locked: true },
           })
         ).status,
       ).toBe(403);
     } finally {
-      await call(t, operator, '/v1/admin/policy/night_minutes', {
+      await call(t, operator, '/v1/admin/policy/max_attempts', {
         method: 'PUT',
-        body: { value: 60, locked: false },
+        body: { value: 3, locked: false },
       });
     }
   });

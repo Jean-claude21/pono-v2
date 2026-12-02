@@ -1193,3 +1193,30 @@ grisé, avec sa raison.
 **Prouvé** : 7 tests sur une vraie base (valeurs refusées hors bornes, choix séparés entre deux
 comptes, verrou de l'exploitant, « Sans validation » fermé de bout en bout, ordre des consignes
 remises à l'IA), écrans vérifiés sur ordinateur, téléphone et en sombre.
+
+## D-066 — Les tâches et la routine de nuit (056, 5.0c et 5.1 à 5.3)
+
+**Tranché le 2026-12-02.**
+
+- **Les tâches sont les issues « pono » du dépôt.** La personne les écrit, les classe (échéance du
+  jalon) et les ferme sur GitHub ou dans la console. Pono ne garde que l'exécution (`task_runs` :
+  essais, dernière issue, note, rendue ou non). Les issues sont lues quand la routine ou la console
+  les demande : ni webhook ni interrogation, la base dort.
+- **La routine est celle de l'assistant** (tâche planifiée), jamais un serveur de Pono. Pono donne le
+  texte à coller (Connexions → Tes IA), écrit avec ses vrais outils.
+- **`next_task`** : une tâche par projet et par nuit (12 h), les projets l'un après l'autre (le moins
+  récemment travaillé d'abord), dans chaque projet la plus proche échéance puis la plus ancienne.
+- **`report_attempt`** : done, failed ou blocked, avec une note écrite sur l'issue. Bloquée, ou à
+  court d'essais (réglage « Essais par tâche », 3 par défaut), la tâche est rendue à la personne avec
+  un signal ; seule la personne la redonne à la routine.
+- **`add_task` et `add_signal`** nomment leur source. « chat » (la personne l'a demandé) passe
+  toujours ; une autre source (Linear, Notion, un mail…) seulement si le réglage « Tâches et signaux
+  venus d'ailleurs » est ouvert.
+- **Les alertes de sécurité du dépôt** (Dependabot), hautes et critiques, deviennent des signaux une
+  fois par jour à 6 h UTC ; une alerte fermée ferme son signal.
+- **Retiré** : le réglage « minutes de sandbox par nuit ». Pono ne peut pas le mesurer honnêtement
+  côté assistant ; un réglage qui n'agit sur rien n'est pas affiché ni gardé.
+
+**Prouvé** : 8 tests sur une vraie base (ordre, une par projet, essais puis rendue avec signal et
+commentaire, redonnée par la personne, sources refusées quand fermées, alertes levées puis fermées),
+et en production sur un vrai dépôt GitHub.

@@ -73,7 +73,8 @@ import {
 import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
-import { listSignals } from '../signals/index.js';
+import { listSignals, raiseSignal } from '../signals/index.js';
+import { addTask, nextTask, reportAttempt } from '../tasks/index.js';
 import { generalInstructions, policyOf } from '../policy/index.js';
 import { readErrors, type ErrorTracker } from '../errors/index.js';
 import {
@@ -143,6 +144,9 @@ mobile) and fix its findings before showing the person. Answers often carry next
 When the person asks where they stand or what is waiting, call whats_waiting. When you start on a
 project, call get_capabilities: use only the services whose guide is on, and follow the person's
 instructions before your own habits; list_signals says what came back from their services.
+When a scheduled routine starts you (the night work), loop on next_task until it answers none,
+ending every task with report_attempt; when the person asks for something to be done later, or
+your other sources hold a task for one of their projects, add_task with its source.
 
 Never install a browser or a tool to look at the page, and never build an address yourself: the
 only addresses you give are the ones Pono answers (previewUrl, share_preview, productionUrl). When a
@@ -1148,6 +1152,117 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
+    'next_task',
+    {
+      description:
+        "For the person's scheduled routine (the night work): the next task to work on, across their projects. One task per project per night, the earliest due first; the task is the project's issue labelled « pono », with its number, title and body. Then: get_capabilities on its project and follow the instructions, work in the sandbox, verify, push and propose_release, and always end with report_attempt. Answers task: null when nothing is left tonight: stop and summarise the night for the person.",
+      inputSchema: {},
+      annotations: act,
+    },
+    async () =>
+      acting(async () => {
+        const next = await nextTask(deps, actor);
+        return next
+          ? {
+              ...next,
+              next: `Work on ${next.task.project} #${next.task.number}. Close it in your commit message with « Closes #${next.task.number} ». End with report_attempt, whatever happens.`,
+            }
+          : { task: null, next: 'Nothing left tonight. Summarise the night for the person.' };
+      }),
+  );
+
+  server.registerTool(
+    'report_attempt',
+    {
+      description:
+        "How the attempt on a task went: done (pushed and proposed, waiting for the person's validation), failed (tried and did not succeed: the routine tries again another night, up to the person's limit), or blocked (it needs the person: a decision, a key, an access). The note, short and in the person's words, is written on the issue. A blocked task, or one out of attempts, goes back to the person.",
+      inputSchema: {
+        projectId: z.string(),
+        number: z.number().int().positive(),
+        outcome: z.enum(['done', 'failed', 'blocked']),
+        note: z.string().min(3).max(2000),
+      },
+      annotations: act,
+    },
+    async ({ projectId, number, outcome, note }) =>
+      acting(async () => {
+        const r = await reportAttempt(deps, actor, projectId, { number, outcome, note });
+        return {
+          ...r,
+          next: r.handedBack
+            ? 'Handed back to the person: tell them why in your summary. Call next_task.'
+            : 'Call next_task.',
+        };
+      }),
+  );
+
+  server.registerTool(
+    'add_task',
+    {
+      description:
+        'Adds a task to a project (an issue labelled « pono » on its repository), for the routine to take. source says where it comes from: chat (the person asked you now) or the name of your other source (linear, notion, jira, email…), with reference (its id or link) so the person can trace it. A source other than chat is refused when the person closed external sources in their rules. Never add a task the person did not ask for or that their instructions do not call for.',
+      inputSchema: {
+        projectId: z.string(),
+        title: z.string().min(3).max(200),
+        detail: z.string().max(6000).optional(),
+        source: z.string().min(2).max(60),
+        reference: z.string().max(200).optional(),
+      },
+      annotations: act,
+    },
+    async ({ projectId, title, detail, source, reference }) =>
+      acting(async () =>
+        addTask(deps, actor, projectId, {
+          title,
+          detail,
+          source: source === 'person' ? 'chat' : source,
+          reference,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'add_signal',
+    {
+      description:
+        "Brings back something worth the person's attention from one of your other sources (a customer complaint by email, a failing payment, a review): it joins Pono's signals, grouped by fingerprint (the same cause twice is one signal counted twice). Name the source; refused when the person closed external sources in their rules. A signal informs; to have something done, add_task.",
+      inputSchema: {
+        projectId: z.string().optional(),
+        title: z.string().min(3).max(300),
+        level: z.enum(['info', 'warn', 'bad']).default('warn'),
+        source: z.string().min(2).max(60),
+        fingerprint: z.string().min(1).max(150).optional(),
+        reference: z.string().max(200).optional(),
+      },
+      annotations: act,
+    },
+    async ({ projectId, title, level, source, fingerprint, reference }) =>
+      acting(async () =>
+        withOrganization(deps.pool, actor.organizationId, async (client) => {
+          if (projectId && !z.uuid().safeParse(projectId).success)
+            throw new AppError('project.not_found', 404, 'No such project.');
+          if (source !== 'chat' && (await policyOf(client)).external_sources.value === false)
+            throw new AppError(
+              'policy.external_off',
+              403,
+              'The person does not let signals come from other sources.',
+            );
+          const s = await raiseSignal(client, {
+            organizationId: actor.organizationId,
+            projectId: projectId ?? null,
+            source: source.toLowerCase(),
+            kind: 'external',
+            fingerprint: `external:${source.toLowerCase()}:${fingerprint ?? title.toLowerCase()}`,
+            title,
+            level,
+            detail: reference ? { reference } : {},
+          });
+          return { signal: s, next: 'The person sees it in Pono. To have it fixed, add_task.' };
+        }),
+      ),
+  );
+
+  server.registerTool(
     'list_templates',
     {
       description:
@@ -1575,7 +1690,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-02T02:00:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-02T12:00:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

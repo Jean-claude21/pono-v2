@@ -26,11 +26,13 @@ export interface PolicyEntry {
 
 /**
  * What each criterion is called and what it means, for the person. Only the criteria Pono already
- * applies are shown: the night routine's ones appear with the routine (056), never before.
+ * applies are shown.
  */
 const TEXT: Record<string, [() => string, () => string]> = {
   critical_flaws: [m.rule_critical_flaws, m.rule_critical_flaws_help],
   bypass_allowed: [m.rule_bypass_allowed, m.rule_bypass_allowed_help],
+  max_attempts: [m.rule_max_attempts, m.rule_max_attempts_help],
+  external_sources: [m.rule_external_sources, m.rule_external_sources_help],
 };
 const shown = <T extends { key: string }>(list: T[]) => list.filter((c) => c.key in TEXT);
 const OPTION: Record<string, () => string> = {

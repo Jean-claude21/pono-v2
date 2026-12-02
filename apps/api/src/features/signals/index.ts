@@ -10,7 +10,15 @@ import { AppError } from '../../platform/errors.js';
  * Everything is visible; only what needs a decision reaches the person (the inbox, the summary).
  */
 
-export type SignalKind = 'error' | 'uptime' | 'visits_drop' | 'deploy_failed' | 'usage';
+export type SignalKind =
+  | 'error'
+  | 'uptime'
+  | 'visits_drop'
+  | 'deploy_failed'
+  | 'usage'
+  | 'dependency'
+  | 'task'
+  | 'external';
 export type SignalLevel = 'info' | 'warn' | 'bad';
 
 export interface NewSignal {
