@@ -133,10 +133,33 @@ describe('Pono over MCP (phase 3)', () => {
     expect(tools.map((x) => x.name)).toEqual(
       expect.arrayContaining(['find_project', 'resume_project', 'launch_project', 'read_usage']),
     );
-    expect(tools.find((x) => x.name === 'list_projects')!.annotations?.readOnlyHint).toBe(true);
+    expect(tools.find((x) => x.name === 'find_project')!.annotations?.readOnlyHint).toBe(true);
     expect(tools.find((x) => x.name === 'launch_project')!.annotations?.readOnlyHint).toBe(false);
-    const { body } = await tool(client, 'list_projects');
-    expect(body).toHaveLength(2);
+    // Fewer, better tools (058): find_project without a name lists the workshop.
+    const { body } = await tool(client, 'find_project');
+    expect(body.projects).toHaveLength(2);
+    const names = tools.map((x) => x.name);
+    expect(names.length).toBeLessThanOrEqual(53);
+    for (const gone of [
+      'list_projects',
+      'preview_screenshot',
+      'get_network',
+      'list_backups',
+      'project_map',
+      'list_skills',
+      'get_skill_file',
+      'install_skills',
+      'move_file',
+      'delete_file',
+      'undo_edit',
+      'wake_server',
+      'sleep_server',
+      'refresh_project',
+      'refresh_usage',
+    ])
+      expect(names).not.toContain(gone);
+    // Every tool says what it is for, and the read-only ones say so to the host.
+    for (const x of tools) expect(x.description!.length).toBeGreaterThan(30);
     await client.close();
   });
 

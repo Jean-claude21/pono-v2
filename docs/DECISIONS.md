@@ -1240,3 +1240,40 @@ et en production sur un vrai dépôt GitHub.
 
 **Prouvé** : 3 tests sur une vraie base (fuseau et heures calmes, ordre du résumé, envoi une seule
 fois et seulement avec du contenu), écrans vérifiés sur ordinateur et téléphone.
+
+## D-068 — Moins d'outils MCP, et meilleurs (058, phase 6)
+
+**Tranché le 2026-12-02.**
+
+De 66 à 53 outils, sans capacité perdue. Une IA lit la liste entière à chaque connexion : moins de
+noms, c'est moins de place prise et moins d'hésitations entre deux outils voisins.
+
+| Avant                              | Maintenant                                          |
+| ---------------------------------- | --------------------------------------------------- |
+| `list_projects`                    | `find_project` sans nom ni dépôt                    |
+| `preview_screenshot`               | `review_design` avec `device` `desktop` ou `mobile` |
+| `get_network`, `list_backups`      | `list_servers` avec un `projectId`                  |
+| `project_map`                      | `list_files` avec `map: true`                       |
+| `list_skills`, `get_skill_file`    | `get_skill` sans nom, ou avec un nom et un `path`   |
+| `install_skills`                   | fait par `start_dev` et `pull_changes`              |
+| `move_file`, `delete_file`         | `apply_patch` (`Move to`, `Delete File`)            |
+| `undo_edit`                        | `edit_file` avec `undo: true`                       |
+| `wake_server`, `sleep_server`      | `set_server` avec `awake`                           |
+| `refresh_project`, `refresh_usage` | `refresh`, avec ou sans `projectId`                 |
+
+- On ne fusionne jamais un outil qui lit avec un outil qui agit : l'annotation « lecture seule »
+  reste vraie, et l'IA d'une personne en lecture seule garde tous ses outils de lecture.
+- Les noms très cités par les consignes, les skills et les intégrations restent (`start_dev`,
+  `dev_status`, `pull_changes`, `edit_file`…).
+- Pas d'alias des anciens noms : `TOOLS_CHANGED_AT` avance, et la console dit aux IA déjà reliées de
+  relire la liste (040).
+
+**Prouvé** : les tests vérifient que les anciens noms ont disparu, que `find_project` liste
+l'atelier, que `get_skill` sert la liste, la skill et ses fichiers, et que `edit_file` annule et
+`list_files` cartographie ; suite complète verte (354 tests).
+
+## Protection de `dev` et `main` (2026-12-02)
+
+Une règle GitHub « CI verte avant fusion » couvre `dev` et `main` : fusion par PR seulement, job
+`check` vert obligatoire, ni force push ni suppression. Elle fait suite à une fusion faite pendant
+une panne des déclenchements de GitHub Actions : la règle rend cette erreur impossible.

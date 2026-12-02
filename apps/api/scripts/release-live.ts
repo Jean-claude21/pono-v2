@@ -56,9 +56,9 @@ async function tool<T = Record<string, unknown>>(name: string, args: Record<stri
 }
 
 const found = await tool<{ projects?: { id: string; name: string }[] } | { id: string }[]>(
-  'list_projects',
+  'find_project',
 );
-const list = Array.isArray(found.body) ? found.body : [];
+const list = Array.isArray(found.body) ? found.body : (found.body.projects ?? []);
 const project = (list as { id: string; name: string; server_id?: string }[]).find(
   (p) => p.name === PROJECT,
 );
@@ -67,20 +67,20 @@ const projectId = project!.id;
 log('project', projectId);
 
 const refreshed = await tool<{ server_id?: string; release_mode?: string; server_status?: string }>(
-  'refresh_project',
+  'refresh',
   { projectId },
 );
 const mode = refreshed.body.release_mode ?? 'ask';
 if (refreshed.body.server_status !== 'running' && refreshed.body.server_id) {
-  const woken = await tool('wake_server', { serverId: refreshed.body.server_id });
-  if (woken.error) fail('wake_server', woken.body);
+  const woken = await tool('set_server', { serverId: refreshed.body.server_id, awake: true });
+  if (woken.error) fail('set_server', woken.body);
 }
 const dev = await tool<{ phase?: string }>('start_dev', { projectId });
 if (dev.error) fail('start_dev', dev.body);
 log('dev', dev.body.phase);
 
-const shot = await tool('preview_screenshot', { projectId, device: 'mobile' });
-if (shot.error || !shot.image) fail('preview_screenshot', shot.body);
+const shot = await tool('review_design', { projectId, device: 'mobile' });
+if (shot.error || !shot.image) fail('review_design', shot.body);
 log('capture by Pono', 'image received');
 
 const fake = `AKIA${'PONOTESTFAKE0000'}`;
@@ -95,7 +95,12 @@ const refused = await tool<{ pushed: boolean; findings?: unknown[] }>('push_chan
 });
 if (refused.body.pushed !== false || !refused.body.findings?.length)
   fail('secret guard', refused.body);
-await tool('delete_file', { projectId, path: 'src/pono-live-guard.ts' });
+await tool('apply_patch', {
+  projectId,
+  patch: ['*** Begin Patch', '*** Delete File: src/pono-live-guard.ts', '*** End Patch'].join(
+    String.fromCharCode(10),
+  ),
+});
 log('secret guard', 'fake key refused before the push');
 
 async function shipOnce(n: number) {
