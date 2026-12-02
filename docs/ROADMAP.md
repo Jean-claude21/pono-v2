@@ -241,4 +241,5 @@ Choix tranchés : routine à 2 h, résumé à 8 h ; tâches sur GitHub, exécuti
 courriel puis WhatsApp ; 3 essais par tâche ; erreurs de Pono dans GlitchTip.
 
 Avancement : phase 5 codée et en production (055 règles, 056 tâches et routine, 057 nuit et
-matin ; reste l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP allégés (D-068).
+matin, 059 surveillance après mise en ligne et signal devenu tâche, 060 fermer un signal ; reste
+l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP allégés (D-068).
