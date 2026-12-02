@@ -1,3 +1,5 @@
+import { parse as parseYaml } from 'yaml';
+
 /**
  * The release guards (D-006): secrets, migrations, preview, and the template's demonstration (035). Pure: they read a change, they never
  * keep a secret's value. A guard answers passed or failed, with findings that name file and line.
@@ -277,6 +279,8 @@ export function nextStep(v: Verdict, mode: ReleaseMode): 'refused' | 'waiting' |
 export interface LockedPackage {
   name: string;
   version: string;
+  /** Installed only for development (a build tool, a test runner): it never ships with the site. */
+  dev?: boolean;
 }
 
 export interface Advisory extends LockedPackage {
@@ -295,26 +299,97 @@ export interface VulnerabilityDatabase {
 /** The lockfiles read, in this order, at the proposal's head. */
 export const LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock'] as const;
 
+/**
+ * What production installs from a pnpm lockfile (v6 to v9): every package reachable from the
+ * importers' dependencies and optional dependencies, never from their dev dependencies only. As
+ * `name@version` keys; null when the file does not read (then nothing is taken for development).
+ */
+export function pnpmProductionKeys(content: string): Set<string> | null {
+  type Deps = Record<string, string | { version?: string }>;
+  type Node = { dependencies?: Deps; optionalDependencies?: Deps } | null;
+  let lock: {
+    importers?: Record<string, Node>;
+    packages?: Record<string, Node>;
+    snapshots?: Record<string, Node>;
+    dependencies?: Deps;
+    optionalDependencies?: Deps;
+  } | null;
+  try {
+    lock = parseYaml(content) as typeof lock;
+  } catch {
+    return null;
+  }
+  if (!lock || typeof lock !== 'object') return null;
+  // No root to start from: nothing can be told apart, nothing is taken for development.
+  if (
+    !lock.importers &&
+    !lock.dependencies &&
+    !lock.optionalDependencies &&
+    !('devDependencies' in lock)
+  )
+    return null;
+  const graph = lock.snapshots ?? lock.packages ?? {};
+  // `/name@1.0.0(peer@2)` → `name@1.0.0`
+  const bare = (key: string) => key.replace(/^\//, '').replace(/\(.*$/, '');
+  const child = (name: string, spec: string | { version?: string }): string | null => {
+    const v = typeof spec === 'string' ? spec : (spec?.version ?? '');
+    if (!v || v.startsWith('link:') || v.startsWith('file:')) return null;
+    const key = v.startsWith('npm:') ? v.slice(4) : `${name}@${v}`;
+    return key in graph ? key : `/${key}` in graph ? `/${key}` : key;
+  };
+  const prod = new Set<string>();
+  const queue: string[] = [];
+  const visit = (deps: Deps | undefined) => {
+    for (const [name, spec] of Object.entries(deps ?? {})) {
+      const key = child(name, spec);
+      if (key && !prod.has(bare(key))) {
+        prod.add(bare(key));
+        queue.push(key);
+      }
+    }
+  };
+  const importers: Record<string, Node> = lock.importers ?? { '.': lock };
+  for (const imp of Object.values(importers)) {
+    visit(imp?.dependencies);
+    visit(imp?.optionalDependencies);
+  }
+  while (queue.length) {
+    const node = graph[queue.pop()!];
+    visit(node?.dependencies);
+    visit(node?.optionalDependencies);
+  }
+  return prod;
+}
+
 /** The exact packages a lockfile installs (npm v1 to v3, pnpm v6 to v9, yarn v1), without duplicates. */
 export function lockedPackages(path: string, content: string): LockedPackage[] {
   const seen = new Map<string, LockedPackage>();
-  const add = (name: string, version: string) => {
+  const add = (name: string, version: string, dev = false) => {
     if (!name || !/^\d/.test(version)) return;
-    seen.set(`${name}@${version}`, { name, version });
+    // Development only when every place that lists it says so.
+    const key = `${name}@${version}`;
+    const prev = seen.get(key);
+    const both = dev && (!prev || prev.dev === true);
+    seen.set(key, { name, version, ...(both ? { dev: true } : {}) });
   };
   if (path.endsWith('package-lock.json')) {
     try {
       const lock = JSON.parse(content) as {
-        packages?: Record<string, { version?: string; link?: boolean }>;
+        packages?: Record<string, { version?: string; link?: boolean; dev?: boolean }>;
         dependencies?: Record<string, { version?: string; dependencies?: unknown }>;
       };
       for (const [key, value] of Object.entries(lock.packages ?? {})) {
         if (!key || value.link || !value.version) continue;
-        add(key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length), value.version);
+        add(
+          key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length),
+          value.version,
+          value.dev === true,
+        );
       }
-      const walk = (deps: Record<string, { version?: string; dependencies?: unknown }> = {}) => {
+      type V1 = Record<string, { version?: string; dev?: boolean; dependencies?: unknown }>;
+      const walk = (deps: V1 = {}) => {
         for (const [name, value] of Object.entries(deps)) {
-          if (value.version) add(name, value.version);
+          if (value.version) add(name, value.version, value.dev === true);
           walk(value.dependencies as typeof deps);
         }
       };
@@ -329,6 +404,8 @@ export function lockedPackages(path: string, content: string): LockedPackage[] {
       .slice(block.index)
       .matchAll(/^ {2}'?\/?((?:@[^@/\s']+\/)?[^@/\s'(]+)@([^(:'\s]+)/gm))
       add(m[1]!, m[2]!);
+    const prod = pnpmProductionKeys(content);
+    if (prod) for (const p of seen.values()) if (!prod.has(`${p.name}@${p.version}`)) p.dev = true;
   } else if (path.endsWith('yarn.lock')) {
     for (const m of content.matchAll(
       /^"?((?:@[^@\s"/]+\/)?[^@\s",]+)@[^\n]*:\n\s+version:? "?([^"\n]+)"?/gm,
@@ -339,13 +416,17 @@ export function lockedPackages(path: string, content: string): LockedPackage[] {
 }
 
 /**
- * Known flaws in the packages the proposal installs (051). A critical flaw fails the guard (it
- * refuses in Auto, warns elsewhere, see `verdict`); a high one is shown without failing. When the
- * database cannot be reached, the guard passes and says it did not check: an outage never blocks.
+ * Known flaws in the packages the proposal installs (051). A critical flaw in what production
+ * installs fails the guard (it refuses in Auto, warns elsewhere, see `verdict`); in a development
+ * tool only, it is shown without failing (061, D-071): it never ships with the site. A malicious
+ * package fails everywhere, development included: it runs during the build, near the keys. A high
+ * flaw is shown without failing. When the database cannot be reached, the guard passes and says it
+ * did not check: an outage never blocks.
  */
 export function dependenciesGuard(
   lockfile: string | null,
   advisories: Advisory[] | null,
+  packages: LockedPackage[] = [],
 ): GuardResult {
   if (!lockfile) return { guard: 'dependencies', passed: true, findings: [] };
   if (!advisories)
@@ -354,10 +435,15 @@ export function dependenciesGuard(
       passed: true,
       findings: [{ code: 'dependencies.unchecked', file: lockfile }],
     };
+  const devOnly = new Set(packages.filter((p) => p.dev).map((p) => `${p.name}@${p.version}`));
+  const isDev = (a: Advisory) => a.dev === true || devOnly.has(`${a.name}@${a.version}`);
   const malicious = advisories.filter((a) => a.malicious);
-  const critical = advisories.filter((a) => a.severity === 'critical' && !a.malicious);
-  const high = advisories.filter((a) => a.severity === 'high');
-  const line = (a: Advisory) => `${a.name}@${a.version} (${a.id})`;
+  const flaws = advisories.filter((a) => !a.malicious);
+  const critical = flaws.filter((a) => a.severity === 'critical' && !isDev(a));
+  const criticalDev = flaws.filter((a) => a.severity === 'critical' && isDev(a));
+  const high = flaws.filter((a) => a.severity === 'high');
+  const line = (a: Advisory) =>
+    `${a.name}@${a.version} (${a.id})${isDev(a) ? ' · development only' : ''}`;
   return {
     guard: 'dependencies',
     passed: critical.length === 0 && malicious.length === 0,
@@ -368,6 +454,9 @@ export function dependenciesGuard(
       ...critical
         .slice(0, 10)
         .map((a) => ({ code: 'dependencies.critical', file: lockfile, what: line(a) })),
+      ...criticalDev
+        .slice(0, 10)
+        .map((a) => ({ code: 'dependencies.critical_dev', file: lockfile, what: line(a) })),
       ...high
         .slice(0, 10)
         .map((a) => ({ code: 'dependencies.high', file: lockfile, what: line(a) })),

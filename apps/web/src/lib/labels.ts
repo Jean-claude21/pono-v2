@@ -94,6 +94,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'secrets.found': m.finding_secrets_found,
     'dependencies.malicious': m.finding_dependencies_malicious,
     'dependencies.critical': m.finding_dependencies_critical,
+    'dependencies.critical_dev': m.finding_dependencies_critical_dev,
     'dependencies.high': m.finding_dependencies_high,
     'dependencies.unchecked': m.finding_dependencies_unchecked,
     'secrets.env_file': m.finding_secrets_env_file,
