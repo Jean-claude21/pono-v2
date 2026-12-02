@@ -3,7 +3,9 @@ import { withOrganization, type Client, type Pool } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { ProviderError } from '../../platform/http.js';
 import type { Sealer } from '../../platform/secrets.js';
+import { capabilitiesOf } from '../capabilities/index.js';
 import { activeCredentials } from '../connections/index.js';
+import { raiseSignal, resolveSignal } from '../signals/index.js';
 import { record } from '../journal/index.js';
 import { projectState, type LinkStatus } from './domain/state.js';
 import type { CodeHost, Deployment, HostedSite, Repository, WorkshopAdapters } from './ports.js';
@@ -162,6 +164,7 @@ export async function importProject(
 
 interface ProjectRow {
   id: string;
+  name: string;
   repository: string;
   hosting_provider: string | null;
   hosting_ref: string | null;
@@ -180,7 +183,7 @@ export async function refreshProject(
 ): Promise<void> {
   const project = await withOrganization(deps.pool, actor.organizationId, async (client) => {
     const { rows } = await client.query<ProjectRow>(
-      'SELECT id, repository, hosting_provider, hosting_ref, production_url, last_commit_at, state, state_reason, link_status FROM projects WHERE id = $1',
+      'SELECT id, name, repository, hosting_provider, hosting_ref, production_url, last_commit_at, state, state_reason, link_status FROM projects WHERE id = $1',
       [projectId],
     );
     return rows[0];
@@ -251,6 +254,7 @@ export async function refreshProject(
       [projectId, productionUrl, link, lastCommitAt, state, reason],
     );
     await saveDeployments(client, actor.organizationId, projectId, deployments);
+    await watchProduction(client, actor.organizationId, project, { link, latestProduction });
     // The periodic reading journals only what changed: a person's own refresh always shows.
     const changed =
       state !== project.state || reason !== project.state_reason || link !== project.link_status;
@@ -264,6 +268,54 @@ export async function refreshProject(
       detail: { state, reason, link },
     });
   });
+}
+
+/**
+ * Watching after a release (059, D-069): what the hourly reading saw becomes a signal, where the
+ * person lets their hosting signal. A production that does not answer is urgent; a failed build is
+ * a warning (the previous one still serves). Each closes by itself once its cause is gone.
+ */
+async function watchProduction(
+  client: Client,
+  organizationId: string,
+  project: ProjectRow,
+  seen: { link: LinkStatus; latestProduction: Deployment | null },
+): Promise<void> {
+  const provider = project.hosting_provider;
+  const cap = provider
+    ? (await capabilitiesOf(client, project.id)).find(
+        (c) => c.provider === provider || c.provider.startsWith(`${provider}-`),
+      )
+    : undefined;
+  const watch = cap ? cap.signal : true;
+  const source = provider ?? 'pono';
+  const down = `uptime:${project.id}`;
+  if (watch && seen.link === 'down')
+    await raiseSignal(client, {
+      organizationId,
+      projectId: project.id,
+      source,
+      kind: 'uptime',
+      fingerprint: down,
+      title: `${project.name}: production does not answer`,
+      level: 'bad',
+      detail: { project: project.name },
+    });
+  else if (!watch || seen.link === 'up') await resolveSignal(client, down);
+  const failed = `deploy_failed:${project.id}`;
+  const last = seen.latestProduction;
+  if (watch && last?.status === 'failed')
+    await raiseSignal(client, {
+      organizationId,
+      projectId: project.id,
+      source,
+      kind: 'deploy_failed',
+      fingerprint: failed,
+      title: `${project.name}: the last production build failed`,
+      level: 'warn',
+      detail: { project: project.name, commit: last.commitSha?.slice(0, 7) ?? null },
+    });
+  else if (!watch || last?.status === 'succeeded') await resolveSignal(client, failed);
 }
 
 async function saveDeployments(

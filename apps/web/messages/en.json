@@ -1150,7 +1150,7 @@
   "task_detail_label": "Details (optional)",
   "routine_title": "Night routine",
   "routine_intro": "Your AI works while you sleep: it takes your tasks one by one, verifies, proposes the release, and hands back what blocks it. Nothing goes to production without your validation.",
-  "routine_prompt": "Pono night routine. Use the Pono connector, without asking me anything.\n\n1. Call next_task. If nothing is left, go to step 6.\n2. Call get_capabilities on the task's project and follow my instructions.\n3. Start the project's sandbox (start_dev), do the work, then call verify.\n4. If verify is green: push_changes, then propose_release with a summary in plain words. You never validate a release.\n5. Call report_attempt (done, failed or blocked) with a short note. Go back to step 1.\n6. Summarise the night in a few lines: what waits for my validation, what was handed back to me and why. Call whats_waiting so nothing is missed.",
+  "routine_prompt": "Pono night routine. Use the Pono connector, without asking me anything.\n\n1. Call list_signals. For each open signal without a task (no detail.task), read my instructions (get_capabilities): if they say to act on that kind of return, add the task with add_task and its signalId. Otherwise leave it: I see it in Pono.\n2. Call next_task. If nothing is left, go to step 7.\n3. Call get_capabilities on the task's project and follow my instructions.\n4. Start the project's sandbox (start_dev), do the work, then call verify.\n5. If verify is green: push_changes, then propose_release with a summary in plain words. You never validate a release.\n6. Call report_attempt (done, failed or blocked) with a short note. Go back to step 2.\n7. Summarise the night in a few lines: what waits for my validation, what was handed back to me and why. Call whats_waiting so nothing is missed.",
   "routine_copy": "Copy the routine",
   "routine_where": "Paste it into a scheduled task of your assistant (tried with Claude), every night, for example at 2 am.",
   "routine_foot": "Attempts per task and accepted sources are set in Account → Rules.",
@@ -1178,5 +1178,9 @@
   "summary_zone": "In your time zone: {zone}",
   "summary_hour_value": "{hour}:00",
   "summary_use_zone": "Use this browser's time zone ({zone})",
-  "action_summary_set": "Morning summary set"
+  "action_summary_set": "Morning summary set",
+  "signal_uptime": "{project}: production does not answer",
+  "signal_deploy_failed": "{project}: the last production build failed",
+  "task_source_chat": "asked in the chat",
+  "task_source_signal": "from a signal"
 }

@@ -6,6 +6,15 @@ import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
 
 /**
+ * Where each switch acts (059): « guide » where the AI reads the service (visits, errors), « signal »
+ * where Pono watches it (visits, errors, hosting). A switch that would act on nothing is not shown.
+ */
+const GUIDES = new Set(['analytics', 'errors']);
+const SIGNALS = new Set(['analytics', 'errors', 'hosting']);
+const acts = (use: 'guide' | 'signal', kind: string) =>
+  (use === 'guide' ? GUIDES : SIGNALS).has(kind);
+
+/**
  * Activatable tools (052): what the person lets Pono do with each connected service. « Guide »: the
  * AI may read it to orient its work. « Signal »: a change in it raises a signal. Their instructions
  * say how to handle what comes back; Pono hands them to the AI as a skill.
@@ -30,22 +39,26 @@ export function ConnectionUses({
   const id = `uses-${connection.id}`;
   return (
     <div className="uses">
-      <Toggle
-        id={`${id}-guide`}
-        on={connection.uses.guide}
-        busy={busy}
-        label={m.uses_guide()}
-        help={m.uses_guide_help()}
-        onToggle={() => put({ guide: !connection.uses.guide })}
-      />
-      <Toggle
-        id={`${id}-signal`}
-        on={connection.uses.signal}
-        busy={busy}
-        label={m.uses_signal()}
-        help={m.uses_signal_help()}
-        onToggle={() => put({ signal: !connection.uses.signal })}
-      />
+      {acts('guide', connection.kind) && (
+        <Toggle
+          id={`${id}-guide`}
+          on={connection.uses.guide}
+          busy={busy}
+          label={m.uses_guide()}
+          help={m.uses_guide_help()}
+          onToggle={() => put({ guide: !connection.uses.guide })}
+        />
+      )}
+      {acts('signal', connection.kind) && (
+        <Toggle
+          id={`${id}-signal`}
+          on={connection.uses.signal}
+          busy={busy}
+          label={m.uses_signal()}
+          help={m.uses_signal_help()}
+          onToggle={() => put({ signal: !connection.uses.signal })}
+        />
+      )}
       <details className="fold small-fold">
         <summary>
           <Icon name="chevron" />
@@ -153,26 +166,28 @@ export function ProjectServices({ projectId }: Readonly<{ projectId: string }>) 
                 {c.overridden && <span className="tag">{m.project_services_own()}</span>}
               </div>
               <div className="row mt-sm" style={{ gap: 12, flexWrap: 'wrap' }}>
-                {(['guide', 'signal'] as const).map((use) => (
-                  <label key={use} className="small soft row" style={{ gap: 6 }}>
-                    {use === 'guide' ? m.uses_guide() : m.uses_signal()}
-                    <select
-                      value={choiceOf(c.own[use])}
-                      disabled={busy}
-                      onChange={(e) =>
-                        put(c.provider, { [use]: valueOf(e.target.value as Choice) })
-                      }
-                    >
-                      <option value="account">
-                        {m.project_services_account({
-                          value: c.account[use] ? m.uses_on() : m.uses_off(),
-                        })}
-                      </option>
-                      <option value="on">{m.uses_on()}</option>
-                      <option value="off">{m.uses_off()}</option>
-                    </select>
-                  </label>
-                ))}
+                {(['guide', 'signal'] as const)
+                  .filter((use) => acts(use, c.kind))
+                  .map((use) => (
+                    <label key={use} className="small soft row" style={{ gap: 6 }}>
+                      {use === 'guide' ? m.uses_guide() : m.uses_signal()}
+                      <select
+                        value={choiceOf(c.own[use])}
+                        disabled={busy}
+                        onChange={(e) =>
+                          put(c.provider, { [use]: valueOf(e.target.value as Choice) })
+                        }
+                      >
+                        <option value="account">
+                          {m.project_services_account({
+                            value: c.account[use] ? m.uses_on() : m.uses_off(),
+                          })}
+                        </option>
+                        <option value="on">{m.uses_on()}</option>
+                        <option value="off">{m.uses_off()}</option>
+                      </select>
+                    </label>
+                  ))}
               </div>
             </li>
           ))}
@@ -205,6 +220,9 @@ function titleOf(s: SignalView): string {
       project: String(s.detail.project ?? ''),
       number: String(s.detail.number),
     });
+  if (s.kind === 'uptime') return m.signal_uptime({ project: String(s.detail.project ?? '') });
+  if (s.kind === 'deploy_failed')
+    return m.signal_deploy_failed({ project: String(s.detail.project ?? '') });
   if (s.kind === 'dependency' && typeof s.detail.package === 'string')
     return m.signal_dependency({
       project: String(s.detail.project ?? ''),
