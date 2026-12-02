@@ -1,0 +1,560 @@
+<title>Chemin et remise Pono</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600;700&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: stacked frames, each a window onto the surface it would live in (address bar = route).
+   The path is a two-lane diagram: top lane = the person's own accounts, bottom lane = what Pono holds.
+   Pono system: achromatic, hairlines, colour only states a condition. */
+:root {
+  color-scheme: light;
+  --canvas: #f8f6f2;
+  --canvas-alt: #efece6;
+  --paper: #ffffff;
+  --paper-2: #fbfaf8;
+  --track: #ece9e3;
+  --ink: #15171a;
+  --ink-soft: #3c4248;
+  --ink-mute: #6b7279;
+  --hairline: #dcd8d0;
+  --hairline-strong: #cfcac0;
+  --healthy: #1d6b45;
+  --active: #2f5f9e;
+  --warning: #8a5a0e;
+  --failing: #a3261c;
+  --idle: #8a8f95;
+  --wash-healthy: rgb(29 107 69 / 7%);
+  --wash-warning: rgb(147 96 15 / 10%);
+  --wash-active: rgb(47 95 158 / 8%);
+  --lane-pono: #f1eee8;
+  --sans: "Inter Tight", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #131416; --canvas-alt: #1a1b1e; --paper: #1b1c1f; --paper-2: #202124; --track: #2a2c30;
+    --ink: #ecebe7; --ink-soft: #c2c2bf; --ink-mute: #9a9da2;
+    --hairline: #2b2d31; --hairline-strong: #3a3d42;
+    --healthy: #5fb183; --active: #7aa7e0; --warning: #d9a645; --failing: #e3715f; --idle: #6e7176;
+    --wash-healthy: rgb(95 177 131 / 12%); --wash-warning: rgb(217 166 69 / 12%); --wash-active: rgb(122 167 224 / 12%);
+    --lane-pono: #17181b;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #131416; --canvas-alt: #1a1b1e; --paper: #1b1c1f; --paper-2: #202124; --track: #2a2c30;
+  --ink: #ecebe7; --ink-soft: #c2c2bf; --ink-mute: #9a9da2;
+  --hairline: #2b2d31; --hairline-strong: #3a3d42;
+  --healthy: #5fb183; --active: #7aa7e0; --warning: #d9a645; --failing: #e3715f; --idle: #6e7176;
+  --wash-healthy: rgb(95 177 131 / 12%); --wash-warning: rgb(217 166 69 / 12%); --wash-active: rgb(122 167 224 / 12%);
+  --lane-pono: #17181b;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--canvas); color: var(--ink);
+  font-family: var(--sans); font-size: 16px; line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--ink); color: var(--canvas); }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--active); outline-offset: 2px; border-radius: 3px; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-size: 0.86em; }
+
+.wrap {
+  max-width: 1140px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 48px 72px;
+  display: grid; gap: 64px;
+}
+
+/* ── Intro ── */
+.intro { display: grid; gap: 14px; max-width: 70ch; }
+.intro h1 { margin: 0; font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.1; letter-spacing: -0.025em; font-weight: 700; text-wrap: balance; }
+.intro p { margin: 0; color: var(--ink-soft); }
+.note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--hairline-strong); border-radius: var(--r); background: var(--paper-2); color: var(--ink-soft); font-size: 0.92rem; }
+.note svg { flex: none; margin-top: 3px; }
+.toc { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 0.95rem; }
+.toc a { text-decoration: none; border-bottom: 1px solid var(--hairline-strong); }
+.toc a:hover { border-color: var(--ink); }
+
+.view { display: grid; gap: 18px; scroll-margin-top: 24px; }
+.view-head { display: grid; gap: 6px; max-width: 72ch; }
+.view-head h2 { margin: 0; font-size: 1.45rem; letter-spacing: -0.015em; line-height: 1.2; text-wrap: balance; }
+.view-head p { margin: 0; color: var(--ink-soft); }
+
+/* ── Window frame ── */
+.frame { border: 1px solid var(--hairline-strong); border-radius: 10px; overflow: hidden; background: var(--paper); box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 12px 32px -16px rgb(0 0 0 / 18%); }
+.bar { display: flex; align-items: center; gap: 12px; padding: 9px 14px; background: var(--canvas-alt); border-bottom: 1px solid var(--hairline); }
+.dots { display: flex; gap: 6px; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--hairline-strong); }
+.url { flex: 1; min-width: 0; font-family: var(--mono); font-size: 0.78rem; color: var(--ink-mute); background: var(--paper); border: 1px solid var(--hairline); border-radius: 5px; padding: 4px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Diagram ── */
+.diagram-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.diagram { display: block; width: 100%; min-width: 860px; height: auto; font-family: var(--sans); }
+.diagram .lane-mine { fill: var(--paper); stroke: var(--hairline); }
+.diagram .lane-pono { fill: var(--lane-pono); stroke: var(--hairline-strong); stroke-dasharray: 5 4; }
+.diagram .lane-label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--ink-mute); }
+.diagram .nbox { fill: var(--paper); stroke: var(--hairline-strong); stroke-width: 1; }
+.diagram .node.pono .nbox { fill: var(--paper-2); }
+.diagram .nicon { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.diagram .nt { font-size: 15px; font-weight: 700; fill: var(--ink); }
+.diagram .ns { font-size: 12.5px; font-weight: 600; fill: var(--ink-soft); }
+.diagram .ns.code { font-family: var(--mono); font-size: 11px; font-weight: 400; }
+.diagram .nf { font-size: 12px; fill: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.diagram .nf.more { fill: var(--ink-mute); font-style: italic; }
+.diagram .nstate { font-size: 11.5px; font-weight: 700; }
+.diagram .dot { fill: var(--idle); }
+.diagram .st-healthy .nbox { stroke: color-mix(in srgb, var(--healthy) 45%, var(--hairline-strong)); }
+.diagram .st-healthy .dot, .diagram .st-healthy .nstate { fill: var(--healthy); }
+.diagram .st-active .nbox { stroke: var(--active); stroke-width: 1.5; }
+.diagram .st-active .dot, .diagram .st-active .nstate { fill: var(--active); }
+.diagram .st-active .halo { fill: var(--wash-active); }
+.diagram .st-warning .nbox { stroke: var(--warning); stroke-width: 1.5; fill: color-mix(in srgb, var(--warning) 6%, var(--paper)); }
+.diagram .st-warning .dot, .diagram .st-warning .nstate { fill: var(--warning); }
+.diagram .st-warning .halo { fill: var(--wash-warning); }
+.diagram .halo { fill: transparent; }
+.diagram .gate .nbox { stroke: var(--ink); stroke-width: 1.5; }
+.diagram .edge { fill: none; stroke: var(--ink-mute); stroke-width: 1.5; }
+.diagram .edge.e-active { stroke: var(--active); stroke-dasharray: 6 5; }
+.diagram .edge.e-wait { stroke: var(--warning); stroke-dasharray: 3 5; }
+.diagram .edge.e-plain { stroke: var(--ink-soft); }
+.diagram .badge circle { fill: var(--ink); }
+.diagram .badge text.n { font-size: 11px; font-weight: 700; fill: var(--canvas); }
+.diagram .badge text.l { font-size: 12px; font-weight: 600; fill: var(--ink-soft); }
+.diagram .badge rect { fill: var(--paper); stroke: var(--hairline); }
+.diagram .holdbar rect { fill: var(--paper); stroke: var(--hairline-strong); }
+.diagram .holdbar text { font-size: 12.5px; fill: var(--ink-soft); }
+.diagram .holdbar text b, .diagram .holdbar .hb { font-weight: 700; fill: var(--ink); }
+.diagram .holdbar .sep { fill: var(--ink-mute); }
+.diagram .node.clickable { cursor: pointer; }
+.diagram .node.clickable:hover .nbox { stroke: var(--ink-mute); }
+.diagram .node.clickable:focus { outline: none; }
+.diagram .node.clickable:focus-visible .nbox { stroke: var(--active); stroke-width: 2; }
+.diagram .node.sel .nbox { stroke: var(--ink); stroke-width: 2; }
+.diagram .mk-plain { fill: var(--ink-soft); }
+.diagram .mk-done { fill: var(--ink-mute); }
+.diagram .mk-active { fill: var(--active); }
+.diagram .mk-wait { fill: var(--warning); }
+@media (prefers-reduced-motion: no-preference) {
+  .diagram .edge.e-active { animation: flow 1.2s linear infinite; }
+  .diagram .st-warning .halo { animation: breathe 2.6s cubic-bezier(.16,1,.3,1) infinite; }
+  @keyframes flow { to { stroke-dashoffset: -22; } }
+  @keyframes breathe { 50% { opacity: 0.25; } }
+}
+
+/* ── View 1 : public page ── */
+.public { padding: clamp(28px, 5vw, 52px) clamp(16px, 4vw, 44px); background: var(--canvas); display: grid; gap: 26px; }
+.public h3 { margin: 0; font-size: clamp(1.5rem, 3.4vw, 2.1rem); line-height: 1.15; letter-spacing: -0.02em; max-width: 24ch; text-wrap: balance; }
+.public .lede { margin: -12px 0 0; color: var(--ink-soft); max-width: 62ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 0.88rem; color: var(--ink-soft); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 22px; height: 14px; border-radius: 3px; border: 1px solid var(--hairline-strong); background: var(--paper); }
+.sw.pono { background: var(--lane-pono); border-style: dashed; }
+
+/* ── View 2 : project page ── */
+.console { display: grid; grid-template-columns: 190px minmax(0, 1fr); }
+.rail { border-right: 1px solid var(--hairline); padding: 18px 12px; display: grid; align-content: start; gap: 2px; font-size: 0.9rem; background: var(--paper-2); }
+.rail .brand { font-weight: 700; padding: 0 10px 14px; letter-spacing: -0.01em; }
+.rail a { text-decoration: none; padding: 6px 10px; border-radius: 5px; color: var(--ink-soft); }
+.rail a.on { background: var(--track); color: var(--ink); font-weight: 600; }
+.main { padding: 22px clamp(14px, 3vw, 28px) 26px; display: grid; gap: 18px; min-width: 0; }
+.crumb { font-size: 0.85rem; color: var(--ink-mute); }
+.ptitle { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 20px; }
+.ptitle h3 { margin: 0; font-size: 1.5rem; letter-spacing: -0.015em; }
+.tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--hairline); font-size: 0.9rem; overflow-x: auto; }
+.tabs span { padding: 0 0 9px; color: var(--ink-mute); white-space: nowrap; }
+.tabs span.on { color: var(--ink); border-bottom: 2px solid var(--ink); font-weight: 600; }
+.verdict { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; padding: 14px 16px; border-radius: var(--r); background: var(--wash-warning); border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); }
+.verdict p { margin: 0; }
+.verdict p b { color: var(--warning); }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { font: inherit; font-size: 0.88rem; font-weight: 600; padding: 7px 13px; border-radius: 6px; border: 1px solid var(--hairline-strong); background: var(--paper); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { border-color: var(--ink-mute); }
+.btn.primary { background: var(--ink); color: var(--canvas); border-color: var(--ink); }
+.btn.primary:hover { opacity: 0.88; }
+.canvas-box { border: 1px solid var(--hairline); border-radius: var(--r); background: var(--paper-2); padding: 10px; }
+.detail { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 18px; align-items: start; padding: 14px 16px; border: 1px solid var(--hairline); border-radius: var(--r); background: var(--paper); }
+.detail h4 { margin: 0; font-size: 1rem; }
+.detail p { margin: 0; color: var(--ink-soft); font-size: 0.92rem; grid-column: 1; }
+.detail .btns { grid-row: 1 / span 2; grid-column: 2; }
+.hint { font-size: 0.82rem; color: var(--ink-mute); }
+.src { font-size: 0.72rem; color: var(--ink-mute); border: 1px solid var(--hairline); border-radius: 4px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
+.foot { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; align-items: center; font-size: 0.85rem; color: var(--ink-mute); }
+
+/* ── View 3 : handover sheet ── */
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hairline-strong); }
+.choices div { padding: 16px 18px 0 0; display: grid; gap: 6px; align-content: start; }
+.choices div + div { padding-left: 18px; border-left: 1px solid var(--hairline); }
+.choices b { font-size: 0.95rem; }
+.choices span { font-size: 0.9rem; color: var(--ink-soft); }
+.sheet-bg { background: var(--canvas-alt); padding: clamp(16px, 4vw, 40px); }
+.sheet { max-width: 760px; margin: 0 auto; background: var(--paper); border: 1px solid var(--hairline); border-radius: 4px; padding: clamp(22px, 5vw, 52px); display: grid; gap: 30px; box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 18px 40px -24px rgb(0 0 0 / 25%); }
+.sheet header { display: grid; gap: 10px; padding-bottom: 22px; border-bottom: 2px solid var(--ink); }
+.sheet header .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; font-size: 0.85rem; color: var(--ink-mute); }
+.sheet h3 { margin: 0; font-size: clamp(1.5rem, 3.5vw, 2rem); letter-spacing: -0.02em; line-height: 1.15; }
+.sheet .who { margin: 0; color: var(--ink-soft); }
+.sheet section { display: grid; gap: 10px; }
+.sheet h4 { margin: 0; font-size: 1.02rem; }
+.sheet p { margin: 0; color: var(--ink-soft); font-size: 0.95rem; max-width: 66ch; }
+.tbl-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th { text-align: left; font-weight: 600; font-size: 0.78rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-mute); padding: 0 12px 8px 0; border-bottom: 1px solid var(--hairline-strong); }
+td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+.list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 0.93rem; color: var(--ink-soft); }
+.list li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; }
+.list svg { margin-top: 4px; }
+.zip { display: grid; gap: 10px; }
+.zip ul { margin: 0; padding: 12px 14px; list-style: none; border: 1px solid var(--hairline); border-radius: var(--r); background: var(--paper-2); font-family: var(--mono); font-size: 0.82rem; display: grid; gap: 4px; }
+.zip li span { color: var(--ink-mute); font-family: var(--sans); font-size: 0.85rem; }
+.sign { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding-top: 8px; }
+.sign div { border-top: 1px solid var(--ink-mute); padding-top: 8px; font-size: 0.85rem; color: var(--ink-mute); }
+
+@media (max-width: 860px) {
+  .console { grid-template-columns: 1fr; }
+  .rail { display: none; }
+  .detail { grid-template-columns: 1fr; }
+  .detail .btns { grid-row: auto; grid-column: 1; }
+}
+@media (max-width: 560px) {
+  .choices, .sign { grid-template-columns: 1fr; }
+  .choices div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--hairline); padding-top: 14px; margin-top: 14px; }
+}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ok" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4M8 4.8v.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="wrap">
+
+  <header class="intro">
+    <h1>Le chemin d'un projet, et sa remise au client</h1>
+    <p>Le même chemin, montré à trois endroits : la page publique, la fiche d'un projet dans la console, et la fiche que le freelance remet à son client.</p>
+    <div class="note"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg>
+      <span>Maquette. Projets, noms et chiffres sont des exemples. Sur la page publique, chaque case ne liste que les services que Pono relie vraiment ; la liste grandit à chaque service branché. La fiche de remise et l'export n'existent pas encore.</span></div>
+    <ul class="toc">
+      <li><a href="#public">Page publique</a></li>
+      <li><a href="#projet">Fiche projet</a></li>
+      <li><a href="#remise">Fiche de remise</a></li>
+    </ul>
+  </header>
+
+  <!-- ───────────── VIEW 1 ───────────── -->
+  <section class="view" id="public">
+    <div class="view-head">
+      <h2>Page publique : le schéma du chemin</h2>
+      <p>Deux couloirs. En haut, tout ce qui t'appartient. En bas, ce que Pono tient. Le chemin passe de l'un à l'autre, et la règle se trouve avant la production.</p>
+    </div>
+    <div class="frame">
+      <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="url">pono.kete.digital/#chemin</div></div>
+      <div class="public">
+        <h3>Ton IA code. La règle passe avant la production.</h3>
+        <p class="lede">Chaque demande suit ce chemin. Le code va chez toi, sur tes comptes. Rien n'arrive en ligne sans passer la règle que tu as choisie.</p>
+        <div class="diagram-scroll"><svg class="diagram" id="d-public" role="img" aria-label="Schéma : ton IA, le sandbox, ton code, la règle, ton hébergeur et ta base"></svg></div>
+        <div class="legend"><span><i class="sw"></i>À toi : tes comptes, ton code, tes données</span><span><i class="sw pono"></i>Tenu par Pono</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── VIEW 2 ───────────── -->
+  <section class="view" id="projet">
+    <div class="view-head">
+      <h2>Fiche projet : le schéma vivant</h2>
+      <p>Le même schéma, avec l'état réel de chaque case et les services choisis pour ce projet. Le trait bleu animé montre ce qui est en cours ; la règle attend une validation. Clique une case pour voir son détail.</p>
+    </div>
+    <div class="frame">
+      <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="url">pono.kete.digital/projects/site-cabinet</div></div>
+      <div class="console">
+        <nav class="rail" aria-label="Console">
+          <div class="brand">Pono</div>
+          <a href="#projet">Vue d'ensemble</a>
+          <a href="#projet" class="on">Projets</a>
+          <a href="#projet">Consommation</a>
+          <a href="#projet">Services connectés</a>
+          <a href="#projet">Catalogue</a>
+          <a href="#projet">Journal</a>
+        </nav>
+        <div class="main">
+          <div class="crumb">Projets / site-cabinet</div>
+          <div class="ptitle">
+            <h3>site-cabinet</h3>
+            <div class="btns"><a class="btn" href="#projet">Ouvrir l'aperçu</a><a class="btn" href="#remise">Remettre au client</a></div>
+          </div>
+          <div class="tabs" role="presentation"><span class="on">Chemin</span><span>Mises en ligne</span><span>Variables</span><span>Coûts</span><span>Journal</span></div>
+
+          <div class="verdict">
+            <p><b>À valider.</b> La proposition « Formulaire de contact » a passé la règle. Elle attend ton accord pour partir en production.</p>
+            <div class="btns"><button class="btn primary" type="button">Valider la mise en ligne</button><button class="btn" type="button">Voir les changements</button></div>
+          </div>
+
+          <div class="canvas-box diagram-scroll"><svg class="diagram" id="d-live" role="group" aria-label="Chemin du projet site-cabinet, état en direct"></svg></div>
+
+          <div class="detail" id="detail" aria-live="polite"></div>
+
+          <div class="foot"><span class="num">Relu à 14:00 · prochain relevé à 15:00</span><span>Coût du projet ce mois : <b class="num">3,10 $</b> <span class="src">mesuré</span> + domaine <span class="src">déclaré</span></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── VIEW 3 ───────────── -->
+  <section class="view" id="remise">
+    <div class="view-head">
+      <h2>Fiche de remise : ce que le client garde</h2>
+      <p>Produite par « Remettre au client ». Elle s'adresse au client final : on le vouvoie, et aucune valeur secrète n'y figure, seulement les noms et l'endroit où ils sont rangés.</p>
+    </div>
+
+    <div class="choices">
+      <div><b>1. Transférer</b><span>Le dépôt GitHub passe au compte du client. Pono invite, le client accepte chez GitHub.</span></div>
+      <div><b>2. Exporter</b><span>Un zip : le code, <span class="mono">pono.yaml</span>, cette fiche, et en option une sauvegarde de la base.</span></div>
+      <div><b>3. Retirer de Pono</b><span>Le sandbox est supprimé, les accès de Pono à ces comptes sont coupés. Le site continue sans Pono.</span></div>
+    </div>
+
+    <div class="frame">
+      <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="url">fiche-remise-site-cabinet.pdf</div></div>
+      <div class="sheet-bg">
+        <article class="sheet">
+          <header>
+            <div class="meta"><span>Fiche de remise</span><span class="num">28 novembre 2026</span></div>
+            <h3>Site du Cabinet Ama</h3>
+            <p class="who">Remis par Kete Studio au Cabinet Ama. Tout ce qui fait tourner votre site est listé ici, avec l'endroit où il vit.</p>
+          </header>
+          <section>
+            <h4>Où vit votre site</h4>
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Élément</th><th>Où</th><th>Compte</th></tr></thead>
+              <tbody>
+                <tr><td>Code</td><td><span class="mono">github.com/cabinet-ama/site-cabinet</span></td><td>Le vôtre, après transfert</td></tr>
+                <tr><td>Site en ligne</td><td>Netlify · <span class="mono">cabinet-ama.com</span></td><td>Le vôtre</td></tr>
+                <tr><td>Base de données</td><td>Neon · projet <span class="mono">site-cabinet</span></td><td>Le vôtre</td></tr>
+                <tr><td>Domaine</td><td><span class="mono">cabinet-ama.com</span>, renouvelé le 3 mars</td><td>Le vôtre</td></tr>
+              </tbody>
+            </table></div>
+          </section>
+          <section>
+            <h4>Réglages du site</h4>
+            <p>Les valeurs ne sont pas écrites ici. Elles sont rangées chez votre hébergeur, dans les réglages du site.</p>
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Nom</th><th>Rôle</th><th>Rangé chez</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">DATABASE_URL</td><td>Adresse de la base</td><td>Netlify, production</td></tr>
+                <tr><td class="mono">RESEND_API_KEY</td><td>Envoi des emails du formulaire</td><td>Netlify, production</td></tr>
+                <tr><td class="mono">CONTACT_TO</td><td>Adresse qui reçoit les demandes</td><td>Netlify, production</td></tr>
+              </tbody>
+            </table></div>
+          </section>
+          <section>
+            <h4>Dernières mises en ligne</h4>
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Date</th><th>Changement</th><th>Validé par</th></tr></thead>
+              <tbody class="num">
+                <tr><td>28 nov.</td><td>Formulaire de contact</td><td>Kete Studio</td></tr>
+                <tr><td>21 nov.</td><td>Page Équipe, photos</td><td>Kete Studio</td></tr>
+                <tr><td>14 nov.</td><td>Première mise en ligne</td><td>Kete Studio</td></tr>
+              </tbody>
+            </table></div>
+          </section>
+          <section>
+            <h4>Après la remise</h4>
+            <ul class="list">
+              <li><svg width="14" height="14" style="color:var(--healthy)" aria-hidden="true"><use href="#ok"/></svg><span>Votre site reste en ligne. Il ne dépend plus de Kete Studio ni de Pono.</span></li>
+              <li><svg width="14" height="14" style="color:var(--healthy)" aria-hidden="true"><use href="#ok"/></svg><span>Pour changer une valeur (par exemple l'adresse qui reçoit les demandes), ouvrez les réglages du site chez Netlify.</span></li>
+              <li><svg width="14" height="14" style="color:var(--healthy)" aria-hidden="true"><use href="#ok"/></svg><span>Le fichier <span class="mono">pono.yaml</span>, à la racine du code, décrit le projet. Un autre développeur peut le reprendre, avec ou sans Pono.</span></li>
+            </ul>
+          </section>
+          <section class="zip">
+            <h4>Contenu de l'export</h4>
+            <ul>
+              <li>site-cabinet/ <span>le code, au dernier commit de main</span></li>
+              <li>pono.yaml <span>la description du projet</span></li>
+              <li>fiche-remise.pdf <span>cette fiche</span></li>
+              <li>base-2026-11-28.sql <span>sauvegarde de la base, si demandée</span></li>
+            </ul>
+          </section>
+          <div class="sign"><div>Pour Kete Studio</div><div>Pour le Cabinet Ama</div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = 168, H = 140, VW = 1100, VH = 520;
+  const colX = i => 14 + i * 181;           // 6 columns
+  const TOP_Y = 52, BOT_Y = 318;            // node y per lane
+
+  const ICON = {
+    chat:   '<path d="M3 5.5h18v11H9.5L5 20.5v-4H3z"/><path d="M7.5 10h9M7.5 13h6"/>',
+    box:    '<path d="M12 2.8l8.5 4.6v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="M3.5 7.4L12 12l8.5-4.6M12 12v9.2"/>',
+    branch: '<circle cx="6.5" cy="5" r="2.2"/><circle cx="6.5" cy="19" r="2.2"/><circle cx="17.5" cy="8" r="2.2"/><path d="M6.5 7.2v9.6M17.5 10.2c0 4.6-11 2.8-11 6.6"/>',
+    shield: '<path d="M12 2.8l7.5 3v5.6c0 4.8-3.2 8.2-7.5 9.9-4.3-1.7-7.5-5.1-7.5-9.9V5.8z"/><path d="M8.6 12.2l2.4 2.4 4.4-4.6"/>',
+    globe:  '<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c3.2 3.2 3.2 14 0 17.2M12 3.4c-3.2 3.2-3.2 14 0 17.2"/>',
+    db:     '<ellipse cx="12" cy="5.6" rx="7.4" ry="2.8"/><path d="M4.6 5.6v12.6c0 1.6 3.3 2.9 7.4 2.9s7.4-1.3 7.4-2.9V5.6M4.6 12c0 1.6 3.3 2.9 7.4 2.9s7.4-1.3 7.4-2.9"/>'
+  };
+
+  const el = (tag, attrs = {}, html) => {
+    const n = document.createElementNS(NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (html != null) n.innerHTML = html;
+    return n;
+  };
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+  function anchor(node, side) {
+    const x = colX(node.col), y = node.lane === 'top' ? TOP_Y : BOT_Y;
+    if (side === 'right') return [x + W, y + H / 2];
+    if (side === 'left') return [x, y + H / 2];
+    if (side === 'bottom') return [x + W / 2, y + H];
+    return [x + W / 2, y];
+  }
+
+  function draw(svgId, model, opts = {}) {
+    const svg = document.getElementById(svgId);
+    svg.setAttribute('viewBox', `0 0 ${VW} ${VH}`);
+    const defs = el('defs');
+    for (const k of ['plain', 'done', 'active', 'wait']) {
+      const m = el('marker', { id: `${svgId}-mk-${k}`, viewBox: '0 0 10 10', refX: '8.5', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
+      m.appendChild(el('path', { d: 'M0 0L10 5L0 10z', class: `mk-${k}` }));
+      defs.appendChild(m);
+    }
+    svg.appendChild(defs);
+
+    // lanes
+    svg.appendChild(el('rect', { x: 2, y: 4, width: VW - 4, height: 214, rx: 12, class: 'lane-mine' }));
+    svg.appendChild(el('text', { x: 20, y: 32, class: 'lane-label' }, 'À toi · tes comptes'));
+    svg.appendChild(el('rect', { x: 2, y: 270, width: VW - 4, height: 246, rx: 12, class: 'lane-pono' }));
+    svg.appendChild(el('text', { x: 20, y: 298, class: 'lane-label' }, 'Tenu par Pono'));
+
+    const byId = Object.fromEntries(model.nodes.map(n => [n.id, n]));
+
+    // edges
+    for (const e of model.edges) {
+      const a = byId[e.from], b = byId[e.to];
+      let d, mid;
+      if (a.lane === b.lane) {
+        const [x1, y1] = anchor(a, 'right'), [x2, y2] = anchor(b, 'left');
+        d = `M${x1} ${y1} L${x2 - 2} ${y2}`; mid = null;
+      } else {
+        const down = a.lane === 'top';
+        const [x1, y1] = anchor(a, down ? 'bottom' : 'top');
+        const [x2, y2] = anchor(b, down ? 'top' : 'bottom');
+        const k = 58;
+        d = `M${x1} ${y1} C${x1} ${y1 + (down ? k : -k)} ${x2} ${y2 - (down ? k : -k)} ${x2} ${y2 + (down ? -3 : 3)}`;
+        mid = [(x1 + x2) / 2, (y1 + y2) / 2];
+      }
+      const kind = e.kind || 'plain';
+      svg.appendChild(el('path', { d, class: `edge e-${kind}`, 'marker-end': `url(#${svgId}-mk-${kind})` }));
+      if (mid && e.label) {
+        const g = el('g', { class: 'badge', transform: `translate(${mid[0]} ${mid[1]})` });
+        const tw = e.label.length * 6.4 + 34;
+        g.appendChild(el('rect', { x: -12, y: -12, width: tw, height: 24, rx: 12 }));
+        g.appendChild(el('circle', { cx: 0, cy: 0, r: 9 }));
+        g.appendChild(el('text', { x: 0, y: 4, 'text-anchor': 'middle', class: 'n' }, e.n));
+        g.appendChild(el('text', { x: 15, y: 4, class: 'l' }, esc(e.label)));
+        svg.appendChild(g);
+      }
+    }
+
+    // nodes
+    for (const n of model.nodes) {
+      const x = colX(n.col), y = n.lane === 'top' ? TOP_Y : BOT_Y;
+      const cls = ['node', n.lane === 'bottom' ? 'pono' : '', n.state ? `st-${n.state}` : '', n.gate ? 'gate' : '', opts.clickable ? 'clickable' : ''].join(' ');
+      const g = el('g', { class: cls, transform: `translate(${x} ${y})`, 'data-id': n.id });
+      g.appendChild(el('rect', { x: -6, y: -6, width: W + 12, height: H + 12, rx: 12, class: 'halo' }));
+      g.appendChild(el('rect', { width: W, height: H, rx: 9, class: 'nbox' }));
+      g.appendChild(el('g', { transform: 'translate(14 13)', class: 'nicon' }, `<svg width="24" height="24" viewBox="0 0 24 24">${ICON[n.icon]}</svg>`));
+      g.appendChild(el('text', { x: 46, y: 31, class: 'nt' }, esc(n.title)));
+      if (n.state) g.appendChild(el('circle', { cx: W - 16, cy: 26, r: 4.5, class: 'dot' }));
+      let ty = 60;
+      if (n.sub) { g.appendChild(el('text', { x: 14, y: ty, class: 'ns' + (n.code ? ' code' : '') }, esc(n.sub))); ty += 21; }
+      for (const f of n.facts || []) {
+        const more = f.startsWith('+');
+        g.appendChild(el('text', { x: 14, y: ty, class: 'nf' + (more ? ' more' : '') }, esc(f)));
+        ty += 18;
+      }
+      if (n.stateLabel) g.appendChild(el('text', { x: 14, y: H - 13, class: 'nstate' }, esc(n.stateLabel)));
+      if (opts.clickable) {
+        g.setAttribute('tabindex', '0');
+        g.setAttribute('role', 'button');
+        g.setAttribute('aria-label', `${n.title} : ${n.stateLabel || ''}`);
+      }
+      svg.appendChild(g);
+    }
+
+    // what Pono holds, under the bottom lane nodes
+    const hb = el('g', { class: 'holdbar' });
+    hb.appendChild(el('rect', { x: colX(1), y: 470, width: colX(5) + W - colX(1), height: 32, rx: 7 }));
+    hb.appendChild(el('text', { x: colX(1) + 14, y: 491 },
+      '<tspan class="hb">Toujours, à chaque geste :</tspan><tspan dx="8">journal (qui, pour qui, par quel canal)</tspan><tspan class="sep" dx="8">·</tspan><tspan dx="8">budget du sandbox</tspan><tspan class="sep" dx="8">·</tspan><tspan dx="8">secrets scellés, l\'agent ne voit que des noms</tspan>'));
+    svg.appendChild(hb);
+    return svg;
+  }
+
+  /* ── View 1 : what exists today, nothing more ── */
+  draw('d-public', {
+    nodes: [
+      { id: 'ia',   col: 0, lane: 'top',    icon: 'chat',   title: 'Ton IA',        sub: 'Ton abonnement', facts: ['Claude · ChatGPT', 'Claude Code · Codex', 'même sur téléphone'] },
+      { id: 'sbx',  col: 1, lane: 'bottom', icon: 'box',    title: 'Sandbox',       sub: 'Un par projet',  facts: ['aperçu privé en direct', 'sauvegardes', 'budget du mois'] },
+      { id: 'code', col: 2, lane: 'top',    icon: 'branch', title: 'Ton code',      sub: 'GitHub',         facts: ['chaque changement', 'est un commit', 'le dépôt est à toi'] },
+      { id: 'rule', col: 3, lane: 'bottom', icon: 'shield', title: 'La règle',      sub: 'Ton mode', gate: true, facts: ['secret = toujours bloqué', 'migrations sûres', 'aperçu qui répond'] },
+      { id: 'host', col: 4, lane: 'top',    icon: 'globe',  title: 'Ton hébergeur', sub: 'Au choix',       facts: ['Netlify · Vercel', 'Cloudflare', 'retour arrière'] },
+      { id: 'db',   col: 5, lane: 'top',    icon: 'db',     title: 'Ta base',       sub: 'Ton compte',     facts: ['Neon', 'une base par projet'] }
+    ],
+    edges: [
+      { from: 'ia', to: 'sbx', n: '1', label: 'Tu demandes' },
+      { from: 'sbx', to: 'code', n: '2', label: 'Il code' },
+      { from: 'code', to: 'rule', n: '3', label: 'Il propose' },
+      { from: 'rule', to: 'host', n: '4', label: 'Si la règle passe' },
+      { from: 'host', to: 'db' }
+    ]
+  });
+
+  /* ── View 2 : live state ── */
+  const LIVE = [
+    { id: 'ia',   col: 0, lane: 'top',    icon: 'chat',   title: 'Ton IA',    sub: 'Claude.ai', facts: ['dernier geste 14:02', '« formulaire de', 'contact »'], state: 'healthy', stateLabel: 'Reliée',
+      detail: ['Claude.ai, relié par connexion', 'Dernière demande à 14:02 : « Ajoute un formulaire de contact au site ». Cette IA agit avec tes droits, jamais plus.', ['Couper la connexion']] },
+    { id: 'sbx',  col: 1, lane: 'bottom', icon: 'box',    title: 'Sandbox',   sub: 'Éveillé', facts: ['3,10 $ / 5 $ (mesuré)', 'sauvegarde 13:45', 'réseau limité'], state: 'active', stateLabel: 'Ton IA y travaille',
+      detail: ['Sandbox du projet', 'Éveillé. 3,10 $ dépensés sur un budget de 5 $ ce mois (mesuré). Il se met en veille seul quand le budget est atteint. Dernière sauvegarde à 13:45.', ['Ouvrir l\'aperçu', 'Mettre en veille']] },
+    { id: 'code', col: 2, lane: 'top',    icon: 'branch', title: 'Ton code',  sub: 'site-cabinet', code: true, facts: ['GitHub · branche dev', 'proposition n° 12', '3 commits'], state: 'healthy', stateLabel: 'À jour',
+      detail: ['GitHub · kete-studio/site-cabinet', 'La proposition n° 12 « Formulaire de contact » regroupe 3 commits sur dev. Elle est construite en aperçu.', ['Voir sur GitHub']] },
+    { id: 'rule', col: 3, lane: 'bottom', icon: 'shield', title: 'La règle',  sub: 'Mode Demander', gate: true, facts: ['aucun secret ✓', 'migrations sûres ✓', 'aperçu répond ✓'], state: 'warning', stateLabel: 'Attend ta validation',
+      detail: ['La règle · mode Demander', 'Les trois vérifications sont passées. En mode Demander, rien ne part sans ton accord. Ton IA ne peut pas changer ce mode.', ['Valider la mise en ligne', 'Changer de mode']] },
+    { id: 'host', col: 4, lane: 'top',    icon: 'globe',  title: 'Hébergeur', sub: 'Netlify', facts: ['cabinet-ama.com', 'en ligne hier 11:20', 'répond'], state: 'healthy', stateLabel: 'En ligne',
+      detail: ['Netlify · cabinet-ama.com', 'La production d\'hier 11:20 répond. Si la prochaine mise en ligne ne répond plus, Pono revient à celle-ci.', ['Ouvrir le site', 'Changer d\'hébergeur']] },
+    { id: 'db',   col: 5, lane: 'top',    icon: 'db',     title: 'Base',      sub: 'Neon', facts: ['12 h actives (mesuré)', 'dort entre visites'], state: 'healthy', stateLabel: 'Saine',
+      detail: ['Neon · projet site-cabinet', '12 heures actives ce mois (mesuré). La base dort quand personne ne visite le site.', ['Changer de base']] }
+  ];
+  const svg = draw('d-live', {
+    nodes: LIVE,
+    edges: [
+      { from: 'ia', to: 'sbx', n: '1', label: 'Demande', kind: 'done' },
+      { from: 'sbx', to: 'code', n: '2', label: 'En cours', kind: 'active' },
+      { from: 'code', to: 'rule', n: '3', label: 'Proposé', kind: 'done' },
+      { from: 'rule', to: 'host', n: '4', label: 'Attend ton accord', kind: 'wait' },
+      { from: 'host', to: 'db', kind: 'done' }
+    ]
+  }, { clickable: true });
+
+  const detail = document.getElementById('detail');
+  function show(id) {
+    const n = LIVE.find(x => x.id === id); if (!n) return;
+    const [h, p, actions] = n.detail;
+    detail.innerHTML = `<h4>${esc(h)}</h4><p>${esc(p)}</p><div class="btns">${actions.map((a, i) => `<button type="button" class="btn${i === 0 && n.state === 'warning' ? ' primary' : ''}">${esc(a)}</button>`).join('')}</div>`;
+    svg.querySelectorAll('.node').forEach(g => g.classList.toggle('sel', g.dataset.id === id));
+  }
+  svg.addEventListener('click', e => { const g = e.target.closest('.node'); if (g) show(g.dataset.id); });
+  svg.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.node')) { e.preventDefault(); show(e.target.closest('.node').dataset.id); } });
+  show('rule');
+})();
+</script>

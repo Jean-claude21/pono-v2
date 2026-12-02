@@ -274,3 +274,13 @@ describe('templates and skills from a conversation (D-016)', () => {
     await client.close();
   });
 });
+
+describe('what waits for the person (050)', () => {
+  it('answers calm for a fresh workshop, with nothing to do', async () => {
+    const { token } = await workshop('read');
+    const client = await agent(token);
+    const waiting = (await tool(client, 'whats_waiting')).body;
+    expect(waiting).toMatchObject({ calm: true, items: [], alerts: [] });
+    await client.close();
+  });
+});

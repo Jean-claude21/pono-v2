@@ -144,10 +144,19 @@ function useLinkedAgent(): AgentView | null {
   const linked = agents.result?.ok
     ? (agents.result.data.agents.find((a) => a.lastUsedAt) ?? null)
     : null;
+  // No polling (the database must sleep, LEARNINGS-BASES-SERVERLESS): the person links their AI in
+  // another app, then comes back to this tab; that return is when to look again.
   useEffect(() => {
     if (linked) return;
-    const timer = setInterval(reload, 3000);
-    return () => clearInterval(timer);
+    const look = () => {
+      if (document.visibilityState === 'visible') reload();
+    };
+    window.addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.removeEventListener('focus', look);
+      document.removeEventListener('visibilitychange', look);
+    };
   }, [linked, reload]);
   return linked;
 }
