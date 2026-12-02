@@ -4,6 +4,7 @@ import { ProjectDev } from '@/features/projects/ProjectDev';
 import { ProjectManifest } from '@/features/projects/ProjectManifest';
 import { ProjectServices, SignalsCard } from '@/features/capabilities/Uses';
 import { ErrorsLink } from '@/features/capabilities/ErrorsLink';
+import { InstructionsCard } from '@/features/rules/Rules';
 import { ProjectPath } from '@/features/projects/ProjectPath';
 import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
@@ -283,6 +284,12 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
       >
         <ProjectVariables projectId={id} />
         <ProjectNetwork projectId={id} />
+        <InstructionsCard
+          path={`/v1/projects/${id}/instructions`}
+          title={m.rules_project_title()}
+          help={m.rules_project_help()}
+          placeholder={m.rules_project_placeholder()}
+        />
         <ProjectServices projectId={id} />
         <ErrorsLink projectId={id} />
         <ProjectManifest projectId={id} />

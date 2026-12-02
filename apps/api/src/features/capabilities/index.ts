@@ -86,13 +86,17 @@ export async function mayGuide(client: Client, projectId: string, provider: stri
  */
 export function ownerSkill(
   caps: Pick<Capability, 'provider' | 'kind' | 'guide' | 'signal' | 'instructions'>[],
+  levels: { general?: string; project?: string } = {},
 ): string {
   const lines = [
     "# The person's instructions",
     '',
-    'Pono gives you these with every project. They come from the person: follow them before your own habits.',
+    'Pono gives you these with every project. They come from the person: follow them before your own habits. The general ones hold everywhere; the project ones make them precise; each service then says how to handle what comes back from it.',
     '',
   ];
+  if (levels.general?.trim()) lines.push('## In general', '', levels.general.trim(), '');
+  if (levels.project?.trim()) lines.push('## For this project', '', levels.project.trim(), '');
+  lines.push('## Each service', '');
   if (!caps.length) lines.push('No service is connected besides the code host.');
   for (const c of caps) {
     lines.push(`## ${c.provider} (${c.kind})`);
