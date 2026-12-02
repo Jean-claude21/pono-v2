@@ -1,3 +1,4 @@
+import { adminPolicyRoutes } from '../policy/index.js';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../../platform/context.js';
@@ -42,6 +43,8 @@ export function adminRoutes(deps: AdminDeps): Hono<AppEnv> {
   return (
     new Hono<AppEnv>()
       .use('*', onlyAdmins(deps))
+      // The operator's policy (055): each criterion's value, locked or left to the client.
+      .route('/', adminPolicyRoutes(deps))
       .get('/overview', async (c) => {
         const orgs = (
           await deps.pool.query<{

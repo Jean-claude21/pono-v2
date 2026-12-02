@@ -246,7 +246,11 @@ export function declaredDemo(
   return read.ok ? (read.manifest.release?.demo ?? null) : null;
 }
 
-export function verdict(results: GuardResult[], mode: ReleaseMode): Verdict {
+export function verdict(
+  results: GuardResult[],
+  mode: ReleaseMode,
+  options: { criticalEverywhere?: boolean } = {},
+): Verdict {
   const failed = results.filter((r) => !r.passed);
   if (failed.length === 0) return 'passed';
   if (failed.some((r) => r.guard === 'secrets')) return 'refused';
@@ -257,7 +261,7 @@ export function verdict(results: GuardResult[], mode: ReleaseMode): Verdict {
     return mode === 'bypass' ? 'warned' : 'refused';
   // Only a critical flaw in a dependency (051): it refuses where nobody looks (Auto), and warns
   // where the person decides (Ask, and the time-boxed bypass).
-  return mode === 'auto' ? 'refused' : 'warned';
+  return mode === 'auto' || options.criticalEverywhere ? 'refused' : 'warned';
 }
 
 /** What happens to a change that is not refused: wait for a person, or ship. */

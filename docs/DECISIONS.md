@@ -1168,3 +1168,28 @@ adresse propre, liste des projets, lien, alerte au format GlitchTip devenue sign
 refusé, et l'IA lit la vraie erreur ouverte ; GlitchTip accepte l'alerte que Pono pose, et refuse une
 adresse privée (localhost), ce qui protège contre un webhook détourné. 337 tests verts, dont
 l'isolement entre deux organisations.
+
+## D-065 — Les règles du jeu : la base, la politique de l'exploitant, les consignes (055, 5.0a et 5.0b)
+
+**Tranché le 2026-12-02.** Trois étages, et rien ne disparaît : ce qui est verrouillé reste visible,
+grisé, avec sa raison.
+
+- **La base de Pono**, dans le code, ne se décoche jamais : un secret bloque, un paquet malveillant
+  bloque, l'IA ne valide jamais une mise en ligne, chaque compte ne voit que ses données.
+- **La politique de l'exploitant**, dans l'Administration : pour chaque réglage, une valeur, puis
+  Libre (chaque compte peut la changer) ou Imposé (verrouillé). Rangée dans les réglages de la
+  plateforme (`policy.<clé>`), lue par tous à travers une fonction qui ne lit que cela.
+- **Le choix de la personne**, sur ce qui reste libre, dans Compte → Règles. Choisir la valeur qui
+  s'appliquerait de toute façon n'est pas un choix : il est oublié.
+- **Deux réglages agissent déjà** : une faille critique connue bloque en Automatique seulement ou
+  partout ; « Sans validation » est permis ou fermé. Fermé, l'API refuse ce mode, la console le
+  grise avec la raison, et un projet déjà dans ce mode repasse en Demander. Les réglages de la
+  routine de nuit (essais par tâche, minutes de sandbox, sources externes) existent dans le code mais
+  ne s'affichent qu'avec la routine (056) : on ne montre pas un réglage qui n'agit sur rien.
+- **Les consignes sur trois niveaux** : générales (Compte → Règles), du projet (ses réglages), de
+  chaque service (Connexions). `get_capabilities` les remet à l'IA dans cet ordre, en une seule
+  skill, avec les règles en vigueur. L'IA les lit ; seule la console les écrit.
+
+**Prouvé** : 7 tests sur une vraie base (valeurs refusées hors bornes, choix séparés entre deux
+comptes, verrou de l'exploitant, « Sans validation » fermé de bout en bout, ordre des consignes
+remises à l'IA), écrans vérifiés sur ordinateur, téléphone et en sombre.

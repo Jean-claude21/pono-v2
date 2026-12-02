@@ -2,11 +2,19 @@ import * as m from '@/paraglide/messages.js';
 
 /**
  * The tabs inside one of the three places (045): Connections (your AIs, your accounts), Account
- * (plan and preferences, usage, sandboxes) and New project (from the chat, a template, a
+ * (plan and preferences, rules, usage, sandboxes) and New project (from the chat, a template, a
  * repository). One page per tab, one bar for the place, so the menu stays at three entries.
  */
 export type SubPage =
-  'agents' | 'connections' | 'settings' | 'usage' | 'servers' | 'new' | 'catalog' | 'import';
+  | 'agents'
+  | 'connections'
+  | 'settings'
+  | 'rules'
+  | 'usage'
+  | 'servers'
+  | 'new'
+  | 'catalog'
+  | 'import';
 
 const GROUPS: Record<'connections' | 'account' | 'new', [SubPage, string, () => string][]> = {
   connections: [
@@ -15,6 +23,7 @@ const GROUPS: Record<'connections' | 'account' | 'new', [SubPage, string, () => 
   ],
   account: [
     ['settings', '/settings', m.sub_plan],
+    ['rules', '/rules', m.sub_rules],
     ['usage', '/usage', m.sub_usage],
     ['servers', '/servers', m.sub_sandboxes],
   ],
