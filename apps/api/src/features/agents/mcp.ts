@@ -23,7 +23,10 @@ import { siteMetrics } from '../analytics/index.js';
 import {
   bypassesPonoTools,
   codeOn,
+  CODING_AGENTS,
   devStatus,
+  handTask,
+  TASK_MINUTES,
   jobOutput,
   LIMITS,
   previewShot,
@@ -128,6 +131,13 @@ server's network is limited: tell the person which domain is needed and that the
 project's Network card (list_servers with the projectId shows what is allowed). The network is open by default: when you
 add a dependency the person does not know, or when the project handles payments or personal data,
 tell them in one sentence that they can limit it in that card.
+
+A larger task (several files, an hour of work, an issue to solve end to end) can go to the person's
+own coding agent on the server: hand_task gives it to Claude Code or Codex signed in there with the
+person's account, and it works alone while you wait. Read its progress with command_output every few
+minutes, then show_changes, verify and push_changes as for your own work. When hand_task answers
+agent.not_connected, tell the person they connect their agent on the project's page in the console
+(connectAt), with their own Claude or ChatGPT account; never ask for it here.
 
 Verify (049). Before you tell the person a change is done, and before push_changes, call verify: on
 the project's server it installs when needed and runs the type check, the lint, the build and the
@@ -833,6 +843,27 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           );
         return runOn(deps, actor, projectId, command, timeout_seconds, background);
       }),
+  );
+
+  server.registerTool(
+    'hand_task',
+    {
+      description: `Hands a task to the person's own coding agent (Claude Code or Codex) signed in on the project's server with their account: it works alone on the dev branch, up to ${TASK_MINUTES.max} minutes, runs the tests, and leaves its changes uncommitted. Answers a job at once: read it with command_output every few minutes. Then show_changes, verify and push_changes. Needs start_dev first. Describe the task fully: the agent does not see this conversation.`,
+      inputSchema: {
+        ...project,
+        task: z.string().min(10).max(20_000),
+        agent: z.enum(CODING_AGENTS).optional(),
+        minutes: z
+          .number()
+          .int()
+          .min(TASK_MINUTES.min)
+          .max(TASK_MINUTES.max)
+          .default(TASK_MINUTES.default),
+      },
+      annotations: act,
+    },
+    async ({ projectId, task, agent, minutes }) =>
+      acting(() => handTask(deps, actor, projectId, { task, agent, minutes })),
   );
 
   server.registerTool(
@@ -1584,7 +1615,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-02T21:03:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-03T16:00:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

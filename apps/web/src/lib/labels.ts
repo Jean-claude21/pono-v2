@@ -160,6 +160,10 @@ const tables: Record<string, Record<string, () => string>> = {
     'policy.set': m.action_policy_set,
     'task.added': m.action_task_added,
     'signal.resolved': m.action_signal_resolved,
+    'agent.login_started': m.action_agent_login_started,
+    'agent.connected': m.action_agent_connected,
+    'agent.disconnected': m.action_agent_disconnected,
+    'agent.task': m.action_agent_task,
     'summary.set': m.action_summary_set,
     'task.done': m.action_task_done,
     'task.failed': m.action_task_failed,
@@ -333,6 +337,11 @@ const tables: Record<string, Record<string, () => string>> = {
     'release.person_only': m.error_release_person_only,
     'servers.unavailable': m.error_servers_unavailable,
     'admin.forbidden': m.error_admin_forbidden,
+    'agent.console_only': m.error_agent_console_only,
+    'agent.login_failed': m.error_agent_login_failed,
+    'agent.bad_code': m.error_agent_bad_code,
+    'agent.no_login': m.error_agent_no_login,
+    'agent.not_connected': m.error_agent_not_connected,
   },
 };
 
