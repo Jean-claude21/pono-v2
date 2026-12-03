@@ -42,6 +42,24 @@ import {
 export * from './domain.js';
 export * from './code.js';
 export * from './shot.js';
+export * from './agent.js';
+import {
+  accountsCommand,
+  pasteCodeCommand,
+  CODING_AGENTS,
+  loginCommand,
+  loginFailure,
+  logoutCommand,
+  PASTED_CODE,
+  plain,
+  readAccounts,
+  readLogin,
+  taskCommand,
+  type AgentAccounts,
+  type AgentLogin,
+  type CodingAgent,
+  type LoginMode,
+} from './agent.js';
 import {
   browserInstallCommand,
   designFindings,
@@ -571,9 +589,153 @@ export async function jobOutput(
   if (!/^\d{6,24}$/.test(job)) throw new AppError('code.no_job', 404, 'No such job.');
   const t = await target(deps, actor, projectId);
   const out = await deps.serverHost.run(t.externalId, jobCommand(t.repository, job));
-  const result = readRun(out.stdout);
+  const agentJob = out.stdout.startsWith('<<<agent>>>');
+  const result = readRun(
+    agentJob ? out.stdout.slice('<<<agent>>>'.length).replace(/^\n/, '') : out.stdout,
+  );
   if (!result.ready) throw new AppError('code.no_job', 404, 'No such job.');
-  return { ...result, job, output: redact(result.output, t.values) };
+  // The agent's task kept the server awake (063): its end gives the usual time back.
+  if (agentJob && result.done)
+    await deps.serverHost.setIdle?.(t.externalId, deps.serverIdleSeconds);
+  return {
+    ...result,
+    job,
+    output: redact(agentJob ? plain(result.output) : result.output, t.values),
+  };
+}
+
+const consoleOnly = (actor: Actor) => {
+  if (actor.channel !== 'console')
+    throw new AppError(
+      'agent.console_only',
+      403,
+      'The person connects their coding agent themself, in the console, with their own account.',
+    );
+};
+
+/** Whether Claude Code and Codex are signed in on the project's server (063). */
+export async function agentAccounts(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<AgentAccounts> {
+  const t = await target(deps, actor, projectId);
+  const out = await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 });
+  return readAccounts(out.stdout);
+}
+
+/**
+ * Starts the agent's own sign-in on the server (063, D-073): the page to open at the agent's
+ * maker, where the person signs in with their own account. Console only.
+ */
+export async function startAgentLogin(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+  agent: CodingAgent,
+  mode: LoginMode,
+): Promise<AgentLogin> {
+  consoleOnly(actor);
+  if (agent === 'codex' && mode === 'console')
+    throw new AppError('request.invalid', 400, 'Codex signs in with ChatGPT.');
+  const t = await target(deps, actor, projectId);
+  const out = await deps.serverHost.run(t.externalId, loginCommand(agent, mode), {
+    timeoutMs: 60_000,
+  });
+  const login = readLogin(agent, out.stdout);
+  if (!login)
+    throw new AppError('agent.login_failed', 502, 'The agent did not start its sign-in.', {
+      output: plain(out.stdout).slice(-400),
+    });
+  await journal(deps, actor, projectId, 'agent.login_started', { agent, mode });
+  return login;
+}
+
+/** Hands Claude Code the code its sign-in page showed the person (063). Console only. */
+export async function finishAgentLogin(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+  code: string,
+): Promise<{ accounts: AgentAccounts; failure: string | null }> {
+  consoleOnly(actor);
+  const pasted = code.trim();
+  if (!PASTED_CODE.test(pasted))
+    throw new AppError('agent.bad_code', 400, 'Paste the whole code the sign-in page shows.');
+  const t = await target(deps, actor, projectId);
+  const out = await deps.serverHost.run(t.externalId, pasteCodeCommand(pasted), {
+    timeoutMs: 60_000,
+  });
+  if (out.stdout.includes('<<<no_login>>>'))
+    throw new AppError('agent.no_login', 409, 'No sign-in is waiting: start it again.');
+  const accounts = readAccounts(out.stdout);
+  const connected = accounts['claude-code'].connected;
+  if (connected) await journal(deps, actor, projectId, 'agent.connected', { agent: 'claude-code' });
+  return { accounts, failure: connected ? null : (loginFailure(out.stdout) ?? 'not_connected') };
+}
+
+/** Signs the agent out of the server: its token leaves with it (063). Console only. */
+export async function agentLogout(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+  agent: CodingAgent,
+): Promise<AgentAccounts> {
+  consoleOnly(actor);
+  const t = await target(deps, actor, projectId);
+  const out = await deps.serverHost.run(t.externalId, logoutCommand(agent), { timeoutMs: 30_000 });
+  await journal(deps, actor, projectId, 'agent.disconnected', { agent });
+  return readAccounts(out.stdout);
+}
+
+/**
+ * Hands a task to the person's coding agent on the server (063): it works alone, up to `minutes`,
+ * on the repository's dev branch, and leaves its changes for show_changes and push_changes. The
+ * server stays awake meanwhile.
+ */
+export async function handTask(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+  input: { task: string; agent?: CodingAgent | undefined; minutes: number },
+): Promise<Record<string, unknown>> {
+  const t = await target(deps, actor, projectId);
+  const accounts = readAccounts(
+    (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
+  );
+  const agent = input.agent ?? CODING_AGENTS.find((a) => accounts[a].connected);
+  if (!agent || !accounts[agent].connected)
+    throw new AppError(
+      'agent.not_connected',
+      409,
+      "No coding agent is signed in on this project's server. The person connects theirs in the console, on the project's page, with their own account (Claude or ChatGPT); never ask for it in the conversation.",
+      { connectAt: `${deps.publicUrl ?? ''}/projects/${projectId}`, accounts },
+    );
+  const out = await deps.serverHost.run(
+    t.externalId,
+    taskCommand(t.repository, agent, input.task, input.minutes),
+    { timeoutMs: 30_000 },
+  );
+  const result = readRun(out.stdout);
+  if (!result.ready || !result.job)
+    throw new AppError(
+      'dev.not_ready',
+      409,
+      'The repository is not on the server yet: call start_dev first.',
+    );
+  await deps.serverHost.setIdle?.(t.externalId, input.minutes * 60 + 900);
+  await journal(deps, actor, projectId, 'agent.task', {
+    agent,
+    minutes: input.minutes,
+    job: result.job,
+    task: redact(input.task, t.values).slice(0, 200),
+  });
+  return {
+    job: result.job,
+    agent,
+    minutes: input.minutes,
+    next: 'The agent works alone. Read its progress with command_output (this job), every few minutes, not more. When it is done: show_changes, review_design if the page changed, then push_changes.',
+  };
 }
 
 /** `/v1/projects/:id/dev/*`. */
@@ -609,6 +771,43 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
     .get('/projects/:id/preview', async (c) => {
       const link = await previewLink(deps, c.var.actor, c.req.param('id'));
       return c.redirect(link.url);
+    })
+    .get('/projects/:id/agent', async (c) =>
+      c.json({ accounts: await agentAccounts(deps, c.var.actor, c.req.param('id')) }),
+    )
+    .post('/projects/:id/agent/login', async (c) => {
+      const body = z
+        .object({
+          agent: z.enum(CODING_AGENTS),
+          mode: z.enum(['subscription', 'console']).default('subscription'),
+        })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected an agent.');
+      return c.json(
+        await startAgentLogin(
+          deps,
+          c.var.actor,
+          c.req.param('id'),
+          body.data.agent,
+          body.data.mode,
+        ),
+      );
+    })
+    .post('/projects/:id/agent/code', async (c) => {
+      const body = z
+        .object({ code: z.string().min(1).max(700) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected the code.');
+      return c.json(await finishAgentLogin(deps, c.var.actor, c.req.param('id'), body.data.code));
+    })
+    .post('/projects/:id/agent/logout', async (c) => {
+      const body = z
+        .object({ agent: z.enum(CODING_AGENTS) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected an agent.');
+      return c.json({
+        accounts: await agentLogout(deps, c.var.actor, c.req.param('id'), body.data.agent),
+      });
     })
     .post('/projects/:id/preview/share', async (c) => {
       const body = z

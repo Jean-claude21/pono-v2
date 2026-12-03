@@ -1,0 +1,195 @@
+import { q, workdir } from './domain.js';
+
+/**
+ * The coding agent on the project's server (063, D-073): the official command line of Claude Code
+ * or Codex, signed in by the person themself with their own account, working alone on a task the
+ * chat hands over. Pono starts the agent's own sign-in and passes the person's code to it; the
+ * account's token stays on the server, Pono never reads nor keeps it. Pure shell builders and
+ * readers: the application runs them on the server.
+ */
+
+export const CODING_AGENTS = ['claude-code', 'codex'] as const;
+export type CodingAgent = (typeof CODING_AGENTS)[number];
+
+/** Claude Code signs in with a subscription or an API account (Console); Codex with ChatGPT. */
+export type LoginMode = 'subscription' | 'console';
+
+export interface AgentAccount {
+  connected: boolean;
+  /** How it is signed in, in the agent's words (`claude.ai`, `ChatGPT`…), when it is. */
+  method: string | null;
+}
+
+export type AgentAccounts = Record<CodingAgent, AgentAccount>;
+
+export interface AgentLogin {
+  agent: CodingAgent;
+  /** The page where the person signs in, at the agent's maker. */
+  url: string;
+  /** Codex: the one-time code to type on that page. */
+  code: string | null;
+  /** Claude Code: the person pastes back the code the page shows. */
+  needsCode: boolean;
+}
+
+/** Bounds of a task handed to the agent, in minutes. */
+export const TASK_MINUTES = { min: 5, max: 90, default: 45 } as const;
+
+/** Where the sign-in's own files live: the server's disk, outside every repository. */
+const HOME = '$HOME/.pono-agent';
+
+/**
+ * The agent runs on the person's account only: never a model proxy or a key the server's host
+ * may have put in the environment.
+ */
+const CLEAN =
+  'env -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u OPENAI_BASE_URL -u OPENAI_API_KEY';
+
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007|\u001b[78]/g;
+export const plain = (text: string): string => text.replace(ANSI, '');
+
+/** Whether each agent is signed in. */
+export function accountsCommand(): string {
+  return [
+    `echo '<<<claude>>>'`,
+    `claude auth status 2>/dev/null | tr -d '\\n'`,
+    `echo`,
+    `echo '<<<codex>>>'`,
+    `codex login status 2>&1 | head -n 1`,
+    `echo '<<<end>>>'`,
+  ].join('; ');
+}
+
+export function readAccounts(stdout: string): AgentAccounts {
+  const part = (from: string, to: string) => {
+    const start = stdout.indexOf(from);
+    if (start < 0) return '';
+    const end = stdout.indexOf(to, start + from.length);
+    return stdout.slice(start + from.length, end < 0 ? undefined : end).trim();
+  };
+  let claude: AgentAccount = { connected: false, method: null };
+  try {
+    const s = JSON.parse(part('<<<claude>>>', '<<<codex>>>')) as {
+      loggedIn?: boolean;
+      authMethod?: string;
+    };
+    claude = s.loggedIn
+      ? { connected: true, method: s.authMethod && s.authMethod !== 'none' ? s.authMethod : null }
+      : claude;
+  } catch {
+    // No answer: not signed in, or the agent is missing on this server.
+  }
+  const line = plain(part('<<<codex>>>', '<<<end>>>'));
+  // « Logged in using ChatGPT », or « API key configured - sk-…***abcd »: never the key's end.
+  const codex: AgentAccount = /^(logged in|api key configured)/i.test(line)
+    ? {
+        connected: true,
+        method: /chatgpt/i.test(line) ? 'ChatGPT' : /api key/i.test(line) ? 'API key' : null,
+      }
+    : { connected: false, method: null };
+  return { 'claude-code': claude, codex };
+}
+
+/**
+ * Starts the agent's own sign-in in the background and prints its first lines (the page to open).
+ * Claude Code then waits for the person's code on a named pipe Pono writes once; Codex waits for
+ * the person to type its code on OpenAI's page, by itself.
+ */
+export function loginCommand(agent: CodingAgent, mode: LoginMode): string {
+  const head = `mkdir -p ${HOME} && cd ${HOME} && for p in login.pid keeper.pid; do [ -f $p ] && kill $(cat $p) 2>/dev/null; rm -f $p; done; rm -f login.in login.log`;
+  const wait = (ready: string) =>
+    `for i in $(seq 1 40); do ${ready} && break; sleep 0.5; done; echo '<<<login>>>'; cat login.log`;
+  if (agent === 'claude-code') {
+    const flag = mode === 'console' ? '--console' : '--claudeai';
+    return [
+      head,
+      'mkfifo login.in',
+      // Keeps the pipe open until the code comes, so the agent does not read an empty answer.
+      `(setsid nohup sh -c ${q('echo $$ > keeper.pid; exec sleep 900')} > login.in 2>/dev/null < /dev/null &)`,
+      `(setsid nohup sh -c ${q(`echo $$ > login.pid; exec timeout 900 ${CLEAN} claude auth login ${flag} < login.in`)} > login.log 2>&1 < /dev/null &)`,
+      wait(`grep -q 'https://' login.log`),
+    ].join('; ');
+  }
+  return [
+    head,
+    `(setsid nohup sh -c ${q(`echo $$ > login.pid; exec timeout 900 ${CLEAN} codex login --device-auth`)} > login.log 2>&1 < /dev/null &)`,
+    wait(`grep -q 'https://' login.log && grep -Eq '[A-Z0-9]{4}-[A-Z0-9]{4,5}' login.log`),
+  ].join('; ');
+}
+
+export function readLogin(agent: CodingAgent, stdout: string): AgentLogin | null {
+  const log = plain(stdout.split('<<<login>>>')[1] ?? '');
+  const url = /https:\/\/[^\s"'<>]+/.exec(log)?.[0] ?? null;
+  if (!url) return null;
+  if (agent === 'codex') {
+    const code = /\b([A-Z0-9]{4}-[A-Z0-9]{4,5})\b/.exec(log)?.[1] ?? null;
+    return code ? { agent, url, code, needsCode: false } : null;
+  }
+  return { agent, url, code: null, needsCode: true };
+}
+
+/** What the sign-in page hands back to paste: letters, digits and a few signs only. */
+export const PASTED_CODE = /^[A-Za-z0-9_\-#.~]{8,600}$/;
+
+/**
+ * Gives Claude Code the person's code, waits for its answer, closes the pipe. Prints the end of
+ * the sign-in's log and whether the agent is signed in now.
+ */
+export function pasteCodeCommand(code: string): string {
+  return [
+    `cd ${HOME} 2>/dev/null && [ -p login.in ] && [ -f login.pid ] && kill -0 $(cat login.pid) 2>/dev/null || { echo '<<<no_login>>>'; exit 0; }`,
+    `printf '%s\\n' ${q(code)} > login.in`,
+    `for i in $(seq 1 40); do kill -0 $(cat login.pid) 2>/dev/null || break; sleep 0.5; done`,
+    `[ -f keeper.pid ] && kill $(cat keeper.pid) 2>/dev/null; rm -f keeper.pid login.pid login.in`,
+    `echo '<<<log>>>'; tail -c 400 login.log`,
+    accountsCommand(),
+  ].join('; ');
+}
+
+/** Why a sign-in did not take, in the agent's words, for the person. */
+export function loginFailure(stdout: string): string | null {
+  const log = plain(stdout.split('<<<log>>>')[1]?.split('<<<claude>>>')[0] ?? '');
+  const line = /(login failed[^\n]*|error[^\n]*)/i.exec(log)?.[1];
+  return line ? line.trim().slice(0, 300) : null;
+}
+
+export function logoutCommand(agent: CodingAgent): string {
+  return agent === 'claude-code'
+    ? `claude auth logout >/dev/null 2>&1; ${accountsCommand()}`
+    : `codex logout >/dev/null 2>&1; ${accountsCommand()}`;
+}
+
+/** What the agent is told around the person's task: Pono's way of working on a project. */
+export function taskPrompt(task: string): string {
+  return `${task.trim()}
+
+---
+You work alone in this project's repository, on its server, on the dev branch. Read AGENTS.md or CLAUDE.md first when there is one, and follow the repository's conventions. Make the change, run the project's tests and build, fix what breaks. Do not commit, push or change branches: the person's chat reviews your changes and pushes them through Pono. Never print a secret or a value from .env files. End with a short summary: what changed, what you tested, what is left.`;
+}
+
+/**
+ * Hands a task to the agent in the background, in the repository, for at most `minutes`. The job
+ * reads like run_command's (command_output), and is marked as the agent's.
+ */
+export function taskCommand(
+  repository: string,
+  agent: CodingAgent,
+  task: string,
+  minutes: number,
+): string {
+  const data = Buffer.from(taskPrompt(task)).toString('base64');
+  const run =
+    agent === 'claude-code'
+      ? `${CLEAN} claude -p "$(cat "$PONO_TASK")" --dangerously-skip-permissions`
+      : `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat "$PONO_TASK")"`;
+  return [
+    `cd "${workdir(repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }`,
+    'mkdir -p .pono/jobs',
+    'J=$(date +%s%N)',
+    `printf %s ${q(data)} | base64 -d > .pono/jobs/$J.task`,
+    `echo ${agent} > .pono/jobs/$J.agent`,
+    `(PONO_TASK=.pono/jobs/$J.task setsid nohup sh -c ${q(`timeout ${minutes * 60} ${run}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
+    'echo "<<<job>>>$J"',
+  ].join('; ');
+}

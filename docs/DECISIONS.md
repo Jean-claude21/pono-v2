@@ -1350,3 +1350,42 @@ production et paquet malveillant refusés), le vrai fichier de `site-cabinet` lu
 IA code, annule, supprime et pousse sur une vraie sandbox ; un site créé, mis en ligne, validé,
 sauvegardé puis supprimé) ; un test réseau ; 359 tests verts ; écrans vérifiés sur ordinateur et
 téléphone.
+
+## D-073 — L'agent de code de la personne, dans le sandbox (063)
+
+**Tranché le 2026-12-03.**
+
+- **Le besoin** : une tâche entière (une issue, une heure de travail) doit avancer seule, depuis
+  n'importe quel chat, sans dépendre de l'assistant de la personne. Le sandbox contient déjà Claude
+  Code et Codex : la personne y connecte le sien, avec son propre compte.
+- **La personne se connecte elle-même, Pono ne tient jamais la clé.** Les conditions d'Anthropic
+  (février 2026) interdisent à un produit tiers de faire passer des requêtes par l'abonnement de ses
+  utilisateurs ; l'outil officiel utilisé par la personne avec son abonnement est permis. Pono lance
+  donc la connexion officielle de l'agent dans le sandbox, affiche la page de connexion (et le code
+  d'appareil de Codex), et transmet une seule fois le code que Claude affiche à la personne, par un
+  tube nommé. La connexion reste sur le disque du sandbox : Pono ne la lit pas, ne la garde pas, ne
+  la journalise pas.
+- **Console seulement** : connecter, valider le code et déconnecter se font dans la console. Aucun
+  outil MCP ne connecte un agent ; un jeton d'IA n'a pas accès à ces routes.
+- **`hand_task`** (outil MCP, 54ᵉ) : la tâche part à l'agent connecté en arrière-plan, dans le dépôt
+  du projet, sur `dev`, au plus 90 minutes ; il lance les tests et ne commite pas. On lit sa
+  progression avec `command_output`, puis `show_changes`, `verify`, `push_changes` comme pour le
+  travail de l'IA du chat. Sans agent connecté : `agent.not_connected` avec la page de la console.
+- **Le sandbox reste éveillé pendant la tâche** : un processus de fond ne compte pas comme activité
+  chez le fournisseur ; Pono allonge le délai de veille au début (durée de la tâche + 15 min) et le
+  rend à la fin, quand `command_output` voit la tâche finie.
+- **Jamais le proxy du fournisseur** : le sandbox expose un proxy de modèles facturé sur le compte
+  de Pono ; l'agent tourne avec les variables de modèle retirées, sur le compte de la personne seul.
+- **Réseau limité** : les domaines d'Anthropic, Claude, OpenAI et ChatGPT rejoignent la base, sinon
+  ni la connexion ni l'agent ne marchent.
+- **Écarté** : Copilot CLI dans le sandbox (il n'y est pas, et l'agent du chat reste le cas
+  courant) ; la clé API d'OpenAI saisie dans Pono (Codex se connecte avec ChatGPT ; Claude Code
+  accepte aussi un compte API par sa propre page) ; la routine de nuit lancée par Pono lui-même
+  (prochaine étape : elle utilisera `hand_task`).
+
+**Prouvé** sur un vrai sandbox (`scripts/agent-live.ts`) : Claude Code, Codex et opencode présents ;
+`hand_task` sans agent renvoie vers la console ; la page de connexion de Claude ; un code transmis
+atteint l'agent, qui le refuse dans ses mots ; la page et le code d'appareil de Codex ; la console voit
+Codex connecté ; `hand_task` répond un job, le délai de veille passe à 1 500 s ; Codex démarre et
+appelle OpenAI. La dernière marche (l'agent écrit le fichier) attend un compte avec du crédit : la
+clé de test a répondu « Quota exceeded ». 9 tests dédiés.

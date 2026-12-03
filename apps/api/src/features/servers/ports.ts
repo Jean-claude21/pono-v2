@@ -77,6 +77,11 @@ export interface ProjectServerHost {
   unpublishPort?(externalId: string, port: number): Promise<void>;
   /** Applies where the server may connect, without a restart (D-031). */
   setNetwork?(externalId: string, policy: NetworkPolicy): Promise<void>;
+  /**
+   * How long the server stays awake without traffic, changed while it runs (063): a coding agent's
+   * task keeps it up, its end gives the usual time back.
+   */
+  setIdle?(externalId: string, seconds: number): Promise<void>;
   /** Domains the host itself needs reachable from the server (its own API, its tools). */
   readonly networkNeeds?: string[];
   /** Restore points: nightly ones, and one taken on demand (D-031). */

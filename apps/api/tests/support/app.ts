@@ -118,6 +118,9 @@ export function fakeServerHost(w: World): ProjectServerHost {
     async setNetwork(id, policy) {
       w.network.set(id, policy);
     },
+    async setIdle(id, seconds) {
+      w.idle.set(id, seconds);
+    },
     networkNeeds: ['api.servers.test'],
     backups: {
       async list(id) {
@@ -244,6 +247,8 @@ export interface World {
   merged: string[];
   /** Commands sent to project servers, and how the fake shell answers them. */
   commands: { id: string; command: string; background: boolean }[];
+  /** Awake time without traffic set on a server while it runs (063). */
+  idle: Map<string, number>;
   shell: (command: string) => { exitCode: number; stdout: string; stderr: string };
   /** Analytics sites in memory: id → stats served. */
   analyticsSites: Map<string, { name: string; pageviews: number }>;
@@ -305,6 +310,7 @@ export function world(): World {
     statuses: [],
     merged: [],
     commands: [],
+    idle: new Map(),
     shell: () => ({ exitCode: 0, stdout: '', stderr: '' }),
     analyticsSites: new Map(),
     templates: new Set(),
