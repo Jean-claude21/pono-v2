@@ -131,7 +131,7 @@ export function runCommand(
 
 /** A background job's output so far, and its exit code once it ended. */
 export function jobCommand(repository: string, job: string): string {
-  return `cd "${workdir(repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }; test -f .pono/jobs/${job}.log || { echo '<<<no_job>>>'; exit 0; }; tail -c ${LIMITS.outputChars} .pono/jobs/${job}.log`;
+  return `cd "${workdir(repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }; test -f .pono/jobs/${job}.log || { echo '<<<no_job>>>'; exit 0; }; test -f .pono/jobs/${job}.agent && echo '<<<agent>>>'; tail -c ${LIMITS.outputChars} .pono/jobs/${job}.log`;
 }
 
 export interface RunResult {

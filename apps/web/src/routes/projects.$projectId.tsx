@@ -7,6 +7,7 @@ import { ErrorsLink } from '@/features/capabilities/ErrorsLink';
 import { InstructionsCard } from '@/features/rules/Rules';
 import { ProjectPath } from '@/features/projects/ProjectPath';
 import { ProjectServer } from '@/features/projects/ProjectServer';
+import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
@@ -279,6 +280,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
           <ProjectBackups projectId={id} />
         </div>
         <ProjectDev projectId={id} />
+        <ProjectAgent projectId={id} />
       </Fold>
 
       <Fold

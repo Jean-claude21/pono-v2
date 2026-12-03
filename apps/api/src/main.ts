@@ -115,6 +115,17 @@ const NETWORK_BASE = [
   'pypi.org',
   'files.pythonhosted.org',
   ...(github.serverDomains ?? []),
+  // The person's coding agent on the server (063): its sign-in and its model, at its maker.
+  'anthropic.com',
+  '*.anthropic.com',
+  'claude.ai',
+  '*.claude.ai',
+  'claude.com',
+  '*.claude.com',
+  'openai.com',
+  '*.openai.com',
+  'chatgpt.com',
+  '*.chatgpt.com',
 ];
 
 const deps: AppDeps = {

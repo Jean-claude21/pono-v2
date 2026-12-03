@@ -242,4 +242,5 @@ courriel puis WhatsApp ; 3 essais par tâche ; erreurs de Pono dans GlitchTip.
 
 Avancement : phase 5 codée et en production (055 règles, 056 tâches et routine, 057 nuit et
 matin, 059 surveillance après mise en ligne et signal devenu tâche, 060 fermer un signal ; reste
-l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP allégés (D-068).
+l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP allégés (D-068) ;
+063 l’agent de code de la personne dans le sandbox, `hand_task` depuis n’importe quel chat (D-073).

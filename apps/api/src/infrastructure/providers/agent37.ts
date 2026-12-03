@@ -217,6 +217,12 @@ export function agent37Host(options: {
         throw error;
       }
     },
+    async setIdle(externalId, seconds) {
+      // Activity is traffic or an exec, never a background process (docs: instance-auto-sleep).
+      await call(`/instances/${externalId}`, 'PATCH', {
+        idle_timeout_seconds: Math.min(86_400, Math.max(300, Math.round(seconds))),
+      });
+    },
     async setNetwork(externalId, policy) {
       const body = { network: networkBody(policy) };
       try {
