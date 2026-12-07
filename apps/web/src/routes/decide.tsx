@@ -1,14 +1,177 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
 import { Shell } from '@/features/shell/Shell';
-import { TodoCard } from '@/features/shell/TodoCard';
 import { PageHead } from '@/features/shell/ui';
+import { useToast } from '@/features/shell/toast';
+import { api, useApi } from '@/lib/api';
+import { label } from '@/lib/labels';
+import { say, TONE, type TodoItem } from '@/lib/todo';
 import * as m from '@/paraglide/messages.js';
+import { Button, ProjectMark, StateText } from '@/ui/kit';
+import { projectHue } from '@/ui/hue';
 
 export const Route = createFileRoute('/decide')({
   component: () => (
     <Shell section="decide">
-      <PageHead title={m.nav_decide()} intro={m.decide_intro()} />
-      <TodoCard />
+      <Decide />
     </Shell>
   ),
 });
+
+const KIND: Record<TodoItem['kind'], () => string> = {
+  release_waiting: m.decide_kind_release_waiting,
+  release_not_live: m.decide_kind_release_not_live,
+  rollback_requested: m.decide_kind_rollback_requested,
+  production_rolled_back: m.decide_kind_production_rolled_back,
+  agent_stale: m.decide_kind_agent_stale,
+  key_missing: m.decide_kind_key_missing,
+  task_handed_back: m.decide_kind_task_handed_back,
+};
+const WHY: Record<TodoItem['kind'], () => string> = {
+  release_waiting: m.decide_why_release_waiting,
+  release_not_live: m.decide_why_release_not_live,
+  rollback_requested: m.decide_why_rollback_requested,
+  production_rolled_back: m.decide_why_production_rolled_back,
+  agent_stale: m.decide_why_agent_stale,
+  key_missing: m.decide_why_key_missing,
+  task_handed_back: m.decide_why_task_handed_back,
+};
+
+function typing(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+}
+
+function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () => void }>) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const { what, action } = say(item);
+  const d = item.detail;
+  const retry = async () => {
+    setBusy(true);
+    const r = await api(`/v1/projects/${item.projectId}/tasks/${d.number}/retry`, {
+      method: 'POST',
+    });
+    setBusy(false);
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(m.drawer_retried());
+    onChanged();
+  };
+  return (
+    <article className="decide-detail" aria-live="polite">
+      <StateText tone={TONE[item.kind]}>{KIND[item.kind]()}</StateText>
+      <h2>{what}</h2>
+      {item.projectName && item.projectId && (
+        <a className="decide-project" href={`/projects/${item.projectId}`}>
+          <ProjectMark name={item.projectName} hue={projectHue(item.projectId)} />
+          {item.projectName}
+        </a>
+      )}
+      <p className="soft">{WHY[item.kind]()}</p>
+      {item.kind === 'task_handed_back' && d.note && (
+        <section className="drawer-note">
+          <h3>{m.drawer_note()}</h3>
+          <p>{String(d.note)}</p>
+        </section>
+      )}
+      <div className="row">
+        {item.kind === 'task_handed_back' ? (
+          <>
+            <Button variant="primary" onClick={retry} disabled={busy}>
+              {m.task_retry()}
+            </Button>
+            <a className="btn btn-secondary" href={`?tache=${item.projectId}-${d.number}`}>
+              {m.decide_open_task()}
+            </a>
+          </>
+        ) : (
+          <a className="btn btn-primary" href={item.href}>
+            {action}
+          </a>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * À décider (066): the list on the left, the detail on the right. A blue dot marks what this person
+ * has not opened yet; J and K move, Enter does the gesture.
+ */
+function Decide() {
+  const data = useApi<{ decisions: TodoItem[] }>('/v1/decisions');
+  const [current, setCurrent] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('d'),
+  );
+  const [seen, setSeen] = useState<Set<string>>(new Set());
+  const list = data.result?.ok ? data.result.data.decisions : [];
+  const selected = list.find((d) => d.id === current) ?? list[0];
+
+  useEffect(() => {
+    if (!selected || selected.seen || seen.has(selected.id)) return;
+    setSeen((s) => new Set(s).add(selected.id));
+    void api('/v1/decisions/seen', { method: 'POST', body: { ids: [selected.id] } });
+  }, [selected, seen]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || list.length === 0) return;
+      const at = Math.max(
+        0,
+        list.findIndex((d) => d.id === selected?.id),
+      );
+      if (e.key === 'j' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setCurrent(list[Math.min(list.length - 1, at + 1)]!.id);
+      } else if (e.key === 'k' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setCurrent(list[Math.max(0, at - 1)]!.id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [list, selected]);
+
+  return (
+    <>
+      <PageHead title={m.nav_decide()} intro={m.decide_intro()} />
+      {!data.result && <p className="mute">{m.loading()}</p>}
+      {data.result && !data.result.ok && (
+        <p className="error">{label('error', data.result.error.code)}</p>
+      )}
+      {data.result?.ok && list.length === 0 && (
+        <div className="ui-verdict" data-state="healthy" role="status">
+          <b>{m.todo_none()}</b>
+        </div>
+      )}
+      {list.length > 0 && selected && (
+        <div className="decide">
+          <ol className="decide-list" aria-label={m.nav_decide()}>
+            {list.map((d) => {
+              const unseen = !d.seen && !seen.has(d.id);
+              return (
+                <li key={d.id}>
+                  <button
+                    type="button"
+                    aria-current={d.id === selected.id ? 'true' : undefined}
+                    onClick={() => setCurrent(d.id)}
+                  >
+                    <span className="decide-dot">
+                      {unseen && <span className="ui-unseen" title={m.decide_unseen()} />}
+                    </span>
+                    <span className="decide-line">
+                      <span className="decide-what">{say(d).what}</span>
+                      <span className="decide-kind">{KIND[d.kind]()}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <Detail item={selected} onChanged={data.reload} />
+        </div>
+      )}
+      {list.length > 0 && <p className="mute small decide-keys">{m.decide_keys()}</p>}
+    </>
+  );
+}

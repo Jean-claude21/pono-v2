@@ -1,9 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { Shell } from '@/features/shell/Shell';
+import { DOT, STATE, type TaskView } from '@/features/tasks/Tasks';
 import { Card, PageHead } from '@/features/shell/ui';
-import { useApi } from '@/lib/api';
+import { useApi, type ConnectionView, type ProjectView } from '@/lib/api';
+import { label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
-import { ProjectMark } from '@/ui/kit';
+import { ProjectMark, StateText, type Tone } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
 
 export const Route = createFileRoute('/planning')({
@@ -14,21 +16,56 @@ export const Route = createFileRoute('/planning')({
   ),
 });
 
-interface Night {
-  waiting: { projectId: string; project: string; number: number; title: string }[];
-}
 interface Summary {
   summary: boolean;
   summaryHour: number;
 }
 
-/** Planning (065): what the routine takes next, project by project. Dates and slots come in 075. */
+/** One project's open tasks, in the order the routine takes them (056). */
+function ProjectPlan({ project }: Readonly<{ project: ProjectView }>) {
+  const data = useApi<{ tasks: TaskView[] }>(`/v1/projects/${project.id}/tasks`);
+  if (!data.result) return null;
+  if (!data.result.ok)
+    return (
+      <Card title={project.name} icon="folder">
+        <p className="mute small">{label('error', data.result.error.code)}</p>
+      </Card>
+    );
+  const open = data.result.data.tasks.filter((t) => t.state !== 'done');
+  if (open.length === 0) return null;
+  return (
+    <Card title={project.name} icon="folder">
+      <ol className="plan-list">
+        {open.map((t) => (
+          <li key={t.number}>
+            <ProjectMark name={project.name} hue={projectHue(project.id)} small />
+            <a href={`?tache=${project.id}-${t.number}`}>
+              <span className="figures mute">#{t.number}</span> {t.title}
+            </a>
+            <span className="plan-meta">
+              {t.due && <span className="mute small">{when(t.due)}</span>}
+              <StateText tone={DOT[t.state] as Tone}>{STATE[t.state]()}</StateText>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+}
+
+/**
+ * Planning (066): the open tasks of every project, in the order the agent takes them, with their
+ * due dates. Slots and the calendar view come in 075 and 076.
+ */
 function Planning() {
-  const night = useApi<Night>('/v1/night');
+  const projects = useApi<{ projects: ProjectView[] }>('/v1/projects');
   const summary = useApi<Summary>('/v1/summary');
-  const waiting = night.result?.ok ? night.result.data.waiting : [];
-  const byProject = new Map<string, Night['waiting']>();
-  for (const t of waiting) byProject.set(t.projectId, [...(byProject.get(t.projectId) ?? []), t]);
+  const connections = useApi<{ connections: ConnectionView[] }>('/v1/connections');
+  const list = projects.result?.ok ? projects.result.data.projects : [];
+  // Tasks live on the code host: without one connected there is nothing to read, said once.
+  const noCodeHost =
+    connections.result?.ok &&
+    !connections.result.data.connections.some((c) => c.kind === 'code_host');
   return (
     <>
       <PageHead
@@ -39,22 +76,19 @@ function Planning() {
             : m.planning_intro()
         }
       />
-      {!night.result && <p className="mute">{m.loading()}</p>}
-      {night.result?.ok && waiting.length === 0 && <p className="notice">{m.planning_empty()}</p>}
-      {[...byProject.entries()].map(([projectId, tasks]) => (
-        <Card key={projectId} title={tasks[0]!.project} icon="folder">
-          <ol className="plan-list">
-            {tasks.map((t) => (
-              <li key={t.number}>
-                <ProjectMark name={t.project} hue={projectHue(projectId)} small />
-                <a href={`?tache=${projectId}-${t.number}`}>
-                  <span className="figures mute">#{t.number}</span> {t.title}
-                </a>
-              </li>
-            ))}
-          </ol>
-        </Card>
-      ))}
+      {!projects.result && <p className="mute">{m.loading()}</p>}
+      {projects.result?.ok && list.length === 0 && <p className="notice">{m.planning_empty()}</p>}
+      {noCodeHost && list.length > 0 && (
+        <p className="notice">
+          {m.planning_no_code_host()}{' '}
+          <a className="link" href="/connections">
+            {m.nav_tools()}
+          </a>
+        </p>
+      )}
+      {connections.result?.ok &&
+        !noCodeHost &&
+        list.map((p) => <ProjectPlan key={p.id} project={p} />)}
     </>
   );
 }

@@ -1,0 +1,69 @@
+import * as m from '@/paraglide/messages.js';
+
+/** What waits for the person (042, 066): the same list as the chat's whats_waiting. */
+export interface TodoItem {
+  id: string;
+  seen?: boolean;
+  kind:
+    | 'release_waiting'
+    | 'release_not_live'
+    | 'rollback_requested'
+    | 'production_rolled_back'
+    | 'agent_stale'
+    | 'key_missing'
+    | 'task_handed_back';
+  projectId: string | null;
+  projectName: string | null;
+  detail: Record<string, string | number | null>;
+  href: string;
+}
+
+export const TONE: Record<TodoItem['kind'], 'failing' | 'warning'> = {
+  release_waiting: 'warning',
+  release_not_live: 'failing',
+  rollback_requested: 'failing',
+  production_rolled_back: 'failing',
+  agent_stale: 'warning',
+  key_missing: 'warning',
+  task_handed_back: 'warning',
+};
+
+/** One line per thing that waits for the person, in their words. */
+export function say(item: TodoItem): { what: string; action: string } {
+  const project = item.projectName ?? '';
+  switch (item.kind) {
+    case 'release_waiting':
+      return {
+        what: m.todo_release_waiting({ project, number: String(item.detail.number ?? '') }),
+        action: m.todo_action_validate(),
+      };
+    case 'release_not_live':
+      return { what: m.todo_release_not_live({ project }), action: m.todo_action_look() };
+    case 'rollback_requested':
+      return { what: m.todo_rollback_requested({ project }), action: m.todo_action_decide() };
+    case 'production_rolled_back':
+      return { what: m.todo_rolled_back({ project }), action: m.todo_action_look() };
+    case 'agent_stale':
+      return {
+        what: m.todo_agent_stale({ agent: String(item.detail.agent ?? '') }),
+        action: m.todo_action_reconnect(),
+      };
+    case 'task_handed_back':
+      return {
+        what: m.todo_task_handed_back({
+          project,
+          number: String(item.detail.number ?? ''),
+          title: String(item.detail.title ?? ''),
+        }),
+        action: m.todo_action_unblock(),
+      };
+    case 'key_missing':
+      return {
+        what:
+          item.detail.need === 'payments'
+            ? m.todo_key_payments({ project })
+            : m.todo_key_emails({ project }),
+        action: m.todo_action_give(),
+      };
+  }
+}
