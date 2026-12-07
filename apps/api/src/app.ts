@@ -39,6 +39,7 @@ import { jobHook, jobRoutes } from './features/jobs/index.js';
 import { minutesRoutes } from './features/minutes/index.js';
 import { journalRoutes } from './features/journal/index.js';
 import { deskRoutes } from './features/desk/index.js';
+import { planningRoutes } from './features/planning/index.js';
 import { policyRoutes } from './features/policy/index.js';
 import { errorsHook, errorsRoutes, type ErrorTracker } from './features/errors/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
@@ -139,6 +140,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', minutesRoutes(deps));
   v1.route('/', journalRoutes(deps));
   v1.route('/', deskRoutes(deps));
+  v1.route('/', planningRoutes(deps));
   v1.route('/', policyRoutes(deps));
   v1.route('/', errorsRoutes(deps));
   v1.route('/catalog', catalogRoutes(deps));

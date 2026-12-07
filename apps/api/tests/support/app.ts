@@ -18,6 +18,7 @@ import type {
   BranchComparison,
   DependencyAlert,
   Issue,
+  Milestone,
   Proposal,
 } from '../../src/features/projects/ports.js';
 import type { SiteAnalytics } from '../../src/features/analytics/index.js';
@@ -290,6 +291,7 @@ export interface World {
   restored: string[];
   /** Issues by repository (056), comments written on them, and Dependabot alerts. */
   issues: Map<string, Issue[]>;
+  milestones: Map<string, Milestone[]>;
   comments: { fullName: string; number: number; body: string }[];
   alerts: Map<string, DependencyAlert[]>;
 }
@@ -337,6 +339,7 @@ export function world(): World {
     backups: new Map(),
     restored: [],
     issues: new Map(),
+    milestones: new Map(),
     comments: [],
     alerts: new Map(),
   };
@@ -392,6 +395,9 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     },
     async listProposals(_c, fullName) {
       return w.proposals.get(fullName) ?? [];
+    },
+    async listMilestones(_c, fullName) {
+      return w.milestones.get(fullName) ?? [];
     },
     async listIssues(_c, fullName, label) {
       return (w.issues.get(fullName) ?? []).filter((i) => i.labels.includes(label));

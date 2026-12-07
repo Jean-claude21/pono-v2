@@ -14,6 +14,16 @@ export interface Repository {
 }
 
 /** An issue at the code host: a task (056). */
+/** A milestone of the repository (076): its date and how many of its issues are closed. */
+export interface Milestone {
+  number: number;
+  title: string;
+  due: Date | null;
+  open: number;
+  closed: number;
+  url: string;
+}
+
 export interface Issue {
   number: number;
   title: string;
@@ -76,6 +86,8 @@ export interface CodeHost {
   markAsTemplate(credential: string, fullName: string): Promise<void>;
   /** Open issues carrying `label`, pull requests left out: the project's tasks (056). */
   listIssues?(credential: string, fullName: string, label: string): Promise<Issue[]>;
+  /** The repository's milestones (076), open and closed, for the Planning frieze. */
+  listMilestones?(credential: string, fullName: string): Promise<Milestone[]>;
   /** Opens an issue (056): a task the person or their assistant adds. */
   createIssue?(
     credential: string,

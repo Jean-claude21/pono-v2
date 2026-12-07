@@ -140,7 +140,7 @@ const RUN_COLUMNS = `number, source, attempts, claimed_at, last_outcome, last_no
          (SELECT jsonb_agg(jsonb_build_object('device', e->>'device', 'image', ''))
           FROM jsonb_array_elements(checks->'shots') e), '[]'::jsonb)) END AS checks`;
 
-async function codeHost(
+export async function codeHost(
   deps: ProjectsDeps,
   actor: Actor,
 ): Promise<{ host: CodeHost; credential: string }> {

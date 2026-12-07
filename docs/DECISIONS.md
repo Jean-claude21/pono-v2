@@ -1563,3 +1563,22 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
   n'est pas acceptée. Seul le « pour le » de Pono la déclenche (lu en base, sans hébergeur).
 - **Un outil de plus dans le chat**, `plan_task` (59 au plus) : planifier est un geste à part, que
   l'assistant fait sur les mots de la personne.
+
+## D-082 — La vue Planning (076)
+
+**Tranché le 2026-12-07.** Remplace la liste ordonnée de 066 et la page « Feuille de route » (016).
+
+- **Une page, un appel** : `GET /v1/planning` rend les tâches de tous les projets (dans l'ordre de
+  D-081), leurs jalons, les mises en ligne des deux derniers mois, les créneaux et les pauses. Un
+  projet dont l'hébergeur de code échoue garde sa place avec le code de l'erreur.
+- **Où se pose une tâche** : son « pas avant », sinon le début de sa période, sinon son « pour le »,
+  sinon la date de son jalon. Sans rien de cela, elle est « Sans date », au-dessus du calendrier.
+- **Déplacer change la date qui l'a posée** : une période garde sa longueur ; une tâche sans date ou
+  posée par son jalon reçoit un « pas avant ». À la souris on glisse, au clavier Alt et les flèches
+  (un jour, une semaine). Le même `PUT …/plan` que le tiroir : rien de nouveau côté routine.
+- **Un jour vide** propose un créneau chaque même jour de la semaine (23 h à 7 h, à régler ensuite
+  dans Créneaux) ou une pause ce jour-là.
+- **Jalons** : ceux de l'hébergeur de code (port `listMilestones`, facultatif). Ils n'ont qu'une fin :
+  la barre part du jalon précédent du projet, ou du début du mois ; la part de tickets fermés la
+  remplit ; un jalon passé avec des tickets ouverts est dit « en retard ».
+- **Au téléphone**, la semaine et le mois deviennent une liste par jour.
