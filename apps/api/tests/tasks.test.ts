@@ -636,3 +636,71 @@ describe('the checks after the task (069)', () => {
     expect(judge({ verify, criteria: [], hasServer: true, at })!.verdict).toBe('red');
   });
 });
+
+describe('the task in full (070)', () => {
+  it('shows a task, what its commit changed and its history, in the console and the chat', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const n = (await tool(client, 'add_task', { projectId: p.id, title: 'Bouton plus visible' }))
+      .body.number as number;
+    t.world.proposalFiles.set(`${p.repo}@c0ffee1`, [
+      {
+        path: 'src/Button.tsx',
+        status: 'modified',
+        patch: `@@ -1 +1 @@\n-old\n+${'x'.repeat(25_000)}`,
+        binary: false,
+      },
+    ]);
+    await tool(client, 'next_task');
+    await tool(client, 'report_attempt', {
+      projectId: p.id,
+      number: n,
+      outcome: 'done',
+      note: 'Bouton agrandi.',
+      doubts: 'La couleur au survol.',
+      commit: 'c0ffee1',
+    });
+
+    const detail = await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}`)).json();
+    expect(detail.task).toMatchObject({ number: n, state: 'to_decide', commit: 'c0ffee1' });
+    expect(detail.changes).toHaveLength(1);
+    expect(detail.changes[0].path).toBe('src/Button.tsx');
+    expect(detail.changes[0].patch.length).toBeLessThan(20_100);
+    expect(detail.events.map((e: { to: string }) => e.to)).toContain('to_decide');
+    expect((await call(t, w.cookie, `/v1/projects/${p.id}/tasks/9999`)).status).toBe(404);
+
+    const shown = (await tool(client, 'show_task', { projectId: p.id, number: n })).body;
+    expect(shown.task).toMatchObject({
+      state: 'to_decide',
+      report: { doubts: 'La couleur au survol.' },
+    });
+    expect(shown.changes[0].patch.length).toBeLessThanOrEqual(4000);
+    expect(shown.next).toContain('accept');
+  });
+
+  it('keeps the decision when the code host cannot take the word', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const n = (await tool(client, 'add_task', { projectId: p.id, title: 'Pied de page' })).body
+      .number as number;
+    await tool(client, 'next_task');
+    await tool(client, 'report_attempt', {
+      projectId: p.id,
+      number: n,
+      outcome: 'done',
+      note: 'Fait.',
+    });
+    const connections = (await (await call(t, w.cookie, '/v1/connections')).json()).connections;
+    const code = connections.find((c: { kind: string }) => c.kind === 'code_host');
+    expect(
+      (await call(t, w.cookie, `/v1/connections/${code.id}`, { method: 'DELETE' })).status,
+    ).toBeLessThan(300);
+    const res = await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+      method: 'POST',
+      body: { verdict: 'accept' },
+    });
+    expect(await res.json()).toEqual({ state: 'accepted' });
+  });
+});

@@ -89,6 +89,8 @@ export interface CodeHost {
   /** Open proposals (pull requests) towards the default branch (phase 5). */
   listProposals(credential: string, fullName: string, base: string): Promise<Proposal[]>;
   proposalFiles(credential: string, fullName: string, number: number): Promise<ChangedFile[]>;
+  /** The files one commit changed, with their diff (070): what a task's attempt did. */
+  commitFiles?(credential: string, fullName: string, sha: string): Promise<ChangedFile[]>;
   /** A file at a commit, or null when it does not exist. */
   fileAt(credential: string, fullName: string, path: string, ref: string): Promise<string | null>;
   /**

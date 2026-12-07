@@ -1,0 +1,6 @@
+{
+  "test": "Three finished tasks accepted with the A key in « À décider », the next one coming up by itself",
+  "desktop": { "seconds": 0.605, "itemsBefore": 8, "itemsAfter": 5 },
+  "phone": { "seconds": 0.578, "itemsBefore": 8, "itemsAfter": 5 },
+  "note": "Measured by a browser script (machine time, not a person); the goal was under one minute."
+}

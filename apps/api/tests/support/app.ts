@@ -419,6 +419,9 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async proposalFiles(_c, fullName, number) {
       return w.proposalFiles.get(`${fullName}#${number}`) ?? [];
     },
+    async commitFiles(_c, fullName, sha) {
+      return w.proposalFiles.get(`${fullName}@${sha}`) ?? [];
+    },
     async fileAt(_c, fullName, path) {
       return w.files.get(fullName)?.[path] ?? null;
     },

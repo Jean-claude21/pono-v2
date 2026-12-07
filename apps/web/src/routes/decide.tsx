@@ -85,7 +85,12 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
       )}
       {item.kind === 'task_to_decide' && item.projectId ? (
         <>
-          <DecideTask projectId={item.projectId} number={Number(d.number)} onDone={onChanged} />
+          <DecideTask
+            projectId={item.projectId}
+            number={Number(d.number)}
+            onDone={onChanged}
+            keys
+          />
           <a className="link small" href={`?tache=${item.projectId}-${d.number}`}>
             {m.decide_open_task()}
           </a>
@@ -186,7 +191,15 @@ function Decide() {
               );
             })}
           </ol>
-          <Detail item={selected} onChanged={data.reload} />
+          <Detail
+            item={selected}
+            onChanged={() => {
+              // The next decision comes up by itself, so three can be made in a row.
+              const at = list.findIndex((d) => d.id === selected.id);
+              setCurrent(list[at + 1]?.id ?? list[at - 1]?.id ?? null);
+              data.reload();
+            }}
+          />
         </div>
       )}
       {list.length > 0 && <p className="mute small decide-keys">{m.decide_keys()}</p>}

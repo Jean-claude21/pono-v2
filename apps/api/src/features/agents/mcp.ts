@@ -77,7 +77,7 @@ import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { listSignals, raiseSignal } from '../signals/index.js';
-import { addTask, decideTask, nextTask, reportAttempt } from '../tasks/index.js';
+import { addTask, decideTask, nextTask, reportAttempt, taskDetail } from '../tasks/index.js';
 import { generalInstructions, policyOf } from '../policy/index.js';
 import { readErrors, type ErrorTracker } from '../errors/index.js';
 import {
@@ -1234,6 +1234,47 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
+    'show_task',
+    {
+      description:
+        "One task in full, for the person to decide without opening the code host: its state, criteria, the agent's report (done, doubts, not done), Pono's checks, the files its last commit changed with their diff, and its history. Show it when they ask about a task or before they decide; then decide_task with their words.",
+      inputSchema: { projectId: z.string(), number: z.number().int().positive() },
+      annotations: read,
+    },
+    async ({ projectId, number }) =>
+      guard(async () => {
+        const { task, events, changes } = await taskDetail(deps, actor, projectId, number);
+        return {
+          task: {
+            number: task.number,
+            title: task.title,
+            url: task.url,
+            state: task.state,
+            attempts: task.attempts,
+            criteria: task.criteria,
+            report: task.report,
+            note: task.lastNote,
+            returnNote: task.returnNote,
+            commit: task.commit,
+            durationSeconds: task.durationSeconds,
+            checks: task.checks && { verdict: task.checks.verdict, steps: task.checks.steps },
+          },
+          changes:
+            changes?.map((f) => ({
+              path: f.path,
+              status: f.status,
+              patch: f.patch?.slice(0, 4000) ?? null,
+            })) ?? null,
+          history: events,
+          next:
+            task.state === 'to_decide'
+              ? 'Summarise for the person: what was done, the doubts, the checks; then ask: accept, send back with a word, or later.'
+              : 'Tell the person where the task stands.',
+        };
+      }),
+  );
+
+  server.registerTool(
     'add_signal',
     {
       description:
@@ -1668,7 +1709,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-07T19:45:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-07T20:00:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

@@ -140,8 +140,8 @@ describe('Pono over MCP (phase 3)', () => {
     expect(body.projects).toHaveLength(2);
     const names = tools.map((x) => x.name);
     // 058 brought 60 tools down to 53; 063 adds hand_task, one door for a whole task; 068 adds
-    // decide_task, the person's verdict on a finished task.
-    expect(names.length).toBeLessThanOrEqual(55);
+    // decide_task, the person's verdict on a finished task; 070 show_task, the task in full.
+    expect(names.length).toBeLessThanOrEqual(56);
     for (const gone of [
       'list_projects',
       'preview_screenshot',
