@@ -1,22 +1,44 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { api, useApi, type Me } from '@/lib/api';
+import { api, useApi, type Me, type ProjectView } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
-import { LocaleSwitch } from './LocaleSwitch';
-import { Palette, type Destination } from './Palette';
+import { ProjectMark, StateDot, type Tone } from '@/ui/kit';
+import { projectHue } from '@/ui/hue';
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogTitle,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from '@/ui/parts';
 import { Home } from '@/features/home/Home';
+import { LocaleSwitch } from './LocaleSwitch';
+import { Palette, type Destination, type PaletteAction } from './Palette';
+import { QuickAdd } from './QuickAdd';
+import { useShortcuts } from './shortcuts';
 import { SignIn } from './SignIn';
+import { TaskDrawer } from './TaskDrawer';
+import { ToastProvider } from './toast';
 import { Icon, type IconName } from './ui';
 
-/** Three places for the person, plus the operator's (045): home, connections, account. */
-export type Section = 'home' | 'new' | 'connections' | 'account' | 'admin';
+/**
+ * Where a page belongs (065): the four entries (desk, decide, planning, journal), then tools and
+ * settings, the new-project flow and the operator's page.
+ */
+export type Section =
+  'home' | 'decide' | 'planning' | 'journal' | 'new' | 'connections' | 'account' | 'admin';
 
 interface Item {
   label: string;
   href: string;
   section: Section;
   icon: IconName;
-  figure?: string | undefined;
+  keys?: string;
+  count?: number | undefined;
 }
 
 interface Slots {
@@ -24,7 +46,9 @@ interface Slots {
   limit: number;
 }
 
+type Theme = 'light' | 'dark' | 'system';
 const THEME_KEY = 'pono-theme';
+const PROJECTS_SHOWN = 8;
 
 function readStored(key: string): string | null {
   try {
@@ -41,38 +65,33 @@ function store(key: string, value: string) {
   }
 }
 
-/** Light or dark (D-022): the computer's choice, unless the person picked one. */
+/** Light, dark or the computer's choice (D-022, 065), kept for the person. */
 function useTheme() {
-  const [dark, setDark] = useState(false);
+  const [theme, setTheme] = useState<Theme>('system');
   useEffect(() => {
-    const chosen = document.documentElement.dataset.theme;
-    setDark(chosen ? chosen === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const stored = readStored(THEME_KEY);
+    setTheme(stored === 'light' || stored === 'dark' ? stored : 'system');
   }, []);
-  const toggle = () => {
-    const next = dark ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
+  const choose = (next: Theme) => {
+    if (next === 'system') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = next;
     store(THEME_KEY, next);
-    setDark(!dark);
+    setTheme(next);
   };
-  return { dark, toggle };
+  const isDark = () =>
+    document.documentElement.dataset.theme
+      ? document.documentElement.dataset.theme === 'dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return { theme, choose, flip: () => choose(isDark() ? 'light' : 'dark') };
 }
 
-function Nav({ items, current }: Readonly<{ items: Item[]; current: Section }>) {
+function NavLink({ item, current }: Readonly<{ item: Item; current: boolean }>) {
   return (
-    <nav>
-      {items.map((item) => (
-        <a
-          key={item.href}
-          href={item.href}
-          title={item.label}
-          aria-current={item.section === current ? 'page' : undefined}
-        >
-          <Icon name={item.icon} />
-          <span className="rail-text">{item.label}</span>
-          {item.figure && <span className="figures rail-text">{item.figure}</span>}
-        </a>
-      ))}
-    </nav>
+    <a href={item.href} title={item.label} aria-current={current ? 'page' : undefined}>
+      <Icon name={item.icon} />
+      <span className="rail-text">{item.label}</span>
+      {item.count ? <span className="rail-count">{item.count}</span> : null}
+    </a>
   );
 }
 
@@ -95,7 +114,7 @@ function PlanRing({ slots }: Readonly<{ slots: Slots }>) {
         </text>
       </svg>
       <div className="rail-text">
-        <strong>{m.rail_plan_title()}</strong>
+        <strong>{slots.active > 0 ? m.rail_agent_working() : m.rail_agent_idle()}</strong>
         <span>
           {m.rail_plan_body({ active: String(slots.active), limit: String(slots.limit) })}
         </span>
@@ -104,33 +123,89 @@ function PlanRing({ slots }: Readonly<{ slots: Slots }>) {
   );
 }
 
+function Help({
+  open,
+  onOpenChange,
+}: Readonly<{ open: boolean; onOpenChange: (o: boolean) => void }>) {
+  const rows: [string, string][] = [
+    ['Ctrl K', m.help_palette()],
+    ['C', m.help_add()],
+    ['G B', m.nav_desk()],
+    ['G D', m.nav_decide()],
+    ['G P', m.nav_planning()],
+    ['G J', m.nav_journal()],
+    ['?', m.help_this()],
+    ['Esc', m.help_close()],
+  ];
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogBackdrop />
+      <DialogContent className="ui-dialog">
+        <div className="ui-dialog-head">
+          <DialogTitle>{m.help_title()}</DialogTitle>
+        </div>
+        <dl className="ui-dialog-body keys">
+          {rows.map(([keys, what]) => (
+            <div key={keys}>
+              <dt>
+                {keys.split(' ').map((k) => (
+                  <kbd key={k}>{k}</kbd>
+                ))}
+              </dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /**
- * The workshop's frame (D-022): the grouped rail, the top bar with the path and the search, and
- * the page inside its paper panel — once the person is signed in and has said how they work.
+ * The workshop's frame (065): the rail with its four entries and the projects, the top bar, the
+ * palette, quick add, the task drawer, shortcuts and, on a phone, the bottom bar.
  */
-export function Shell({
+export function Shell(
+  props: Readonly<{ section: Section; crumb?: string | undefined; children: ReactNode }>,
+) {
+  return (
+    <ToastProvider>
+      <Frame {...props} />
+    </ToastProvider>
+  );
+}
+
+function Frame({
   section,
   crumb,
   children,
 }: Readonly<{ section: Section; crumb?: string | undefined; children: ReactNode }>) {
   const me = useApi<Me>('/v1/me');
   const servers = useApi<Slots>('/v1/servers');
+  const projectsData = useApi<{ projects: ProjectView[] }>('/v1/projects');
+  const todo = useApi<{ items: unknown[] }>('/v1/todo');
   const theme = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [path, setPath] = useState('');
 
-  useEffect(() => setCollapsed(readStored('pono-rail') === 'collapsed'), []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPalette((open) => !open);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    setCollapsed(readStored('pono-rail') === 'collapsed');
+    setPath(window.location.pathname);
   }, []);
+  const anyOpen = palette || adding || help;
+  useShortcuts(
+    {
+      palette: () => setPalette((o) => !o),
+      add: () => setAdding(true),
+      help: () => setHelp(true),
+      go: (href) => window.location.assign(href),
+    },
+    !anyOpen,
+  );
 
   if (!me.result) return <p className="page mute">{m.loading()}</p>;
   if (!me.result.ok) {
@@ -139,19 +214,32 @@ export function Shell({
     return <p className="page">{label('error', me.result.error.code)}</p>;
   }
   const { person, organization, isAdmin } = me.result.data;
-  // No question before the console (D-026): how much the person wants to decide is asked once by
-  // their AI, in the conversation (LEVEL_GUIDANCE.unknown), never by a form here (047).
-
   const slots = servers.result?.ok ? servers.result.data : null;
-  const items: Item[] = [
-    { label: m.nav_home(), href: '/', section: 'home', icon: 'grid' },
-    { label: m.nav_connections(), href: '/connections', section: 'connections', icon: 'plug' },
+  const projects = projectsData.result?.ok ? projectsData.result.data.projects : [];
+  const waiting = todo.result?.ok ? todo.result.data.items.length : undefined;
+
+  const main: Item[] = [
+    { label: m.nav_desk(), href: '/', section: 'home', icon: 'home', keys: 'g b' },
     {
-      label: m.nav_account(),
-      href: '/settings',
-      section: 'account',
-      icon: 'settings',
+      label: m.nav_decide(),
+      href: '/decide',
+      section: 'decide',
+      icon: 'inbox',
+      keys: 'g d',
+      count: waiting,
     },
+    {
+      label: m.nav_planning(),
+      href: '/planning',
+      section: 'planning',
+      icon: 'calendar',
+      keys: 'g p',
+    },
+    { label: m.nav_journal(), href: '/journal', section: 'journal', icon: 'book', keys: 'g j' },
+  ];
+  const lower: Item[] = [
+    { label: m.nav_tools(), href: '/connections', section: 'connections', icon: 'plug' },
+    { label: m.nav_settings(), href: '/settings', section: 'account', icon: 'settings' },
     ...(isAdmin
       ? [
           {
@@ -164,16 +252,30 @@ export function Shell({
       : []),
   ];
   const all = [
-    ...items,
+    ...main,
+    ...lower,
     { label: m.new_title(), href: '/new', section: 'new' as const, icon: 'plus' as const },
   ];
+  const inProject = path.startsWith('/projects/');
   const here = all.find((i) => i.section === section);
-  const destinations: Destination[] = all.map((i) => ({
+  const pages: Destination[] = all.map((i) => ({
     label: i.label,
     href: i.href,
     icon: i.icon,
-    kind: 'page',
+    ...(i.keys ? { shortcut: i.keys } : {}),
   }));
+  const actions: PaletteAction[] = [
+    { id: 'add', label: m.task_add(), icon: 'plus', shortcut: 'c', run: () => setAdding(true) },
+    {
+      id: 'project',
+      label: m.new_title(),
+      icon: 'folder',
+      run: () => window.location.assign('/new'),
+    },
+    { id: 'theme', label: m.palette_theme(), icon: 'moon', run: theme.flip },
+    { id: 'help', label: m.help_title(), icon: 'help', shortcut: '?', run: () => setHelp(true) },
+  ];
+  const currentProject = inProject ? path.split('/')[2] : undefined;
   const initials = (person.name ?? person.login)
     .split(/[\s-]+/)
     .map((w) => w[0] ?? '')
@@ -197,36 +299,88 @@ export function Shell({
           <b>P</b>
           <span className="rail-text">Pono</span>
         </a>
-        <a className="btn btn-primary btn-sm rail-new" href="/new">
-          <Icon name="plus" />
-          <span className="rail-text">{m.new_title()}</span>
-        </a>
-        <Nav items={items} current={section} />
+        <nav aria-label={m.rail_main()}>
+          {main.map((item) => (
+            <NavLink key={item.href} item={item} current={item.section === section && !inProject} />
+          ))}
+        </nav>
+        {projects.length > 0 && (
+          <nav className="rail-projects" aria-label={m.rail_projects()}>
+            <span className="rail-label rail-text">{m.rail_projects()}</span>
+            {projects.slice(0, PROJECTS_SHOWN).map((p) => (
+              <a
+                key={p.id}
+                href={`/projects/${p.id}`}
+                title={p.name}
+                aria-current={p.id === currentProject ? 'page' : undefined}
+              >
+                <ProjectMark name={p.name} hue={projectHue(p.id)} small />
+                <span className="rail-text rail-name">{p.name}</span>
+                <span className="rail-text">
+                  <StateDot tone={p.state as Tone} />
+                </span>
+              </a>
+            ))}
+            {projects.length > PROJECTS_SHOWN && (
+              <a href="/projects" className="rail-more">
+                <span className="rail-text">
+                  {m.rail_all_projects({ count: String(projects.length) })}
+                </span>
+              </a>
+            )}
+          </nav>
+        )}
         <div className="foot">
           {slots && <PlanRing slots={slots} />}
-          <button type="button" className="rail-item" onClick={theme.toggle}>
-            <Icon name={theme.dark ? 'sun' : 'moon'} />
+          <nav aria-label={m.rail_lower()}>
+            {lower.map((item) => (
+              <NavLink key={item.href} item={item} current={item.section === section} />
+            ))}
+          </nav>
+          <div className="rail-row">
+            <Menu>
+              <MenuTrigger className="rail-item">
+                <Icon
+                  name={
+                    theme.theme === 'dark' ? 'moon' : theme.theme === 'light' ? 'sun' : 'monitor'
+                  }
+                />
+                <span className="rail-text">{m.rail_theme()}</span>
+              </MenuTrigger>
+              <MenuContent>
+                <MenuItem value="light" onSelect={() => theme.choose('light')}>
+                  <Icon name="sun" /> {m.theme_light()}
+                </MenuItem>
+                <MenuItem value="dark" onSelect={() => theme.choose('dark')}>
+                  <Icon name="moon" /> {m.theme_dark()}
+                </MenuItem>
+                <MenuItem value="system" onSelect={() => theme.choose('system')}>
+                  <Icon name="monitor" /> {m.theme_system()}
+                </MenuItem>
+              </MenuContent>
+            </Menu>
             <span className="rail-text">
-              {theme.dark ? m.rail_theme_light() : m.rail_theme_dark()}
+              <LocaleSwitch />
             </span>
-          </button>
-          <div className="rail-text">
-            <LocaleSwitch />
           </div>
-          <div className="who">
-            <span className="avatar">{initials}</span>
-            <div className="rail-text" style={{ minWidth: 0 }}>
-              <strong>{person.name ?? person.login}</strong>
-            </div>
-          </div>
-          <button type="button" className="rail-item" onClick={signOut}>
-            <Icon name="logout" />
-            <span className="rail-text">{m.rail_sign_out()}</span>
-          </button>
-          <button type="button" className="rail-item collapse-btn" onClick={collapse}>
-            <Icon name="sidebar" />
-            <span className="rail-text">{m.rail_collapse()}</span>
-          </button>
+          <Menu>
+            <MenuTrigger className="who">
+              <span className="avatar">{initials}</span>
+              <span className="rail-text who-name">{person.name ?? person.login}</span>
+            </MenuTrigger>
+            <MenuContent>
+              <MenuItem value="settings" onSelect={() => window.location.assign('/settings')}>
+                <Icon name="settings" /> {m.nav_settings()}
+              </MenuItem>
+              <MenuItem value="collapse" onSelect={collapse}>
+                <Icon name="sidebar" /> {collapsed ? m.rail_expand() : m.rail_collapse()}
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem value="out" onSelect={signOut}>
+                <Icon name="logout" /> {m.rail_sign_out()}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
         </div>
       </aside>
       <main className="main" onClick={() => menu && setMenu(false)}>
@@ -254,7 +408,9 @@ export function Shell({
               )}
               {crumb && here ? (
                 <>
-                  <a href={here.href}>{here.label}</a>
+                  <a href={inProject ? '/' : here.href}>
+                    {inProject ? m.rail_projects() : here.label}
+                  </a>
                   <Icon name="chevron" />
                   <strong>{crumb}</strong>
                 </>
@@ -269,17 +425,60 @@ export function Shell({
               <span>{m.top_search()}</span>
               <kbd>{m.top_search_keys()}</kbd>
             </button>
-            {organization && (
-              <span className="org-chip" title={organization.name}>
-                <b>{organization.name.slice(0, 1).toUpperCase()}</b>
-                <span>{organization.name}</span>
-              </span>
-            )}
+            <Menu>
+              <MenuTrigger className="btn btn-primary btn-sm top-add" aria-label={m.top_create()}>
+                <Icon name="plus" />
+                <span className="top-add-text">{m.top_create()}</span>
+              </MenuTrigger>
+              <MenuContent>
+                <MenuItem value="task" onSelect={() => setAdding(true)}>
+                  <Icon name="list" /> {m.task_add()} <kbd>C</kbd>
+                </MenuItem>
+                <MenuItem value="project" onSelect={() => window.location.assign('/new')}>
+                  <Icon name="folder" /> {m.new_title()}
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={m.help_title()}
+              onClick={() => setHelp(true)}
+            >
+              <Icon name="help" />
+            </button>
           </div>
         </header>
         <div className="content">{children}</div>
       </main>
-      {palette && <Palette pages={destinations} onClose={() => setPalette(false)} />}
+      <nav className="tabbar" aria-label={m.rail_main()}>
+        {main.map((item) => (
+          <a
+            key={item.href}
+            href={item.href}
+            aria-current={item.section === section && !inProject ? 'page' : undefined}
+          >
+            <Icon name={item.icon} />
+            <span>{item.label}</span>
+            {item.count ? <b className="tab-count">{item.count}</b> : null}
+          </a>
+        ))}
+      </nav>
+      <Palette
+        open={palette}
+        onOpenChange={setPalette}
+        actions={actions}
+        pages={pages}
+        projects={projects}
+      />
+      <QuickAdd
+        open={adding}
+        onOpenChange={setAdding}
+        projects={projects}
+        preferred={currentProject}
+      />
+      <Help open={help} onOpenChange={setHelp} />
+      <TaskDrawer projects={projects} />
     </div>
   );
 }

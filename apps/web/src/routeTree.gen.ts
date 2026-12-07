@@ -16,9 +16,12 @@ import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as AuthorizeRouteImport } from './routes/authorize'
 import { Route as CatalogRouteImport } from './routes/catalog'
 import { Route as ConnectionsRouteImport } from './routes/connections'
+import { Route as DecideRouteImport } from './routes/decide'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as ImportRouteImport } from './routes/import'
+import { Route as JournalRouteImport } from './routes/journal'
 import { Route as NewRouteImport } from './routes/new'
+import { Route as PlanningRouteImport } from './routes/planning'
 import { Route as RulesRouteImport } from './routes/rules'
 import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -63,6 +66,11 @@ const ConnectionsRoute = ConnectionsRouteImport.update({
   path: '/connections',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DecideRoute = DecideRouteImport.update({
+  id: '/decide',
+  path: '/decide',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HealthRoute = HealthRouteImport.update({
   id: '/health',
   path: '/health',
@@ -73,9 +81,19 @@ const ImportRoute = ImportRouteImport.update({
   path: '/import',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JournalRoute = JournalRouteImport.update({
+  id: '/journal',
+  path: '/journal',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NewRoute = NewRouteImport.update({
   id: '/new',
   path: '/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PlanningRoute = PlanningRouteImport.update({
+  id: '/planning',
+  path: '/planning',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RulesRoute = RulesRouteImport.update({
@@ -128,9 +146,12 @@ export interface FileRoutesByFullPath {
   '/authorize': typeof AuthorizeRoute
   '/catalog': typeof CatalogRoute
   '/connections': typeof ConnectionsRoute
+  '/decide': typeof DecideRoute
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
+  '/journal': typeof JournalRoute
   '/new': typeof NewRoute
+  '/planning': typeof PlanningRoute
   '/rules': typeof RulesRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
@@ -148,9 +169,12 @@ export interface FileRoutesByTo {
   '/authorize': typeof AuthorizeRoute
   '/catalog': typeof CatalogRoute
   '/connections': typeof ConnectionsRoute
+  '/decide': typeof DecideRoute
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
+  '/journal': typeof JournalRoute
   '/new': typeof NewRoute
+  '/planning': typeof PlanningRoute
   '/rules': typeof RulesRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
@@ -169,9 +193,12 @@ export interface FileRoutesById {
   '/authorize': typeof AuthorizeRoute
   '/catalog': typeof CatalogRoute
   '/connections': typeof ConnectionsRoute
+  '/decide': typeof DecideRoute
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
+  '/journal': typeof JournalRoute
   '/new': typeof NewRoute
+  '/planning': typeof PlanningRoute
   '/rules': typeof RulesRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
@@ -191,9 +218,12 @@ export interface FileRouteTypes {
     | '/authorize'
     | '/catalog'
     | '/connections'
+    | '/decide'
     | '/health'
     | '/import'
+    | '/journal'
     | '/new'
+    | '/planning'
     | '/rules'
     | '/servers'
     | '/settings'
@@ -211,9 +241,12 @@ export interface FileRouteTypes {
     | '/authorize'
     | '/catalog'
     | '/connections'
+    | '/decide'
     | '/health'
     | '/import'
+    | '/journal'
     | '/new'
+    | '/planning'
     | '/rules'
     | '/servers'
     | '/settings'
@@ -231,9 +264,12 @@ export interface FileRouteTypes {
     | '/authorize'
     | '/catalog'
     | '/connections'
+    | '/decide'
     | '/health'
     | '/import'
+    | '/journal'
     | '/new'
+    | '/planning'
     | '/rules'
     | '/servers'
     | '/settings'
@@ -252,9 +288,12 @@ export interface RootRouteChildren {
   AuthorizeRoute: typeof AuthorizeRoute
   CatalogRoute: typeof CatalogRoute
   ConnectionsRoute: typeof ConnectionsRoute
+  DecideRoute: typeof DecideRoute
   HealthRoute: typeof HealthRoute
   ImportRoute: typeof ImportRoute
+  JournalRoute: typeof JournalRoute
   NewRoute: typeof NewRoute
+  PlanningRoute: typeof PlanningRoute
   RulesRoute: typeof RulesRoute
   ServersRoute: typeof ServersRoute
   SettingsRoute: typeof SettingsRoute
@@ -316,6 +355,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnectionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/decide': {
+      id: '/decide'
+      path: '/decide'
+      fullPath: '/decide'
+      preLoaderRoute: typeof DecideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/health': {
       id: '/health'
       path: '/health'
@@ -330,11 +376,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ImportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/journal': {
+      id: '/journal'
+      path: '/journal'
+      fullPath: '/journal'
+      preLoaderRoute: typeof JournalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/new': {
       id: '/new'
       path: '/new'
       fullPath: '/new'
       preLoaderRoute: typeof NewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/planning': {
+      id: '/planning'
+      path: '/planning'
+      fullPath: '/planning'
+      preLoaderRoute: typeof PlanningRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rules': {
@@ -404,9 +464,12 @@ const rootRouteChildren: RootRouteChildren = {
   AuthorizeRoute: AuthorizeRoute,
   CatalogRoute: CatalogRoute,
   ConnectionsRoute: ConnectionsRoute,
+  DecideRoute: DecideRoute,
   HealthRoute: HealthRoute,
   ImportRoute: ImportRoute,
+  JournalRoute: JournalRoute,
   NewRoute: NewRoute,
+  PlanningRoute: PlanningRoute,
   RulesRoute: RulesRoute,
   ServersRoute: ServersRoute,
   SettingsRoute: SettingsRoute,

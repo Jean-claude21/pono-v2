@@ -1,4 +1,6 @@
-import type { Client } from '../../platform/db.js';
+import { Hono } from 'hono';
+import type { AppEnv } from '../../platform/context.js';
+import { withOrganization, type Client, type Pool } from '../../platform/db.js';
 
 export interface JournalEntry {
   organizationId: string;
@@ -64,4 +66,30 @@ export async function readJournal(
     detail: row.detail,
     createdAt: row.created_at.toISOString(),
   }));
+}
+
+/** The organisation's journal for the console (065): newest first, with the project's name. */
+export function journalRoutes(deps: { pool: Pool }): Hono<AppEnv> {
+  return new Hono<AppEnv>().get('/journal', async (c) => {
+    const asked = Number(c.req.query('limit') ?? 50);
+    const limit = Number.isInteger(asked) ? Math.min(100, Math.max(1, asked)) : 50;
+    const { lines, names } = await withOrganization(
+      deps.pool,
+      c.var.actor.organizationId,
+      async (client) => ({
+        lines: await readJournal(client, { limit }),
+        names: new Map(
+          (
+            await client.query<{ id: string; name: string }>('SELECT id, name FROM projects')
+          ).rows.map((r) => [r.id, r.name]),
+        ),
+      }),
+    );
+    return c.json({
+      lines: lines.map((l) => ({
+        ...l,
+        project: l.projectId ? (names.get(l.projectId) ?? null) : null,
+      })),
+    });
+  });
 }
