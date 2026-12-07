@@ -32,6 +32,7 @@ const KIND: Record<TodoItem['kind'], () => string> = {
   minutes_warning: m.decide_kind_minutes_warning,
   minutes_reached: m.decide_kind_minutes_reached,
   task_due_soon: m.decide_kind_task_due_soon,
+  outside_proposal: m.decide_kind_outside_proposal,
 };
 const WHY: Record<TodoItem['kind'], () => string> = {
   release_waiting: m.decide_why_release_waiting,
@@ -46,6 +47,7 @@ const WHY: Record<TodoItem['kind'], () => string> = {
   minutes_warning: m.decide_why_minutes_warning,
   minutes_reached: m.decide_why_minutes_reached,
   task_due_soon: m.decide_why_task_due_soon,
+  outside_proposal: m.decide_why_outside_proposal,
 };
 
 function typing(target: EventTarget | null): boolean {
@@ -76,6 +78,23 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
     toast(m.decide_launch_resumed());
     onChanged();
   };
+  // 078: a call to one of the person's own tools, proposed by the agent or a chat.
+  const answer = async (verdict: 'approve' | 'decline') => {
+    setBusy(true);
+    const r = await api<{ status: string }>(`/v1/outside/proposals/${d.proposal}/${verdict}`, {
+      method: 'POST',
+    });
+    setBusy(false);
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(
+      verdict === 'decline'
+        ? m.decide_outside_declined()
+        : r.data.status === 'done'
+          ? m.decide_outside_done()
+          : m.decide_outside_failed(),
+    );
+    onChanged();
+  };
   return (
     <article className="decide-detail" aria-live="polite">
       <StateText tone={TONE[item.kind]}>{KIND[item.kind]()}</StateText>
@@ -87,6 +106,15 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
         </a>
       )}
       <p className="soft">{WHY[item.kind]()}</p>
+      {item.kind === 'outside_proposal' && (
+        <section className="drawer-note">
+          <h3>{m.decide_outside_arguments()}</h3>
+          <pre className="outside-args">{String(d.arguments ?? '{}')}</pre>
+          {d.task !== null && d.task !== undefined && (
+            <p className="small soft">{m.decide_outside_task({ number: String(d.task) })}</p>
+          )}
+        </section>
+      )}
       {(item.kind === 'task_handed_back' || item.kind === 'task_to_decide') && d.note && (
         <section className="drawer-note">
           <h3>{m.drawer_note()}</h3>
@@ -121,6 +149,15 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
               <a className="btn btn-secondary" href={`?tache=${item.projectId}-${d.number}`}>
                 {m.decide_open_task()}
               </a>
+            </>
+          ) : item.kind === 'outside_proposal' ? (
+            <>
+              <Button variant="primary" onClick={() => void answer('approve')} disabled={busy}>
+                {action}
+              </Button>
+              <Button onClick={() => void answer('decline')} disabled={busy}>
+                {m.decide_outside_decline()}
+              </Button>
             </>
           ) : item.kind === 'launch_paused' ? (
             <>

@@ -25,6 +25,7 @@ import { backupServer } from '../servers/safety.js';
 import { wakeServer } from '../servers/index.js';
 import { nextTask, reportAttempt, type Outcome, type TaskView } from '../tasks/index.js';
 import { toolLines, toolsFor } from '../tools/index.js';
+import { mintWorkToken, revokeWorkTokens } from '../gateway/index.js';
 import { windowGate, type OpenWindow } from '../windows/index.js';
 
 /**
@@ -66,6 +67,17 @@ async function candidates(client: Client, window: OpenWindow, now: Date): Promis
   return list.filter((c) => !isStopped(stopped, c.project_id));
 }
 
+/** Claude Code's MCP configuration for the gateway: the token comes from the environment. */
+export const GATEWAY_MCP_CONFIG = {
+  mcpServers: {
+    pono: {
+      type: 'http',
+      url: '${PONO_GATEWAY_URL}',
+      headers: { Authorization: 'Bearer ${PONO_WORK_TOKEN}' },
+    },
+  },
+};
+
 async function contextFiles(
   client: Client,
   task: TaskView,
@@ -97,7 +109,12 @@ async function contextFiles(
   ]
     .filter((l) => l !== '')
     .join('\n');
-  return { '.pono/tache.md': `${tache}\n`, '.pono/prompt.md': launchPrompt(task.number) };
+  return {
+    '.pono/tache.md': `${tache}\n`,
+    '.pono/prompt.md': launchPrompt(task.number),
+    // 078: the gateway, read from the environment; the token is never written to disk.
+    '.pono/mcp.json': `${JSON.stringify(GATEWAY_MCP_CONFIG, null, 2)}\n`,
+  };
 }
 
 /**
@@ -158,7 +175,15 @@ async function startAttempt(
           new Date(deps.now().getTime() + (minutes + 15) * 60_000),
         ],
       );
-      return { id: rows[0]!.id, files };
+      // 078: the person's own tools, through Pono, for this attempt only.
+      const work = await mintWorkToken(client, {
+        organizationId: actor.organizationId,
+        projectId,
+        task: task.number,
+        jobId: rows[0]!.id,
+        now: deps.now(),
+      });
+      return { id: rows[0]!.id, files, work };
     });
     const out = await deps.serverHost.run(
       t.externalId,
@@ -168,6 +193,7 @@ async function startAttempt(
         files: job.files,
         minutes,
         hook: { url: `${deps.publicUrl}/hooks/jobs/${job.id}`, token },
+        env: { PONO_GATEWAY_URL: `${deps.publicUrl}/mcp`, PONO_WORK_TOKEN: job.work },
       }),
       { timeoutMs: 30_000 },
     );
@@ -202,12 +228,14 @@ async function closeJob(
   status: 'done' | 'failed' | 'expired',
   outcome: Record<string, unknown>,
 ) {
-  await withOrganization(deps.pool, organizationId, (client) =>
-    client.query(
+  await withOrganization(deps.pool, organizationId, async (client) => {
+    await client.query(
       'UPDATE jobs SET status = $2, finished_at = $3, outcome = $4, token_hash = NULL WHERE id = $1',
       [id, status, deps.now(), outcome],
-    ),
-  );
+    );
+    // 078: the attempt is over, so is its access to the person's tools.
+    await revokeWorkTokens(client, id, deps.now());
+  });
 }
 
 /** Takes the next task of one project and starts it; null when there is none. */
@@ -272,6 +300,10 @@ export async function launchCycle(
         )
       ).rows,
   );
+  if (expired.length)
+    await withOrganization(deps.pool, organizationId, async (client) => {
+      for (const j of expired) await revokeWorkTokens(client, j.id, now);
+    });
   for (const j of expired) {
     await reportAttempt(deps, actor, j.project_id, {
       number: j.number,

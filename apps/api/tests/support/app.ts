@@ -294,6 +294,8 @@ export interface World {
   milestones: Map<string, Milestone[]>;
   comments: { fullName: string; number: number; body: string }[];
   alerts: Map<string, DependencyAlert[]>;
+  /** The person's own MCP servers (078), as Pono reaches them; a test sets the handler. */
+  outside: ((url: string | URL, init?: RequestInit) => Promise<Response>) | null;
 }
 
 export function world(): World {
@@ -340,6 +342,7 @@ export function world(): World {
     restored: [],
     issues: new Map(),
     milestones: new Map(),
+    outside: null,
     comments: [],
     alerts: new Map(),
   };
@@ -587,6 +590,10 @@ export function testApp(): TestApp {
     serverHost: fakeServerHost(w),
     serverBudgetMicros: 5_000_000,
     serverIdleSeconds: 1800,
+    outsideFetch: (url, init) =>
+      w.outside
+        ? w.outside(url, init)
+        : Promise.reject(new Error('No outside server in this test.')),
     networkBase: ['registry.npmjs.org'],
     serviceDomains: { code: ['code.test'], db: ['*.db.test'] },
     catalog: loadCatalog(),

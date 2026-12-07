@@ -41,6 +41,7 @@ import { journalRoutes } from './features/journal/index.js';
 import { deskRoutes } from './features/desk/index.js';
 import { planningRoutes } from './features/planning/index.js';
 import { toolRoutes } from './features/tools/index.js';
+import { gatewayRoutes } from './features/gateway/index.js';
 import { policyRoutes } from './features/policy/index.js';
 import { errorsHook, errorsRoutes, type ErrorTracker } from './features/errors/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
@@ -84,6 +85,8 @@ export interface AppDeps {
   walletTopUp?: (amountUsd: number) => Promise<string>;
   /** Signs the code host's push events (D-020). */
   webhookSecret?: string;
+  /** How Pono reaches the person's own MCP servers (078); tests: an in-memory server. */
+  outsideFetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
   /** Requests per minute and per caller; tests raise them. */
   rateLimits?: { auth: number; v1: number; mcp: number };
   /** How long a proposal waits for its preview (ms); tests: none. */
@@ -143,6 +146,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', deskRoutes(deps));
   v1.route('/', planningRoutes(deps));
   v1.route('/', toolRoutes(deps));
+  v1.route('/', gatewayRoutes(deps));
   v1.route('/', policyRoutes(deps));
   v1.route('/', errorsRoutes(deps));
   v1.route('/catalog', catalogRoutes(deps));
