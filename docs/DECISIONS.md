@@ -1666,3 +1666,24 @@ outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
 - **Jalons** : le Planning (076) ne lit les jalons que sur GitHub ; les cycles Linear ne sont pas lus.
 - **Preuve réelle en attente** : il faut une clé Linear de l'auteur. Le parcours réel (un projet
   passe de GitHub à Linear, la nuit suivante l'agent prend sa tâche dans Linear) reste à faire.
+
+## D-087 — Le moteur de boucles (081)
+
+**Tranché le 2026-12-08.** Une seule mécanique pour tout ce que Pono surveille.
+
+- **Une boucle est une fiche dans le code** : source, déclencheur, seuil, action, réversible ou non,
+  critères de la tâche qu'elle crée. Les cinq premières sont les signaux d'avant : site tombé,
+  construction de production en échec, faille d'une dépendance, baisse de visites, erreur.
+- **La personne règle deux choses par boucle** : le niveau et, quand la boucle en a un, le seuil
+  (baisse de visites en %, nombre d'arrivées d'une même erreur). Réglages → Règles → Boucles, une
+  phrase par boucle.
+- **Quatre niveaux** : Observer (par défaut : ce que Pono faisait avant, à l'identique), Proposer (la
+  carte « Proposé par une boucle » dans À décider : en faire une tâche, ou ignorer cette fois),
+  Agir dans un créneau (le cycle horaire en fait une tâche prête, faite au prochain créneau comme
+  les autres), Agir seul (proposé seulement si l'action se défait : aucune boucle d'aujourd'hui ;
+  083 ajoute le retour arrière).
+- **Le moteur tourne dans le cycle horaire existant**, juste avant le lancement des tâches : aucune
+  lecture de plus de la base entre deux cycles (D-047).
+- **Une tâche par signal** : la tâche porte le signal (059) ; un signal déjà traité n'en refait pas.
+  « Ignorer cette fois » ferme le signal : s'il revient, la boucle le revoit.
+- **Geste de personne** : régler une boucle, accepter ou ignorer sa proposition, dans la console.

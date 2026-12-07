@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { loopProposals } from '../loops/index.js';
 import { z } from 'zod';
 import { AppError } from '../../platform/errors.js';
 import type { Actor, AppEnv } from '../../platform/context.js';
@@ -28,7 +29,8 @@ export type TodoKind =
   | 'minutes_warning'
   | 'minutes_reached'
   | 'task_due_soon'
-  | 'outside_proposal';
+  | 'outside_proposal'
+  | 'loop_proposal';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
@@ -38,6 +40,7 @@ const URGENCY: TodoKind[] = [
   'release_waiting',
   'task_to_decide',
   'outside_proposal',
+  'loop_proposal',
   'task_due_soon',
   'launch_paused',
   'task_handed_back',
@@ -241,6 +244,16 @@ export async function todo(
         href: '/decide',
       });
 
+    // A loop at « propose » (081): a signal that could become a task.
+    for (const x of await loopProposals(client))
+      items.push({
+        kind: 'loop_proposal',
+        projectId: x.projectId,
+        projectName: x.projectName,
+        detail: { signal: x.signal, loop: x.loop, title: x.title, occurrences: x.occurrences },
+        href: '/decide',
+      });
+
     // A « pour le » within two days, not accepted yet (075).
     for (const t of await dueSoon(client, deps.now?.() ?? new Date()))
       items.push({
@@ -364,6 +377,8 @@ export function sayItem(item: TodoItem): string {
         : `${item.projectName ?? 'The account'}: this month's ${String(d.limit)} sandbox minutes are spent; Pono launches nothing more and puts the sandboxes to sleep. Raise the budget in the console, or wait for next month.`;
     case 'outside_proposal':
       return `${item.projectName ?? 'The account'}: a call to ${String(d.tool)} on the person's ${String(d.server)} waits for their approval in the console.`;
+    case 'loop_proposal':
+      return `${p}: ${String(d.title)} (seen ${String(d.occurrences)} time(s)). The person makes it a task or dismisses it in the console.`;
     case 'key_missing':
       return `${p}: the ${String(d.need)} key is missing (for example ${String(d.example)}); set it in the project's variables in the console.`;
   }
