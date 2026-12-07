@@ -1504,3 +1504,19 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
 - **Deux essais au plus par créneau**, le second avec un contexte neuf, aussitôt après le premier.
 - **Disjoncteur** : 3 lancements de suite sans succès sur un projet le sortent des créneaux ; une
   décision « Lancements suspendus » apparaît, et la personne reprend d'un geste.
+
+## D-079 — Suivre l'agent en direct, et l'arrêter (073)
+
+**Tranché le 2026-12-07.** Complète D-078.
+
+- **Le fil vient du sandbox, jamais de la base.** Pono lit la fin de la sortie de l'agent (60 ko au
+  plus) à chaque fois que la personne regarde ; rien n'est écrit en base, rien ne lit quand personne
+  ne regarde. L'onglet « En direct » relit toutes les 5 secondes, seulement ouvert et la page
+  visible. Les valeurs de développement du projet sont masquées dans le fil.
+- **Claude Code écrit ses étapes en JSON** (`--output-format stream-json`) : Pono en tire les phrases
+  de l'agent et ses gestes (fichier lu, modifié, commande). Codex donne sa sortie telle quelle.
+- **Arrêter** termine tout le groupe de processus de l'agent sur le sandbox et dépense le jeton (un
+  appel tardif reçoit 410). La tâche revient à la personne ; ce que l'agent a changé reste sur le
+  sandbox, non envoyé.
+- **Dans le chat, sans nouvel outil** : `show_task` montre les dernières étapes pendant un
+  lancement, `decide_task` avec `stop` arrête l'agent.

@@ -213,7 +213,8 @@ export function launchCommand(input: {
   );
   const run =
     input.agent === 'claude-code'
-      ? `${CLEAN} claude -p "$(cat .pono/prompt.md)" --dangerously-skip-permissions`
+      ? // stream-json: each step on its own line, so the live view (073) can follow the agent.
+        `${CLEAN} claude -p "$(cat .pono/prompt.md)" --dangerously-skip-permissions --output-format stream-json --verbose`
       : `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat .pono/prompt.md)"`;
   const callBack = [
     'E=$?',
@@ -228,7 +229,8 @@ export function launchCommand(input: {
     ...write,
     'J=$(date +%s%N)',
     `echo ${input.agent} > .pono/jobs/$J.agent`,
-    `(PONO_HOOK_TOKEN=${q(input.hook.token)} setsid nohup sh -c ${q(body)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
+    // setsid: the agent leads its own process group, so Stop (073) ends it and all it started.
+    `(PONO_HOOK_TOKEN=${q(input.hook.token)} setsid nohup sh -c ${q(`echo $$ > .pono/jobs/$J.pid; ${body}`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
     'echo "<<<job>>>$J"',
   ].join('; ');
 }
@@ -240,4 +242,103 @@ export function launchPrompt(number: number): string {
 Before you stop, write .pono/report.json, in the person's language:
 {"outcome": "done" | "failed" | "blocked", "note": "one sentence for the person", "done": "what you did", "doubts": "what they should look at", "notDone": "what you left, and why"}
 blocked means you need the person (a decision, a key, an access).`;
+}
+
+const jobId = (job: string): string => {
+  if (!/^\d{1,25}$/.test(job)) throw new Error('A sandbox job is a number.');
+  return job;
+};
+
+/** The end of a launched job's output, and whether its agent still runs (073). */
+export function liveCommand(repository: string, job: string): string {
+  const j = jobId(job);
+  return [
+    `cd "${workdir(repository)}" 2>/dev/null || { echo '<<<gone>>>'; exit 0; }`,
+    `[ "$(wc -c < .pono/jobs/${j}.log 2>/dev/null || echo 0)" -gt 60000 ] && echo '<<<cut>>>'`,
+    `tail -c 60000 .pono/jobs/${j}.log 2>/dev/null`,
+    `echo; echo '<<<alive>>>'`,
+    `kill -0 "$(cat .pono/jobs/${j}.pid 2>/dev/null)" 2>/dev/null && echo yes || echo no`,
+  ].join('; ');
+}
+
+/** Ends a launched job: its whole process group, so nothing it started keeps running (073). */
+export function haltCommand(repository: string, job: string): string {
+  const j = jobId(job);
+  return [
+    `cd "${workdir(repository)}" 2>/dev/null || exit 0`,
+    `P=$(cat .pono/jobs/${j}.pid 2>/dev/null)`,
+    `[ -n "$P" ] && { kill -TERM -- "-$P" 2>/dev/null || kill -TERM "$P" 2>/dev/null; }`,
+    'echo stopped',
+  ].join('; ');
+}
+
+export interface LiveLine {
+  /** say: what the agent writes; tool: a step it takes; out: raw output; end: its last word. */
+  kind: 'say' | 'tool' | 'out' | 'end';
+  text: string;
+}
+
+/** What a tool call is about, in a few words: the file, the command, the pattern. */
+function toolTarget(input: Record<string, unknown> | undefined): string {
+  if (!input) return '';
+  for (const key of ['file_path', 'path', 'command', 'pattern', 'url', 'description'])
+    if (typeof input[key] === 'string') return String(input[key]).split('\n')[0]!.slice(0, 160);
+  return '';
+}
+
+/**
+ * The live feed, read from the sandbox's own output (073), never stored. Claude Code writes one
+ * JSON event per line; Codex writes plain text. At most the last 200 lines.
+ */
+export function readLive(stdout: string): { lines: LiveLine[]; alive: boolean; gone: boolean } {
+  if (stdout.includes('<<<gone>>>')) return { lines: [], alive: false, gone: true };
+  const cut = stdout.lastIndexOf('<<<alive>>>');
+  let raw = cut < 0 ? stdout : stdout.slice(0, cut);
+  // tail cut the log: its first line is a piece of a line, dropped.
+  const cutAt = raw.indexOf('<<<cut>>>\n');
+  if (cutAt >= 0) {
+    const after = raw.indexOf('\n', cutAt + '<<<cut>>>\n'.length);
+    raw = after < 0 ? '' : raw.slice(after + 1);
+  }
+  const alive = cut >= 0 && stdout.slice(cut).includes('yes');
+  const lines: LiveLine[] = [];
+  for (const line of raw.split('\n')) {
+    const text = line.trim();
+    if (!text) continue;
+    if (text.startsWith('{')) {
+      let event: {
+        type?: string;
+        result?: string;
+        message?: {
+          content?: {
+            type: string;
+            text?: string;
+            name?: string;
+            input?: Record<string, unknown>;
+          }[];
+        };
+      };
+      try {
+        event = JSON.parse(text);
+      } catch {
+        lines.push({ kind: 'out', text: text.slice(0, 400) });
+        continue;
+      }
+      if (event.type === 'assistant')
+        for (const part of event.message?.content ?? []) {
+          if (part.type === 'text' && part.text?.trim())
+            lines.push({ kind: 'say', text: part.text.trim().slice(0, 600) });
+          if (part.type === 'tool_use' && part.name)
+            lines.push({
+              kind: 'tool',
+              text: [part.name, toolTarget(part.input)].filter(Boolean).join(' · '),
+            });
+        }
+      else if (event.type === 'result' && typeof event.result === 'string')
+        lines.push({ kind: 'end', text: event.result.trim().slice(0, 600) });
+      continue;
+    }
+    lines.push({ kind: 'out', text: text.slice(0, 400) });
+  }
+  return { lines: lines.slice(-200), alive, gone: false };
 }

@@ -78,6 +78,7 @@ import { sayItem, todo } from '../todo/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { listSignals, raiseSignal } from '../signals/index.js';
 import { addTask, decideTask, nextTask, reportAttempt, taskDetail } from '../tasks/index.js';
+import { liveJob, stopJob } from '../jobs/index.js';
 import {
   addPause,
   addWindow,
@@ -1265,17 +1266,21 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'decide_task',
     {
       description:
-        "The person's decision on a task, only when they say it: accept (the work is good), return (send it back to the agent, with note saying what to change: required), later (put it off), resume (bring it back from later). Relay the person's words in note. Refused when the task is not in a state that allows it (a task still running cannot be accepted).",
+        "The person's decision on a task, only when they say it: accept (the work is good), return (send it back to the agent, with note saying what to change: required), later (put it off), resume (bring it back from later), stop (end the agent Pono launched on it now; the task comes back to the person, its changes stay on the sandbox, not pushed). Relay the person's words in note. Refused when the task is not in a state that allows it (a task still running cannot be accepted).",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
-        verdict: z.enum(['accept', 'return', 'later', 'resume']),
+        verdict: z.enum(['accept', 'return', 'later', 'resume', 'stop']),
         note: z.string().max(2000).optional(),
       },
       annotations: act,
     },
     async ({ projectId, number, verdict, note }) =>
-      acting(async () => decideTask(deps, actor, projectId, number, { verdict, note })),
+      acting(async () =>
+        verdict === 'stop'
+          ? stopJob(deps, actor, projectId, number)
+          : decideTask(deps, actor, projectId, number, { verdict, note }),
+      ),
   );
 
   server.registerTool(
@@ -1348,14 +1353,28 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'show_task',
     {
       description:
-        "One task in full, for the person to decide without opening the code host: its state, criteria, the agent's report (done, doubts, not done), Pono's checks, the files its last commit changed with their diff, and its history. Show it when they ask about a task or before they decide; then decide_task with their words.",
+        "One task in full, for the person to decide without opening the code host: its state, criteria, the agent's report (done, doubts, not done), Pono's checks, the files its last commit changed with their diff, its history, and while an agent Pono launched works on it, its last steps (live). Show it when they ask about a task or before they decide; then decide_task with their words.",
       inputSchema: { projectId: z.string(), number: z.number().int().positive() },
       annotations: read,
     },
     async ({ projectId, number }) =>
       guard(async () => {
         const { task, events, changes } = await taskDetail(deps, actor, projectId, number);
+        // 073: while Pono's launch runs, what the agent does now, read from the sandbox.
+        const live =
+          task.state === 'running'
+            ? await liveJob(deps, actor, projectId, number).catch(() => null)
+            : null;
         return {
+          ...(live?.running
+            ? {
+                live: {
+                  agent: live.agent,
+                  since: live.startedAt,
+                  lastSteps: live.lines.slice(-20),
+                },
+              }
+            : {}),
           task: {
             number: task.number,
             title: task.title,
@@ -1820,7 +1839,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-07T20:15:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-07T21:20:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

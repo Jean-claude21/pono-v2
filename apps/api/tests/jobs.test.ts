@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { launchCycle, readReport, type JobsDeps } from '../src/features/jobs/index.js';
+import { readLive } from '../src/features/devloop/agent.js';
 import { withOrganization } from '../src/platform/db.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
@@ -249,5 +250,78 @@ describe('the launch by Pono (072)', () => {
     expect(resumed.status).toBe(204);
     const after = await (await call(t, p.cookie, '/v1/todo')).json();
     expect(after.items.map((i: { kind: string }) => i.kind)).not.toContain('launch_paused');
+  });
+});
+
+const stream = [
+  '{"type":"system","subtype":"init"}',
+  JSON.stringify({
+    type: 'assistant',
+    message: { content: [{ type: 'text', text: 'Je lis la tâche.' }] },
+  }),
+  JSON.stringify({
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'tarifs.html' } }] },
+  }),
+  'npm test: 12 passed',
+].join('\n');
+
+describe('the live view and Stop (073)', () => {
+  it('reads Claude Code events and plain output, and drops a line cut by tail', () => {
+    const live = readLive(`<<<cut>>>\nype":"assistant"}\n${stream}\n<<<alive>>>\nyes\n`);
+    expect(live.alive).toBe(true);
+    expect(live.lines).toEqual([
+      { kind: 'say', text: 'Je lis la tâche.' },
+      { kind: 'tool', text: 'Edit · tarifs.html' },
+      { kind: 'out', text: 'npm test: 12 passed' },
+    ]);
+    expect(readLive('<<<gone>>>\n')).toMatchObject({ gone: true, lines: [] });
+    expect(readLive('fini\n<<<alive>>>\nno\n').alive).toBe(false);
+  });
+
+  it('follows the agent from the sandbox, then stops it: the task comes back to the person', async () => {
+    const p = await project();
+    t.now.value = new Date();
+    await call(t, p.cookie, '/v1/windows', { method: 'POST', body: { preset: 'now' } });
+    await launchCycle(deps(), p.org);
+    const { id, token } = lastLaunch();
+    const base = t.world.shell;
+    t.world.shell = (command) =>
+      command.includes('<<<alive>>>')
+        ? { exitCode: 0, stdout: `${stream}\n<<<alive>>>\nyes\n`, stderr: '' }
+        : base(command);
+    const running = await (await call(t, p.cookie, '/v1/jobs')).json();
+    expect(running.jobs).toEqual([expect.objectContaining({ projectId: p.id, number: 3 })]);
+    const live = await (await call(t, p.cookie, `/v1/projects/${p.id}/tasks/3/live`)).json();
+    expect(live).toMatchObject({ running: true, agent: 'claude-code', alive: true });
+    expect(live.lines.map((l: { kind: string }) => l.kind)).toEqual(['say', 'tool', 'out']);
+    // The feed is read from the sandbox, never written to the database.
+    const stored = await withOrganization(
+      t.pool,
+      p.org,
+      async (c) =>
+        (await c.query("SELECT count(*)::int AS n FROM journal WHERE detail::text LIKE '%Je lis%'"))
+          .rows[0],
+    );
+    expect(stored.n).toBe(0);
+
+    const stopped = await call(t, p.cookie, `/v1/projects/${p.id}/tasks/3/stop`, {
+      method: 'POST',
+    });
+    expect(await stopped.json()).toEqual({ state: 'handed_back' });
+    const halt = t.world.commands.at(-1)!.command;
+    expect(t.world.commands.some((c) => c.command.includes('kill -TERM -- "-$P"'))).toBe(true);
+    expect(halt).toBeDefined();
+    // A late call from the sandbox finds the token spent.
+    expect((await hook(id, token, { exit: 143 })).status).toBe(410);
+    expect(await jobs(p.org, p.id)).toMatchObject([{ status: 'failed', token_hash: null }]);
+    const again = await call(t, p.cookie, `/v1/projects/${p.id}/tasks/3/stop`, { method: 'POST' });
+    expect(again.status).toBe(409);
+    expect(
+      await (await call(t, p.cookie, `/v1/projects/${p.id}/tasks/3/live`)).json(),
+    ).toMatchObject({
+      running: false,
+      lines: [],
+    });
   });
 });
