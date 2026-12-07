@@ -1963,3 +1963,18 @@ select.rule-number { width: auto; text-align: left; }
 @media (max-width: 760px) {
   .outside-fields { grid-template-columns: 1fr; }
 }
+
+/* Keys per project (079): one row per service, what it may do, its state, one action. */
+.project-keys { list-style: none; margin: 12px 0 0; padding: 0; }
+.key-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(0, 1.4fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--hairline); }
+.key-row:first-child { border-top: 0; }
+.key-what { display: grid; gap: 2px; min-width: 0; }
+.key-what strong { font-weight: 600; }
+.key-var { font-family: var(--mono); font-size: 12px; color: var(--ink-mute); }
+.key-state { min-width: 0; }
+.key-state > * { white-space: normal; }
+.key-act { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .key-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .key-act { justify-content: flex-start; }
+}

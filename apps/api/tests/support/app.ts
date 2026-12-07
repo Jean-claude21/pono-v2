@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { inject } from 'vitest';
 import { createApp, type AppDeps } from '../../src/app.js';
 import type { Connectable } from '../../src/features/connections/index.js';
+import type { KeyMinter } from '../../src/features/keys/index.js';
 import { loadCatalog } from '../../src/features/catalog/index.js';
 import { devIdentity } from '../../src/features/identity/index.js';
 import type {
@@ -48,6 +49,26 @@ export function fakeConnectable(id: string, kind: Connectable['kind']): Connecta
       if (fields.token === 'down') throw new ProviderError(id, null, 'No answer');
       if (fields.token !== 'good') throw new ProviderError(id, 401, 'Answered 401');
       return { account: `${id}-account`, credential: `${id}:${fields.token}` };
+    },
+  };
+}
+
+/** A service making keys per project in memory (079): `world.madeKeys`. */
+export function fakeKeys(w: World, provider: string, variable: string): KeyMinter {
+  return {
+    provider,
+    variable,
+    async mint(credential, project) {
+      if (credential !== `${provider}:good`) throw new ProviderError(provider, 401, 'Answered 401');
+      if (w.keysRefused) throw new ProviderError(provider, 403, 'Answered 403');
+      const id = `${provider}-key-${w.madeKeys.size + 1}`;
+      w.madeKeys.set(id, { provider, project: project.name, revoked: false });
+      return { externalId: id, secret: `secret-${id}` };
+    },
+    async revoke(_credential, externalId) {
+      const key = w.madeKeys.get(externalId);
+      if (!key) throw new ProviderError(provider, 404, 'Answered 404');
+      key.revoked = true;
     },
   };
 }
@@ -296,6 +317,10 @@ export interface World {
   alerts: Map<string, DependencyAlert[]>;
   /** The person's own MCP servers (078), as Pono reaches them; a test sets the handler. */
   outside: ((url: string | URL, init?: RequestInit) => Promise<Response>) | null;
+  /** Keys made per project at a service (079), by id; `revoked` once cut there. */
+  madeKeys: Map<string, { provider: string; project: string; revoked: boolean }>;
+  /** The service refuses to make keys (a key without that right). */
+  keysRefused: boolean;
 }
 
 export function world(): World {
@@ -343,6 +368,8 @@ export function world(): World {
     issues: new Map(),
     milestones: new Map(),
     outside: null,
+    madeKeys: new Map(),
+    keysRefused: false,
     comments: [],
     alerts: new Map(),
   };
@@ -583,7 +610,9 @@ export function testApp(): TestApp {
       fakeConnectable('host', 'hosting'),
       fakeConnectable('db', 'database'),
       fakeConnectable('umami', 'analytics'),
+      fakeConnectable('mail', 'mail'),
     ],
+    keyMinters: [fakeKeys(w, 'mail', 'MAIL_API_KEY'), fakeKeys(w, 'db', 'DB_API_KEY')],
     analytics: [fakeAnalytics(w)],
     adapters: fakeAdapters(w),
     usageSources: [fakeUsage(w)],

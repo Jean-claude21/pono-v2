@@ -9,6 +9,7 @@ import { ProjectPath } from '@/features/projects/ProjectPath';
 import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
+import { ProjectKeys } from '@/features/projects/ProjectKeys';
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
 import { Releases } from '@/features/releases/Releases';
@@ -67,6 +68,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
   const detail = useApi<Detail>(`/v1/projects/${id}`);
   const path = useApi<{ verdict: string }>(`/v1/projects/${id}/path`);
   const [busy, setBusy] = useState(false);
+  const [keysMade, setKeysMade] = useState(0);
   const [onlineNote, setOnlineNote] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(() =>
     typeof window === 'undefined'
@@ -268,7 +270,8 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
         <TabsPanel value="settings" className="tab-panel">
           {tab === 'settings' && (
             <>
-              <ProjectVariables projectId={id} />
+              <ProjectKeys projectId={id} onChange={() => setKeysMade((n) => n + 1)} />
+              <ProjectVariables key={keysMade} projectId={id} />
               <ProjectNetwork projectId={id} />
               <InstructionsCard
                 path={`/v1/projects/${id}/instructions`}
