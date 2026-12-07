@@ -67,6 +67,7 @@ const WHY: Record<ConnectionKind, string> = {
   analytics: 'To count visits, Pono needs a visits account.',
   errors:
     'To see the errors of the sites in production, Pono needs the error tracking account (GlitchTip or Sentry).',
+  tasks: 'To keep the project’s tasks in your tracker, Pono needs its account.',
   mail: 'To send the project’s emails, Pono needs the mail account; it makes a sending key per project.',
 };
 

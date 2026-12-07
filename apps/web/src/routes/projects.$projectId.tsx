@@ -10,6 +10,7 @@ import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
 import { ProjectKeys } from '@/features/projects/ProjectKeys';
+import { TaskSource } from '@/features/tasks/TaskSource';
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
 import { Releases } from '@/features/releases/Releases';
@@ -270,6 +271,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
         <TabsPanel value="settings" className="tab-panel">
           {tab === 'settings' && (
             <>
+              <TaskSource projectId={id} />
               <ProjectKeys projectId={id} onChange={() => setKeysMade((n) => n + 1)} />
               <ProjectVariables key={keysMade} projectId={id} />
               <ProjectNetwork projectId={id} />

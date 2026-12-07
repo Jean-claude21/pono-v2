@@ -28,6 +28,7 @@ import { githubCodeHost } from './infrastructure/providers/github.js';
 import { httpLinkChecker } from './infrastructure/providers/links.js';
 import { netlifyHosting } from './infrastructure/providers/netlify.js';
 import { vercelHosting } from './infrastructure/providers/vercel.js';
+import { linearTracker } from './infrastructure/providers/linear.js';
 import { neonDatabase, neonKeys } from './infrastructure/providers/neon.js';
 import {
   cloudflareUsage,
@@ -83,6 +84,7 @@ const coolify = coolifyHosting(fetch);
 const cloudflare = cloudflareHosting(fetch);
 const neon = neonDatabase(fetch);
 const resend = resendMail(fetch);
+const linear = linearTracker(fetch);
 const umami = umamiCloud(fetch);
 const umamiSelf = umamiSelfHosted(fetch);
 const posthog = posthogAnalytics(fetch);
@@ -102,6 +104,7 @@ const connectable = [
   glitchtip,
   sentry,
   resend,
+  linear,
 ];
 
 /**
@@ -149,6 +152,7 @@ const deps: AppDeps = {
     codeHosts: [github],
     hostings: [netlify, vercel, cloudflare, coolify],
     databases: [neon],
+    trackers: [linear],
     links: httpLinkChecker(fetch),
     vulnerabilities: osvDatabase(fetch),
   },

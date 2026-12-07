@@ -2,6 +2,7 @@ import type { TaskPlan, Waiting } from './PlanTask';
 import { useState, type FormEvent } from 'react';
 import { Card, Icon, StateDot } from '@/features/shell/ui';
 import { api, useApi } from '@/lib/api';
+import { nameOf } from '@/lib/providers';
 import { ago, label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 
@@ -16,6 +17,8 @@ export interface TaskView {
   projectId: string;
   project: string;
   number: number;
+  /** How its source names it: « #12 », or « PRO-12 » in a tracker (080). */
+  ref?: string;
   title: string;
   url: string;
   due: string | null;
@@ -92,6 +95,12 @@ export const OPEN_STATES: TaskView['state'][] = [
 
 export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
   const data = useApi<{ tasks: TaskView[] }>(`/v1/projects/${projectId}/tasks`);
+  // Where the tasks live (080): the foot says the code host's words only when it holds them.
+  const source = useApi<{ source: string }>(`/v1/projects/${projectId}/task-source`);
+  const tracker =
+    source.result?.ok && source.result.data.source !== 'code_host'
+      ? nameOf(source.result.data.source)
+      : null;
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +139,7 @@ export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
     <Card
       title={m.tasks_title({ count: String(tasks.filter((t) => t.state !== 'accepted').length) })}
       icon="list"
-      foot={m.tasks_foot()}
+      foot={tracker ? m.tasks_foot_tracker({ tracker }) : m.tasks_foot()}
     >
       {tasks.length === 0 && !adding && <p className="mute small">{m.tasks_none()}</p>}
       {tasks.length > 0 && (
@@ -139,7 +148,7 @@ export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
             <li key={t.number}>
               <div className="line-top">
                 <a className="name" href={t.url} target="_blank" rel="noreferrer">
-                  #{t.number} {t.title}
+                  {t.ref ?? `#${t.number}`} {t.title}
                 </a>
                 <StateDot state={DOT[t.state]} text={STATE[t.state]()} />
               </div>

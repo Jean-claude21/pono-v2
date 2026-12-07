@@ -501,7 +501,9 @@ export function TaskDrawer({ projects }: Readonly<{ projects: ProjectView[] }>) 
       <DrawerContent initialFocus="content" className={full ? 'full' : undefined}>
         <div className="drawer-head">
           <DrawerTitle className="drawer-crumb">
-            {project?.name ?? m.drawer_task()} · #{target?.number}
+            {project?.name ?? m.drawer_task()}
+            {/* A tracker's task (080) is named by its source, inside the drawer. */}
+            {target && target.number < 1_000_000 ? ` · #${target.number}` : ''}
           </DrawerTitle>
           <span className="drawer-tools">
             <IconButton

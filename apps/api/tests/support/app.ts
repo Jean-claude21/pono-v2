@@ -19,6 +19,7 @@ import type {
   BranchComparison,
   DependencyAlert,
   Issue,
+  TaskTracker,
   Milestone,
   Proposal,
 } from '../../src/features/projects/ports.js';
@@ -69,6 +70,39 @@ export function fakeKeys(w: World, provider: string, variable: string): KeyMinte
       const key = w.madeKeys.get(externalId);
       if (!key) throw new ProviderError(provider, 404, 'Answered 404');
       key.revoked = true;
+    },
+  };
+}
+
+/** A task tracker in memory (080): one team « PRO », issues in `world.trackerIssues`. */
+export function fakeTracker(w: World): TaskTracker {
+  return {
+    ...fakeConnectable('tracker', 'tasks'),
+    async teams(credential) {
+      if (credential !== 'tracker:good') throw new ProviderError('tracker', 401, 'Answered 401');
+      return [{ id: 'team-1', name: 'Produit', key: 'PRO' }];
+    },
+    async listIssues(_c, team, label) {
+      return (w.trackerIssues.get(team) ?? []).filter((i) => i.labels.includes(label));
+    },
+    async createIssue(_c, team, input) {
+      const list = w.trackerIssues.get(team) ?? [];
+      const number = list.length + 1;
+      const made: Issue = {
+        number,
+        ref: `PRO-${number}`,
+        title: input.title,
+        body: input.body,
+        url: `https://tracker.test/PRO-${number}`,
+        labels: input.labels,
+        due: null,
+        createdAt: new Date(),
+      };
+      w.trackerIssues.set(team, [...list, made]);
+      return made;
+    },
+    async commentIssue(_c, team, number, body) {
+      w.trackerComments.push({ team, number, body });
     },
   };
 }
@@ -321,6 +355,9 @@ export interface World {
   madeKeys: Map<string, { provider: string; project: string; revoked: boolean }>;
   /** The service refuses to make keys (a key without that right). */
   keysRefused: boolean;
+  /** A tracker's issues by team (080), and what Pono wrote on them. */
+  trackerIssues: Map<string, Issue[]>;
+  trackerComments: { team: string; number: number; body: string }[];
 }
 
 export function world(): World {
@@ -370,6 +407,8 @@ export function world(): World {
     outside: null,
     madeKeys: new Map(),
     keysRefused: false,
+    trackerIssues: new Map(),
+    trackerComments: [],
     comments: [],
     alerts: new Map(),
   };
@@ -448,6 +487,12 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     },
     async commentIssue(_c, fullName, number, body) {
       w.comments.push({ fullName, number, body });
+    },
+    async closeIssue(_c, fullName, number) {
+      w.issues.set(
+        fullName,
+        (w.issues.get(fullName) ?? []).filter((i) => i.number !== number),
+      );
     },
     async dependencyAlerts(_c, fullName) {
       return w.alerts.get(fullName) ?? [];
@@ -584,7 +629,13 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     },
   };
   const links: LinkChecker = { check: async (url) => w.links.get(url) ?? 'up' };
-  return { codeHosts: [codeHost], hostings: [hosting], databases: [database], links };
+  return {
+    codeHosts: [codeHost],
+    hostings: [hosting],
+    databases: [database],
+    links,
+    trackers: [fakeTracker(w)],
+  };
 }
 
 export interface TestApp {
@@ -611,6 +662,7 @@ export function testApp(): TestApp {
       fakeConnectable('db', 'database'),
       fakeConnectable('umami', 'analytics'),
       fakeConnectable('mail', 'mail'),
+      fakeConnectable('tracker', 'tasks'),
     ],
     keyMinters: [fakeKeys(w, 'mail', 'MAIL_API_KEY'), fakeKeys(w, 'db', 'DB_API_KEY')],
     analytics: [fakeAnalytics(w)],
