@@ -20,21 +20,59 @@ export interface TaskView {
   lastOutcome: 'done' | 'failed' | 'blocked' | null;
   lastNote: string | null;
   lastAttemptAt: string | null;
-  state: 'ready' | 'done' | 'handed_back' | 'later';
+  /** Where the task stands (068). */
+  state:
+    | 'ready'
+    | 'scheduled'
+    | 'running'
+    | 'verifying'
+    | 'to_decide'
+    | 'accepted'
+    | 'returned'
+    | 'handed_back'
+    | 'later';
+  criteria: { text: string; done: boolean }[];
+  report: { done?: string; doubts?: string; notDone?: string };
+  durationSeconds: number | null;
+  commit: string | null;
+  agentLogUrl: string | null;
+  returnNote: string | null;
 }
 
-export const DOT: Record<TaskView['state'], string> = {
-  ready: 'idle',
-  done: 'healthy',
-  handed_back: 'warning',
-  later: 'idle',
-};
+export const DOT: Record<TaskView['state'], 'idle' | 'active' | 'warning' | 'healthy' | 'failing'> =
+  {
+    ready: 'idle',
+    scheduled: 'idle',
+    running: 'active',
+    verifying: 'active',
+    to_decide: 'warning',
+    accepted: 'healthy',
+    returned: 'idle',
+    handed_back: 'failing',
+    later: 'idle',
+  };
 export const STATE: Record<TaskView['state'], () => string> = {
   ready: m.task_state_ready,
-  done: m.task_state_done,
+  scheduled: m.task_state_scheduled,
+  running: m.task_state_running,
+  verifying: m.task_state_verifying,
+  to_decide: m.task_state_to_decide,
+  accepted: m.task_state_accepted,
+  returned: m.task_state_returned,
   handed_back: m.task_state_handed_back,
-  later: m.task_state_ready,
+  later: m.task_state_later,
 };
+/** The states still waiting for work or a decision. */
+export const OPEN_STATES: TaskView['state'][] = [
+  'ready',
+  'scheduled',
+  'running',
+  'verifying',
+  'to_decide',
+  'returned',
+  'handed_back',
+  'later',
+];
 
 export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
   const data = useApi<{ tasks: TaskView[] }>(`/v1/projects/${projectId}/tasks`);
@@ -74,7 +112,7 @@ export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
 
   return (
     <Card
-      title={m.tasks_title({ count: String(tasks.filter((t) => t.state !== 'done').length) })}
+      title={m.tasks_title({ count: String(tasks.filter((t) => t.state !== 'accepted').length) })}
       icon="list"
       foot={m.tasks_foot()}
     >
