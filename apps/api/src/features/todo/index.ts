@@ -20,7 +20,8 @@ export type TodoKind =
   | 'agent_stale'
   | 'key_missing'
   | 'task_handed_back'
-  | 'task_to_decide';
+  | 'task_to_decide'
+  | 'launch_paused';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
@@ -28,6 +29,7 @@ const URGENCY: TodoKind[] = [
   'production_rolled_back',
   'release_waiting',
   'task_to_decide',
+  'launch_paused',
   'task_handed_back',
   'key_missing',
   'release_not_live',
@@ -197,6 +199,21 @@ export async function todo(
         href: `/decide?tache=${t.project_id}-${t.number}`,
       });
 
+    // Launches stopped after repeated failures (072): the person looks, then resumes.
+    const paused = (
+      await client.query<{ id: string; name: string }>(
+        'SELECT id, name FROM projects WHERE launch_paused_at IS NOT NULL ORDER BY name',
+      )
+    ).rows;
+    for (const p of paused)
+      items.push({
+        kind: 'launch_paused',
+        projectId: p.id,
+        projectName: p.name,
+        detail: { failures: 3 },
+        href: `/projects/${p.id}#tasks`,
+      });
+
     return items
       .map((item) => ({ ...item, id: todoId(item) }))
       .sort((a, b) => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind));
@@ -271,6 +288,8 @@ export function sayItem(item: TodoItem): string {
       return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} is done and checked; the person accepts it or sends it back with a word (decide_task).`;
     case 'task_handed_back':
       return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} was handed back${d.note ? `: ${String(d.note)}` : ''}; unblock it, then give it back to the routine.`;
+    case 'launch_paused':
+      return `${p}: Pono stopped launching tasks after ${String(d.failures)} failed runs in a row; look at the journal, then resume launches in the console.`;
     case 'key_missing':
       return `${p}: the ${String(d.need)} key is missing (for example ${String(d.example)}); set it in the project's variables in the console.`;
   }

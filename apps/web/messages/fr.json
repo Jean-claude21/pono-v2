@@ -1487,5 +1487,14 @@
   "task_col_back": "Rendues",
   "task_col_done": "Faites, à valider",
   "task_col_title": "Tâche",
-  "task_view_table": "Table"
+  "task_view_table": "Table",
+  "todo_launch_paused": "{project} : Pono a suspendu les lancements",
+  "todo_action_resume": "Reprendre les lancements",
+  "decide_kind_launch_paused": "Lancements suspendus",
+  "decide_why_launch_paused": "Trois lancements de suite ont échoué. Pono ne lance plus rien sur ce projet tant que tu n'as pas regardé le journal et repris.",
+  "decide_launch_resumed": "Lancements repris",
+  "decide_open_journal": "Voir le journal",
+  "action_launch_started": "Tâche lancée par Pono",
+  "action_launch_paused": "Lancements suspendus",
+  "action_launch_resumed": "Lancements repris"
 }

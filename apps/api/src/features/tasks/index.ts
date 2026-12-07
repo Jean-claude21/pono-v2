@@ -359,6 +359,7 @@ export async function addTask(
 export async function nextTask(
   deps: ProjectsDeps,
   actor: Actor,
+  options: { only?: string[] } = {},
 ): Promise<
   { task: TaskView; attemptsLeft: number; window: OpenWindow | null } | { task: null; gate: Gate }
 > {
@@ -374,9 +375,10 @@ export async function nextTask(
         await client.query<ProjectRow>(
           `SELECT p.id, p.name, p.repository FROM projects p
            LEFT JOIN LATERAL (SELECT max(claimed_at) AS last FROM task_runs t WHERE t.project_id = p.id) t ON true
-           WHERE t.last IS NULL OR t.last < $1
+           WHERE $2 OR t.last IS NULL OR t.last < $1
            ORDER BY t.last NULLS FIRST, p.name`,
-          [new Date(now.getTime() - NIGHT_MS)],
+          // 072: Pono's own launch runs one task at a time per project, a new one each hour.
+          [new Date(now.getTime() - NIGHT_MS), !!options.only],
         )
       ).rows,
       paused: await pausedProjects(client, now),
@@ -391,9 +393,12 @@ export async function nextTask(
   const allowed = window?.projects
     ? projects.filter((p) => window.projects!.includes(p.id))
     : projects;
-  if (!allowed.length) return { task: null, gate };
+  // 072: Pono's own launch narrows to the projects it can start a sandbox for.
+  const only = options.only;
+  const eligible = only ? allowed.filter((p) => only.includes(p.id)) : allowed;
+  if (!eligible.length) return { task: null, gate };
   const { host, credential } = await codeHost(deps, actor);
-  for (const p of allowed) {
+  for (const p of eligible) {
     const issues = await host.listIssues!(credential, p.repository, LABEL).catch(() => []);
     if (!issues.length) continue;
     const runs = await withOrganization(

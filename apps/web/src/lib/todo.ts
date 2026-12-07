@@ -12,7 +12,8 @@ export interface TodoItem {
     | 'agent_stale'
     | 'key_missing'
     | 'task_handed_back'
-    | 'task_to_decide';
+    | 'task_to_decide'
+    | 'launch_paused';
   projectId: string | null;
   projectName: string | null;
   detail: Record<string, string | number | null>;
@@ -28,6 +29,7 @@ export const TONE: Record<TodoItem['kind'], 'failing' | 'warning'> = {
   key_missing: 'warning',
   task_handed_back: 'warning',
   task_to_decide: 'warning',
+  launch_paused: 'failing',
 };
 
 /** One line per thing that waits for the person, in their words. */
@@ -68,6 +70,8 @@ export function say(item: TodoItem): { what: string; action: string } {
         }),
         action: m.todo_action_review(),
       };
+    case 'launch_paused':
+      return { what: m.todo_launch_paused({ project }), action: m.todo_action_resume() };
     case 'key_missing':
       return {
         what:

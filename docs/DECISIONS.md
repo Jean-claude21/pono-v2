@@ -1479,3 +1479,28 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
 - **Jusqu'où** : pull request seulement (par défaut) ou préproduction ; jamais la production.
 - Le plafond en minutes se lit dans la durée des essais rapportés ; la mesure fine des minutes de
   sandbox vient avec 074.
+
+## D-078 — Pono lance le travail (072)
+
+**Tranché le 2026-12-07.** Modifie D-066 (la routine ne part plus seulement de l'assistant).
+
+- **Dans un créneau ouvert seulement** (D-077). Au cycle horaire, à l'heure pleine, Pono prend la
+  tâche suivante de chaque projet qui a un sandbox, sans lancement en cours et non suspendu. Une
+  tâche à la fois par projet ; la suivante part au cycle d'après. Sans créneau, Pono ne lance rien :
+  la routine de l'assistant (D-066) reste la seule.
+- **Avant l'agent, un point de restauration** du sandbox. Celui d'il y a moins de 15 minutes (le
+  premier essai) en tient lieu.
+- **Le contexte est écrit dans le dépôt** : `.pono/tache.md` (la tâche, le dernier mot de la
+  personne, ses consignes et celles du projet, jusqu'où aller) et `.pono/prompt.md`. L'agent est
+  celui de la personne, connecté sur le sandbox ; Pono ne tient jamais son jeton (D-073). Aucun
+  agent connecté : la tâche est rendue à la personne, avec la marche à suivre.
+- **L'agent ne fait pas de commit.** Il laisse `.pono/report.json` (issue, mot, fait, doutes, pas
+  fait). Pono envoie le travail avec les gardes de `push_changes` (secrets refusés) ; « fini » sans
+  aucun fichier changé compte comme un échec. Puis les contrôles de D-076 décident.
+- **Fin signalée par un webhook à usage unique** `POST /hooks/jobs/:id`, avec un jeton haché en
+  base, effacé au premier appel (un second appel reçoit 410). Rien n'interroge le sandbox en boucle.
+  Un travail sans nouvelle 15 minutes après sa limite (45 minutes au plus, ou la fin du créneau)
+  finit en échec au cycle suivant.
+- **Deux essais au plus par créneau**, le second avec un contexte neuf, aussitôt après le premier.
+- **Disjoncteur** : 3 lancements de suite sans succès sur un projet le sortent des créneaux ; une
+  décision « Lancements suspendus » apparaît, et la personne reprend d'un geste.

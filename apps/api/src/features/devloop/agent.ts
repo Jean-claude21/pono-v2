@@ -193,3 +193,51 @@ export function taskCommand(
     'echo "<<<job>>>$J"',
   ].join('; ');
 }
+
+/**
+ * Pono launches a task alone (072): the context files are written in `.pono/`, the agent works for
+ * at most `minutes`, then the sandbox calls Pono back once, with the agent's exit and its report
+ * (`.pono/report.json`, base64 so a broken file cannot break the call). The token lives only in
+ * this command; Pono keeps its hash.
+ */
+export function launchCommand(input: {
+  repository: string;
+  agent: CodingAgent;
+  files: Record<string, string>;
+  minutes: number;
+  hook: { url: string; token: string };
+}): string {
+  const write = Object.entries(input.files).map(
+    ([path, content]) =>
+      `printf %s ${q(Buffer.from(content).toString('base64'))} | base64 -d > ${q(path)}`,
+  );
+  const run =
+    input.agent === 'claude-code'
+      ? `${CLEAN} claude -p "$(cat .pono/prompt.md)" --dangerously-skip-permissions`
+      : `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat .pono/prompt.md)"`;
+  const callBack = [
+    'E=$?',
+    'R=$(base64 -w0 .pono/report.json 2>/dev/null || true)',
+    `curl -fsS -m 30 -X POST -H "authorization: Bearer $PONO_HOOK_TOKEN" -H 'content-type: application/json' --data "{\\"exit\\":$E,\\"report64\\":\\"$R\\"}" ${q(input.hook.url)}`,
+  ].join('; ');
+  const body = `timeout ${input.minutes * 60} ${run}; ${callBack}`;
+  return [
+    `cd "${workdir(input.repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }`,
+    'mkdir -p .pono/jobs',
+    'rm -f .pono/report.json',
+    ...write,
+    'J=$(date +%s%N)',
+    `echo ${input.agent} > .pono/jobs/$J.agent`,
+    `(PONO_HOOK_TOKEN=${q(input.hook.token)} setsid nohup sh -c ${q(body)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
+    'echo "<<<job>>>$J"',
+  ].join('; ');
+}
+
+/** The prompt of a task Pono launched: the task itself lives in `.pono/tache.md`. */
+export function launchPrompt(number: number): string {
+  return `You work alone for the person, through Pono, in this project's repository on its server, on the dev branch. Read .pono/tache.md first: task #${number}, its criteria and the person's instructions; then AGENTS.md or CLAUDE.md when there is one. Make the change, run the project's tests and build, fix what breaks. Do not commit, push or change branches: Pono commits and checks your work when you stop. Never print a secret or a value from .env files.
+
+Before you stop, write .pono/report.json, in the person's language:
+{"outcome": "done" | "failed" | "blocked", "note": "one sentence for the person", "done": "what you did", "doubts": "what they should look at", "notDone": "what you left, and why"}
+blocked means you need the person (a decision, a key, an access).`;
+}
