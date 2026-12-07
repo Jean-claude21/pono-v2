@@ -165,6 +165,10 @@ describe('the launch by Pono (072)', () => {
     const ended = await hook(id, token, {
       exit: 0,
       report64: b64({ outcome: 'done', note: 'Tarifs ajoutés.', doubts: 'Les prix' }),
+      // 074: Claude Code's last event, with what it spent.
+      usage64: Buffer.from(
+        JSON.stringify({ type: 'result', usage: { input_tokens: 900, output_tokens: 1400 } }),
+      ).toString('base64'),
     });
     expect(ended.status).toBe(200);
     expect(await ended.json()).toEqual({ state: 'verifying' });
@@ -172,6 +176,22 @@ describe('the launch by Pono (072)', () => {
     expect((await hook(id, token, { exit: 0 })).status).toBe(410);
     expect(await jobs(p.org, p.id)).toMatchObject([{ status: 'done', token_hash: null }]);
     expect(t.world.commands.some((c) => c.command.includes("-m 'Closes #3'"))).toBe(true);
+    const spent = await withOrganization(
+      t.pool,
+      p.org,
+      async (c) =>
+        (
+          await c.query(
+            'SELECT tokens_in, tokens_out FROM task_runs WHERE project_id = $1 AND number = 3',
+            [p.id],
+          )
+        ).rows[0],
+    );
+    expect(spent).toEqual({ tokens_in: '900', tokens_out: '1400' });
+    expect((await (await call(t, p.cookie, '/v1/minutes')).json()).tokens).toMatchObject({
+      input: 900,
+      output: 1400,
+    });
     const journal = await (await call(t, p.cookie, `/v1/journal?project=${p.id}`)).json();
     expect(journal.lines.map((l: { action: string }) => l.action)).toContain('launch.started');
   });
@@ -310,7 +330,7 @@ describe('the live view and Stop (073)', () => {
     });
     expect(await stopped.json()).toEqual({ state: 'handed_back' });
     const halt = t.world.commands.at(-1)!.command;
-    expect(t.world.commands.some((c) => c.command.includes('kill -TERM -- "-$P"'))).toBe(true);
+    expect(t.world.commands.some((c) => c.command.includes('pkill -TERM -s "$P"'))).toBe(true);
     expect(halt).toBeDefined();
     // A late call from the sandbox finds the token spent.
     expect((await hook(id, token, { exit: 143 })).status).toBe(410);
@@ -324,4 +344,95 @@ describe('the live view and Stop (073)', () => {
       lines: [],
     });
   });
+});
+
+/** The launch, live and stop commands in a real shell, with a stand-in agent and curl (Linux). */
+describe.skipIf(process.platform === 'win32')('the launch commands in a real shell', () => {
+  it('launches, follows, calls back once with the report and the tokens; stop ends it all', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, chmodSync } =
+      await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const { execFileSync } = await import('node:child_process');
+    const { launchCommand, liveCommand, haltCommand } =
+      await import('../src/features/devloop/agent.js');
+    const root = mkdtempSync(join(tmpdir(), 'pono-launch-'));
+    const home = join(root, 'home');
+    const bin = join(root, 'bin');
+    const repository = 'jc/site';
+    mkdirSync(join(home, 'work', 'site'), { recursive: true });
+    mkdirSync(bin);
+    // The stand-in agent: two steps, its report, its result event; SLOW makes it wait.
+    writeFileSync(
+      join(bin, 'claude'),
+      [
+        '#!/bin/sh',
+        'echo \'{"type":"assistant","message":{"content":[{"type":"text","text":"Je commence."}]}}\'',
+        'echo \'{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"index.html"}}]}}\'',
+        '[ -n "$SLOW" ] && sleep 30',
+        'echo \'{"outcome":"done","note":"Fait."}\' > .pono/report.json',
+        'echo \'{"type":"result","result":"Fait.","usage":{"input_tokens":10,"output_tokens":20}}\'',
+      ].join('\n'),
+    );
+    writeFileSync(join(bin, 'curl'), `#!/bin/sh\nprintf '%s\n' "$@" >> "${root}/curl.$PONO_JOB"\n`);
+    chmodSync(join(bin, 'claude'), 0o755);
+    chmodSync(join(bin, 'curl'), 0o755);
+    const sh = (command: string, extra: Record<string, string> = {}) =>
+      execFileSync('sh', ['-c', command], {
+        env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, ...extra },
+        encoding: 'utf8',
+      });
+    const launch = (extra: Record<string, string> = {}) => {
+      const out = sh(
+        launchCommand({
+          repository,
+          agent: 'claude-code',
+          files: { '.pono/tache.md': '# Tâche\n', '.pono/prompt.md': 'Fais-le.' },
+          minutes: 1,
+          hook: { url: 'https://pono.test/hooks/jobs/x', token: 'tok' },
+        }),
+        extra,
+      );
+      return /<<<job>>>(\d+)/.exec(out)![1]!;
+    };
+    const waitFor = async (check: () => boolean) => {
+      for (let i = 0; i < 100 && !check(); i++) await new Promise((r) => setTimeout(r, 50));
+      return check();
+    };
+
+    const job = launch();
+    const dir = join(home, 'work', 'site', '.pono', 'jobs');
+    expect(await waitFor(() => existsSync(join(root, `curl.${job}`)))).toBe(true);
+    expect(existsSync(join(dir, `${job}.pid`))).toBe(true);
+    const sent = readFileSync(join(root, `curl.${job}`), 'utf8');
+    const data = JSON.parse(sent.split('\n')[sent.split('\n').indexOf('--data') + 1]!);
+    expect(data.exit).toBe(0);
+    expect(readReport(data.report64)).toMatchObject({ outcome: 'done', note: 'Fait.' });
+    const { readTokens } = await import('../src/features/minutes/index.js');
+    expect(readTokens(Buffer.from(data.usage64, 'base64').toString())).toEqual({
+      input: 10,
+      output: 20,
+    });
+    expect(sent).toContain('authorization: Bearer tok');
+    const done = readLive(sh(liveCommand(repository, job)));
+    expect(done.alive).toBe(false);
+    expect(done.lines.slice(0, 2)).toEqual([
+      { kind: 'say', text: 'Je commence.' },
+      { kind: 'tool', text: 'Edit · index.html' },
+    ]);
+
+    // A slow agent, stopped: its process group ends and the sandbox never calls back.
+    const slow = launch({ SLOW: '1' });
+    expect(
+      await waitFor(() => readLive(sh(liveCommand(repository, slow))).lines.length === 2),
+    ).toBe(true);
+    expect(readLive(sh(liveCommand(repository, slow))).alive).toBe(true);
+    expect(sh(haltCommand(repository, slow)).trim()).toBe('stopped');
+    expect(await waitFor(() => !readLive(sh(liveCommand(repository, slow))).alive)).toBe(true);
+    // Nothing of the session is left: not the agent under timeout, not its sleep.
+    const sid = readFileSync(join(dir, `${slow}.pid`), 'utf8').trim();
+    expect(await waitFor(() => sh(`pgrep -s ${sid} || true`).trim() === '')).toBe(true);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(existsSync(join(root, `curl.${slow}`))).toBe(false);
+  }, 20_000);
 });

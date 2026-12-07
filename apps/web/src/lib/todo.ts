@@ -13,7 +13,9 @@ export interface TodoItem {
     | 'key_missing'
     | 'task_handed_back'
     | 'task_to_decide'
-    | 'launch_paused';
+    | 'launch_paused'
+    | 'minutes_warning'
+    | 'minutes_reached';
   projectId: string | null;
   projectName: string | null;
   detail: Record<string, string | number | null>;
@@ -30,6 +32,8 @@ export const TONE: Record<TodoItem['kind'], 'failing' | 'warning'> = {
   task_handed_back: 'warning',
   task_to_decide: 'warning',
   launch_paused: 'failing',
+  minutes_warning: 'warning',
+  minutes_reached: 'failing',
 };
 
 /** One line per thing that waits for the person, in their words. */
@@ -72,6 +76,23 @@ export function say(item: TodoItem): { what: string; action: string } {
       };
     case 'launch_paused':
       return { what: m.todo_launch_paused({ project }), action: m.todo_action_resume() };
+    case 'minutes_warning':
+      return {
+        what: m.todo_minutes_warning({
+          who: item.projectName ?? m.todo_minutes_account(),
+          used: String(item.detail.used ?? ''),
+          limit: String(item.detail.limit ?? ''),
+        }),
+        action: m.todo_action_budget(),
+      };
+    case 'minutes_reached':
+      return {
+        what:
+          item.detail.tokens !== undefined && item.detail.tokens !== null
+            ? m.todo_tokens_reached()
+            : m.todo_minutes_reached({ who: item.projectName ?? m.todo_minutes_account() }),
+        action: m.todo_action_budget(),
+      };
     case 'key_missing':
       return {
         what:

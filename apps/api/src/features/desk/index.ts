@@ -3,6 +3,7 @@ import type { AppEnv } from '../../platform/context.js';
 import { withOrganization, type Pool } from '../../platform/db.js';
 import type { Catalog } from '../catalog/index.js';
 import { readJournal } from '../journal/index.js';
+import { minutesView } from '../minutes/index.js';
 import { nightReport } from '../night/index.js';
 import { decisions } from '../todo/index.js';
 import { usageView } from '../usage/index.js';
@@ -41,7 +42,9 @@ export function deskRoutes(deps: { pool: Pool; catalog: Catalog; now: () => Date
         .map((l) => ({ ...l, project: l.projectId ? (names.get(l.projectId) ?? null) : null }));
       const away = await nightReport(client, new Date(deps.now().getTime() - 24 * 3_600_000));
       const usage = await usageView(client);
-      return { projects, activity, away, monthMicros: usage.total.totalMicros };
+      // 074: the month's sandbox minutes, for the « Ce mois » tile.
+      const minutes = (await minutesView(client, deps.now())).minutes;
+      return { projects, activity, away, monthMicros: usage.total.totalMicros, minutes };
     });
     return c.json({ decisions: waiting, ...rest });
   });

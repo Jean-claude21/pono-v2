@@ -7,6 +7,7 @@ import { api, useApi } from '@/lib/api';
 import { ago, figure, label, money } from '@/lib/labels';
 import { alertText, type Reading, type UsageView } from '@/lib/usage';
 import { nameOf } from '@/lib/providers';
+import { Minutes } from '@/features/usage/Minutes';
 import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/usage')({
@@ -64,6 +65,8 @@ function Usage() {
           </button>
         }
       />
+
+      <Minutes />
 
       {alerts.length > 0 ? (
         <div className={`verdict${bad.length ? '' : ' warning'}`}>

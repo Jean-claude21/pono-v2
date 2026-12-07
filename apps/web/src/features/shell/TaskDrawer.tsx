@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DecideTask, TaskChecksView, TaskReport } from '@/features/tasks/DecideTask';
 import { DOT, STATE, type TaskView } from '@/features/tasks/Tasks';
 import { api, useApi, type ProjectView } from '@/lib/api';
-import { ago, hour, label, when } from '@/lib/labels';
+import { ago, figure, hour, label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 import { Button, IconButton, ProjectMark, StateDot, StateText } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
@@ -51,6 +51,7 @@ interface TaskDetail {
   task: TaskView;
   events: TaskEvent[];
   changes: ChangedFile[] | null;
+  usage?: { minutes: number; tokensIn: number; tokensOut: number };
 }
 type DrawerTab = 'live' | 'summary' | 'changes' | 'checks' | 'log' | 'history';
 
@@ -264,7 +265,7 @@ function Body({
     ) : (
       <p className="error">{label('error', data.result.error.code)}</p>
     );
-  const { task, events, changes } = data.result.data;
+  const { task, events, changes, usage } = data.result.data;
   const running = task.state === 'running';
   const shown: DrawerTab = tab ?? (running ? 'live' : 'summary');
   const act = async (path: string, body?: unknown, done?: string) => {
@@ -391,6 +392,24 @@ function Body({
                 <dd>
                   {m.drawer_minutes({
                     count: String(Math.max(1, Math.round(task.durationSeconds / 60))),
+                  })}
+                </dd>
+              </>
+            )}
+            {/* 074: what Pono's launches of this task used. */}
+            {usage && usage.minutes > 0 && (
+              <>
+                <dt>{m.drawer_sandbox_minutes()}</dt>
+                <dd className="figures">{m.minutes_used({ count: String(usage.minutes) })}</dd>
+              </>
+            )}
+            {usage && usage.tokensIn + usage.tokensOut > 0 && (
+              <>
+                <dt>{m.drawer_tokens()}</dt>
+                <dd className="figures">
+                  {m.drawer_tokens_value({
+                    input: figure(usage.tokensIn),
+                    output: figure(usage.tokensOut),
                   })}
                 </dd>
               </>

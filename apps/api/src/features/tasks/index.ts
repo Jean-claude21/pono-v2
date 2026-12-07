@@ -5,6 +5,7 @@ import { withOrganization, type Client } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
+import { isStopped, stoppedProjects } from '../minutes/index.js';
 import { policyOf } from '../policy/index.js';
 import type { CodeHost, Issue, ProjectsDeps } from '../projects/index.js';
 import type { ChangedFile } from '../releases/guards.js';
@@ -364,7 +365,7 @@ export async function nextTask(
   { task: TaskView; attemptsLeft: number; window: OpenWindow | null } | { task: null; gate: Gate }
 > {
   const now = deps.now();
-  const { projects, max, gate } = await withOrganization(
+  const { projects, max, gate, spent } = await withOrganization(
     deps.pool,
     actor.organizationId,
     async (client) => ({
@@ -382,12 +383,16 @@ export async function nextTask(
         )
       ).rows,
       paused: await pausedProjects(client, now),
+      // 074: a spent month (the account's or a project's budget) gives no task.
+      stopped: await stoppedProjects(client, now),
       max: Number((await policyOf(client)).max_attempts.value),
     }),
-  ).then(({ projects, paused, ...rest }) => ({
+  ).then(({ projects, paused, stopped, ...rest }) => ({
     ...rest,
-    projects: projects.filter((p) => !paused.has(p.id)),
+    spent: stopped === 'all',
+    projects: projects.filter((p) => !paused.has(p.id) && !isStopped(stopped, p.id)),
   }));
+  if (spent) return { task: null, gate: { free: false, window: null, reason: 'budget' } };
   if (!gate.free && !gate.window) return { task: null, gate };
   const window = gate.free ? null : gate.window;
   const allowed = window?.projects
@@ -903,7 +908,12 @@ export async function taskDetail(
   actor: Actor,
   projectId: string,
   number: number,
-): Promise<{ task: TaskView; events: TaskEvent[]; changes: ChangedFile[] | null }> {
+): Promise<{
+  task: TaskView;
+  events: TaskEvent[];
+  changes: ChangedFile[] | null;
+  usage: { minutes: number; tokensIn: number; tokensOut: number };
+}> {
   const tasks = await listTasks(deps, actor, projectId);
   const task = tasks.find((t) => t.number === number);
   if (!task) throw new AppError('task.not_found', 404, 'No such open task in this project.');
@@ -932,7 +942,23 @@ export async function taskDetail(
         )
         .catch(() => null)) ?? null;
   }
-  return { task, events, changes };
+  // 074: what Pono's launches of this task used, sandbox minutes and the agent's tokens.
+  const usage = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const row = (
+      await client.query<{ minutes: string; tokens_in: string; tokens_out: string }>(
+        `SELECT coalesce(sum(minutes), 0) AS minutes, coalesce(sum(tokens_in), 0) AS tokens_in,
+                coalesce(sum(tokens_out), 0) AS tokens_out
+         FROM usage_minutes WHERE project_id = $1 AND number = $2`,
+        [task.projectId, number],
+      )
+    ).rows[0];
+    return {
+      minutes: Math.round(Number(row?.minutes ?? 0)),
+      tokensIn: Number(row?.tokens_in ?? 0),
+      tokensOut: Number(row?.tokens_out ?? 0),
+    };
+  });
+  return { task, events, changes, usage };
 }
 
 /**

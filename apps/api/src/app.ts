@@ -36,6 +36,7 @@ import { taskRoutes } from './features/tasks/index.js';
 import { nightRoutes } from './features/night/index.js';
 import { windowRoutes } from './features/windows/index.js';
 import { jobHook, jobRoutes } from './features/jobs/index.js';
+import { minutesRoutes } from './features/minutes/index.js';
 import { journalRoutes } from './features/journal/index.js';
 import { deskRoutes } from './features/desk/index.js';
 import { policyRoutes } from './features/policy/index.js';
@@ -135,6 +136,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', nightRoutes(deps));
   v1.route('/', windowRoutes(deps));
   v1.route('/', jobRoutes(deps));
+  v1.route('/', minutesRoutes(deps));
   v1.route('/', journalRoutes(deps));
   v1.route('/', deskRoutes(deps));
   v1.route('/', policyRoutes(deps));

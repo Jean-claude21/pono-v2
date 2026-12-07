@@ -29,6 +29,8 @@ const KIND: Record<TodoItem['kind'], () => string> = {
   task_handed_back: m.decide_kind_task_handed_back,
   task_to_decide: m.decide_kind_task_to_decide,
   launch_paused: m.decide_kind_launch_paused,
+  minutes_warning: m.decide_kind_minutes_warning,
+  minutes_reached: m.decide_kind_minutes_reached,
 };
 const WHY: Record<TodoItem['kind'], () => string> = {
   release_waiting: m.decide_why_release_waiting,
@@ -40,6 +42,8 @@ const WHY: Record<TodoItem['kind'], () => string> = {
   task_handed_back: m.decide_why_task_handed_back,
   task_to_decide: m.decide_why_task_to_decide,
   launch_paused: m.decide_why_launch_paused,
+  minutes_warning: m.decide_why_minutes_warning,
+  minutes_reached: m.decide_why_minutes_reached,
 };
 
 function typing(target: EventTarget | null): boolean {

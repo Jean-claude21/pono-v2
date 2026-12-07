@@ -3,7 +3,7 @@ import { withOrganization, type Pool } from '../../platform/db.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import { refreshProject } from '../projects/application.js';
 import { autoRollback, evaluateReleases, verifyLive } from '../releases/index.js';
-import { syncServers, type ServersDeps } from '../servers/index.js';
+import { sleepSpent, syncServers, type ServersDeps } from '../servers/index.js';
 import { readUsage, type UsageDeps } from '../usage/index.js';
 import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
@@ -128,6 +128,8 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
     const actor = systemActor(id);
     try {
       await syncServers(deps, id).catch(() => undefined);
+      // 074: minutes counted above; a spent month sleeps its sandboxes.
+      await sleepSpent(deps, id).catch(() => undefined);
       const projects = await withOrganization(
         deps.pool,
         id,

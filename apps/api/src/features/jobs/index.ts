@@ -20,6 +20,7 @@ import { readRun } from '../devloop/code.js';
 import { pushChanges, target, type DevLoopDeps } from '../devloop/index.js';
 import { verifyProject } from '../devloop/verify.js';
 import { record } from '../journal/index.js';
+import { addTokens, isStopped, readTokens, stoppedProjects } from '../minutes/index.js';
 import { backupServer } from '../servers/safety.js';
 import { wakeServer } from '../servers/index.js';
 import { nextTask, reportAttempt, type Outcome, type TaskView } from '../tasks/index.js';
@@ -47,8 +48,10 @@ interface Candidate {
 }
 
 /** Projects of the window with a sandbox, not taken out by the breaker, without a job running. */
-async function candidates(client: Client, window: OpenWindow): Promise<Candidate[]> {
-  return (
+async function candidates(client: Client, window: OpenWindow, now: Date): Promise<Candidate[]> {
+  // 074: a project whose month is spent (the account's, or its own budget) launches nothing.
+  const stopped = await stoppedProjects(client, now);
+  const list = (
     await client.query<Candidate>(
       `SELECT p.id AS project_id, s.id AS server_id, s.status
        FROM projects p JOIN project_servers s ON s.project_id = p.id AND s.status <> 'released'
@@ -59,6 +62,7 @@ async function candidates(client: Client, window: OpenWindow): Promise<Candidate
       [window.projects],
     )
   ).rows;
+  return list.filter((c) => !isStopped(stopped, c.project_id));
 }
 
 async function contextFiles(
@@ -275,7 +279,7 @@ export async function launchCycle(
   const plan = await withOrganization(deps.pool, organizationId, async (client) => {
     const gate = await windowGate(client, now);
     if (gate.free || !gate.window) return null;
-    return { window: gate.window, list: await candidates(client, gate.window) };
+    return { window: gate.window, list: await candidates(client, gate.window, now) };
   });
   let started = 0;
   if (plan)
@@ -287,6 +291,7 @@ export async function launchCycle(
 const hookBody = z.object({
   exit: z.number().int().optional(),
   report64: z.string().max(40_000).optional(),
+  usage64: z.string().max(40_000).optional(),
 });
 const reportShape = z.object({
   outcome: z.enum(['done', 'failed', 'blocked']).optional(),
@@ -334,6 +339,22 @@ export async function jobEnded(
   if (!job) throw new AppError('job.gone', 410, 'This job already answered, or never existed.');
   const actor = systemActor(job.organization_id);
   const report = readReport(body.report64);
+  // 074: what the agent spent, on its task and on the month.
+  const tokens = readTokens(
+    body.usage64 ? Buffer.from(body.usage64, 'base64').toString('utf8') : '',
+  );
+  await withOrganization(deps.pool, job.organization_id, (client) =>
+    addTokens(
+      client,
+      {
+        organizationId: job.organization_id,
+        projectId: job.project_id,
+        number: job.number,
+        at: deps.now(),
+      },
+      tokens,
+    ),
+  );
   let outcome: Outcome = report.outcome ?? (body.exit === 0 ? 'done' : 'failed');
   let note =
     report.note?.trim() ||
@@ -383,7 +404,7 @@ export async function jobEnded(
       const plan = await withOrganization(deps.pool, job.organization_id, async (client) => {
         const gate = await windowGate(client, deps.now());
         if (gate.free || !gate.window) return null;
-        const c = (await candidates(client, gate.window)).find(
+        const c = (await candidates(client, gate.window, deps.now())).find(
           (x) => x.project_id === job.project_id,
         );
         return c ? { c, window: gate.window } : null;
