@@ -1620,3 +1620,28 @@ outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
 - **Ce qui revient d'un outil est une donnée**, dit comme tel à l'agent avec chaque réponse.
 - **Journal** : chaque appel, proposition, refus et décision, avec l'outil, le serveur, le projet et
   la tâche d'origine.
+
+## D-085 — Une clé par projet, aux droits minimaux (079)
+
+**Tranché le 2026-12-07.** Une fuite ne touche qu'un projet, et se coupe d'un clic.
+
+- **Liste vérifiée au début de la spec** : Resend (clé « envoi seul » limitée à un domaine), Neon
+  (clé d'organisation limitée à un projet Neon), Cloudflare (jeton de compte limité à « Pages
+  Write »). L'App GitHub est écartée : Pono n'a pas d'App GitHub, il se connecte en OAuth.
+- **Cloudflare ne descend pas au projet** : le moins qu'il offre est Pages sur le compte. C'est dit
+  dans la console (« Pages seul, sur ton compte »), pas maquillé.
+- **Neon demande une organisation** : un projet Neon hors organisation ne peut pas avoir de clé à
+  lui. Pono le dit au lieu d'utiliser la clé personnelle.
+- **Resend devient un service connectable** (genre `mail`) : la personne colle une clé « Full
+  access », Pono en tire une clé d'envoi par projet, pour son premier domaine vérifié.
+- **La clé va dans la variable du projet** (`RESEND_API_KEY`, `NEON_API_KEY`,
+  `CLOUDFLARE_API_TOKEN`), scellée comme toute variable (D-007) ; Pono ne garde à part que
+  l'identifiant du service pour la révoquer. Elle n'est jamais affichée.
+- **Révoquer** : à la demande, en refaisant la clé (l'ancienne est révoquée), et quand le service
+  est coupé (toutes ses clés de projet d'abord, tant que la clé de la personne ouvre encore le
+  service). Si le service ne confirme pas, la clé est fermée chez Pono et la console le dit.
+- **Geste de personne** : créer et révoquer se font dans la console seulement, pas par MCP. Pono n'a
+  pas de suppression de projet ; quand elle viendra, elle révoquera ses clés.
+- **Preuve réelle par les adaptateurs de Pono** (`specs/079-project-keys/proof/real-services.txt`) :
+  sur les trois services, création, usage accepté, usage plus large refusé, révocation, usage
+  refusé après.

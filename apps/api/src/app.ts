@@ -42,6 +42,7 @@ import { deskRoutes } from './features/desk/index.js';
 import { planningRoutes } from './features/planning/index.js';
 import { toolRoutes } from './features/tools/index.js';
 import { gatewayRoutes } from './features/gateway/index.js';
+import { keyRoutes, type KeyMinter } from './features/keys/index.js';
 import { policyRoutes } from './features/policy/index.js';
 import { errorsHook, errorsRoutes, type ErrorTracker } from './features/errors/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
@@ -86,6 +87,8 @@ export interface AppDeps {
   /** Signs the code host's push events (D-020). */
   webhookSecret?: string;
   /** How Pono reaches the person's own MCP servers (078); tests: an in-memory server. */
+  /** Services that make one key per project (079). */
+  keyMinters?: KeyMinter[];
   outsideFetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
   /** Requests per minute and per caller; tests raise them. */
   rateLimits?: { auth: number; v1: number; mcp: number };
@@ -147,6 +150,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', planningRoutes(deps));
   v1.route('/', toolRoutes(deps));
   v1.route('/', gatewayRoutes(deps));
+  v1.route('/', keyRoutes(deps));
   v1.route('/', policyRoutes(deps));
   v1.route('/', errorsRoutes(deps));
   v1.route('/catalog', catalogRoutes(deps));
