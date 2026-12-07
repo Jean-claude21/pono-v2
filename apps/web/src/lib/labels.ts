@@ -172,6 +172,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'launch.started': m.action_launch_started,
     'launch.paused': m.action_launch_paused,
     'launch.resumed': m.action_launch_resumed,
+    'launch.stopped': m.action_launch_stopped,
     'instructions.set': m.action_instructions_set,
     'handover.exported': m.action_handover_exported,
     'handover.transferred': m.action_handover_transferred,
@@ -336,6 +337,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'admin.setting_refused': m.error_admin_setting_refused,
     'hosting.repository_access': m.error_hosting_repository_access,
     'launch.name_taken': m.error_launch_name_taken,
+    'job.not_running': m.error_job_not_running,
     'release.changed': m.error_release_changed,
     'release.person_only': m.error_release_person_only,
     'servers.unavailable': m.error_servers_unavailable,
@@ -360,6 +362,11 @@ export function when(iso: string | null | undefined): string {
   return new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(iso),
   );
+}
+
+/** An hour of today or tomorrow, « 23:04 », « 11:04 PM ». */
+export function hour(iso: string): string {
+  return new Intl.DateTimeFormat(getLocale(), { timeStyle: 'short' }).format(new Date(iso));
 }
 
 /** « il y a 3 h », « 3 hours ago ». */

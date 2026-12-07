@@ -1496,5 +1496,19 @@
   "decide_open_journal": "Voir le journal",
   "action_launch_started": "Tâche lancée par Pono",
   "action_launch_paused": "Lancements suspendus",
-  "action_launch_resumed": "Lancements repris"
+  "action_launch_resumed": "Lancements repris",
+  "drawer_tab_live": "En direct",
+  "live_none": "Aucun agent lancé par Pono ne travaille sur cette tâche en ce moment.",
+  "live_working": "L'agent travaille",
+  "live_ending": "L'agent vient de s'arrêter",
+  "live_since": "lancé {when}",
+  "live_until": "au plus tard {when}",
+  "live_stop": "Arrêter",
+  "live_stop_confirm": "Arrêter l'agent",
+  "live_stop_why": "L'agent s'arrête tout de suite. Ce qu'il a changé reste sur le sandbox, sans être envoyé, et la tâche te revient.",
+  "live_stopped": "Agent arrêté, la tâche te revient",
+  "live_quiet": "L'agent n'a encore rien écrit.",
+  "action_launch_stopped": "Agent arrêté",
+  "error_job_not_running": "Aucun agent ne travaille sur cette tâche en ce moment.",
+  "rail_agent_open": "Voir l'agent au travail"
 }

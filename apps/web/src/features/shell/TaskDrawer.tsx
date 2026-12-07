@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DecideTask, TaskChecksView, TaskReport } from '@/features/tasks/DecideTask';
 import { DOT, STATE, type TaskView } from '@/features/tasks/Tasks';
 import { api, useApi, type ProjectView } from '@/lib/api';
-import { ago, label, when } from '@/lib/labels';
+import { ago, hour, label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 import { Button, IconButton, ProjectMark, StateDot, StateText } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
@@ -52,7 +52,19 @@ interface TaskDetail {
   events: TaskEvent[];
   changes: ChangedFile[] | null;
 }
-type DrawerTab = 'summary' | 'changes' | 'checks' | 'log' | 'history';
+type DrawerTab = 'live' | 'summary' | 'changes' | 'checks' | 'log' | 'history';
+
+interface LiveView {
+  running: boolean;
+  agent: string | null;
+  startedAt: string | null;
+  endsAt: string | null;
+  alive: boolean;
+  lines: { kind: 'say' | 'tool' | 'out' | 'end'; text: string }[];
+}
+
+/** How often the open « En direct » tab reads the sandbox again, only while the page is seen. */
+const LIVE_EVERY_MS = 5000;
 
 const FILE_STATUS: Record<ChangedFile['status'], () => string> = {
   added: m.drawer_file_added,
@@ -142,6 +154,80 @@ function Shots({ projectId, number }: Readonly<{ projectId: string; number: numb
   );
 }
 
+/**
+ * En direct (073): what the agent does now, read from the sandbox each time, only while this tab is
+ * open and the page is visible. Stop ends it; the task comes back to the person.
+ */
+function Live({
+  projectId,
+  number,
+  onStopped,
+}: Readonly<{ projectId: string; number: number; onStopped: () => void }>) {
+  const data = useApi<LiveView>(`/v1/projects/${projectId}/tasks/${number}/live`);
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { reload } = data;
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      if (!document.hidden) reload();
+    }, LIVE_EVERY_MS);
+    return () => window.clearInterval(tick);
+  }, [reload]);
+  if (!data.result) return <p className="mute small">{m.loading()}</p>;
+  if (!data.result.ok) return <p className="error">{label('error', data.result.error.code)}</p>;
+  const live = data.result.data;
+  if (!live.running) return <p className="mute small">{m.live_none()}</p>;
+  const stop = async () => {
+    setBusy(true);
+    const r = await api(`/v1/projects/${projectId}/tasks/${number}/stop`, { method: 'POST' });
+    setBusy(false);
+    setConfirm(false);
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(m.live_stopped());
+    onStopped();
+  };
+  return (
+    <div className="live">
+      <div className="live-head">
+        <StateText tone={live.alive ? 'active' : 'idle'}>
+          {live.alive ? m.live_working() : m.live_ending()}
+        </StateText>
+        <span className="mute small">
+          {live.startedAt && m.live_since({ when: ago(live.startedAt) })}
+          {live.endsAt && ` · ${m.live_until({ when: hour(live.endsAt) })}`}
+        </span>
+        {confirm ? (
+          <span className="row">
+            <Button variant="secondary" onClick={() => setConfirm(false)} disabled={busy}>
+              {m.form_cancel()}
+            </Button>
+            <Button variant="primary" onClick={() => void stop()} disabled={busy}>
+              {m.live_stop_confirm()}
+            </Button>
+          </span>
+        ) : (
+          <Button variant="secondary" onClick={() => setConfirm(true)}>
+            {m.live_stop()}
+          </Button>
+        )}
+      </div>
+      {confirm && <p className="mute small">{m.live_stop_why()}</p>}
+      {live.lines.length === 0 ? (
+        <p className="mute small">{m.live_quiet()}</p>
+      ) : (
+        <ol className="live-feed" aria-live="polite">
+          {live.lines.map((l, i) => (
+            <li key={i} data-kind={l.kind}>
+              {l.text}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 function History({ events }: Readonly<{ events: TaskEvent[] }>) {
   if (events.length === 0) return <p className="mute small">{m.drawer_no_history()}</p>;
   return (
@@ -170,7 +256,7 @@ function Body({
   const data = useApi<TaskDetail>(`/v1/projects/${projectId}/tasks/${number}`);
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<DrawerTab>('summary');
+  const [tab, setTab] = useState<DrawerTab | null>(null);
   if (!data.result) return <p className="mute">{m.loading()}</p>;
   if (!data.result.ok)
     return data.result.error.code === 'task.not_found' ? (
@@ -179,6 +265,8 @@ function Body({
       <p className="error">{label('error', data.result.error.code)}</p>
     );
   const { task, events, changes } = data.result.data;
+  const running = task.state === 'running';
+  const shown: DrawerTab = tab ?? (running ? 'live' : 'summary');
   const act = async (path: string, body?: unknown, done?: string) => {
     setBusy(true);
     const r = await api(`/v1/projects/${projectId}/tasks/${number}/${path}`, {
@@ -252,8 +340,17 @@ function Body({
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => v && setTab(v as DrawerTab)} className="drawer-tabs">
+      <Tabs
+        value={shown}
+        onValueChange={(v) => v && setTab(v as DrawerTab)}
+        className="drawer-tabs"
+      >
         <TabsList aria-label={m.drawer_task()}>
+          {running && (
+            <TabsTab value="live">
+              <StateDot tone="active" /> {m.drawer_tab_live()}
+            </TabsTab>
+          )}
           <TabsTab value="summary">{m.drawer_tab_summary()}</TabsTab>
           <TabsTab value="changes">
             {m.drawer_tab_changes()}
@@ -266,6 +363,13 @@ function Body({
           <TabsTab value="history">{m.drawer_tab_history()}</TabsTab>
           <TabsIndicator />
         </TabsList>
+        {running && (
+          <TabsPanel value="live">
+            {shown === 'live' && (
+              <Live projectId={projectId} number={number} onStopped={data.reload} />
+            )}
+          </TabsPanel>
+        )}
         <TabsPanel value="summary">
           <TaskReport report={task.report} criteria={task.criteria} returnNote={task.returnNote} />
           {task.lastNote && (
@@ -299,9 +403,11 @@ function Body({
             )}
           </dl>
         </TabsPanel>
-        <TabsPanel value="changes">{tab === 'changes' && <Changes changes={changes} />}</TabsPanel>
+        <TabsPanel value="changes">
+          {shown === 'changes' && <Changes changes={changes} />}
+        </TabsPanel>
         <TabsPanel value="checks">
-          {tab === 'checks' &&
+          {shown === 'checks' &&
             (task.checks ? (
               <>
                 <TaskChecksView checks={task.checks} />
@@ -325,7 +431,7 @@ function Body({
             <p className="mute small">{m.drawer_no_log()}</p>
           )}
         </TabsPanel>
-        <TabsPanel value="history">{tab === 'history' && <History events={events} />}</TabsPanel>
+        <TabsPanel value="history">{shown === 'history' && <History events={events} />}</TabsPanel>
       </Tabs>
 
       {(task.state === 'to_decide' || task.state === 'handed_back') && (

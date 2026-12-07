@@ -9,8 +9,13 @@ import {
   accountsCommand,
   launchCommand,
   launchPrompt,
+  liveCommand,
   readAccounts,
+  readLive,
+  haltCommand,
+  type LiveLine,
 } from '../devloop/agent.js';
+import { redact } from '../devloop/domain.js';
 import { readRun } from '../devloop/code.js';
 import { pushChanges, target, type DevLoopDeps } from '../devloop/index.js';
 import { verifyProject } from '../devloop/verify.js';
@@ -414,6 +419,140 @@ export async function resumeLaunches(
   });
 }
 
+interface RunningJob {
+  id: string;
+  number: number;
+  agent: string | null;
+  sandbox_job: string | null;
+  started_at: Date;
+  expires_at: Date;
+}
+
+async function runningJob(
+  deps: JobsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<RunningJob | null> {
+  if (!z.uuid().safeParse(projectId).success)
+    throw new AppError('project.not_found', 404, 'No such project.');
+  return withOrganization(
+    deps.pool,
+    actor.organizationId,
+    async (client) =>
+      (
+        await client.query<RunningJob>(
+          `SELECT id, number, agent, sandbox_job, started_at, expires_at FROM jobs
+           WHERE project_id = $1 AND number = $2 AND status = 'running'`,
+          [projectId, number],
+        )
+      ).rows[0] ?? null,
+  );
+}
+
+export interface LiveView {
+  running: boolean;
+  agent: string | null;
+  startedAt: string | null;
+  endsAt: string | null;
+  /** Whether the agent's process still runs on the sandbox (it may have just stopped). */
+  alive: boolean;
+  lines: LiveLine[];
+}
+
+/**
+ * What the agent does now (073), read from the sandbox's output each time the person looks: the
+ * feed is never written to the database, and nothing reads it when nobody looks.
+ */
+export async function liveJob(
+  deps: JobsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<LiveView> {
+  const job = await runningJob(deps, actor, projectId, number);
+  const idle = {
+    running: false,
+    agent: null,
+    startedAt: null,
+    endsAt: null,
+    alive: false,
+    lines: [],
+  };
+  if (!job?.sandbox_job) return idle;
+  const t = await target(deps, actor, projectId);
+  const out = await deps.serverHost.run(t.externalId, liveCommand(t.repository, job.sandbox_job), {
+    timeoutMs: 20_000,
+  });
+  const live = readLive(out.stdout);
+  return {
+    running: true,
+    agent: job.agent,
+    startedAt: job.started_at.toISOString(),
+    endsAt: new Date(job.expires_at.getTime() - 15 * 60_000).toISOString(),
+    alive: live.alive,
+    // Development values never leave the sandbox, even when the agent printed one.
+    lines: live.lines.map((l) => ({ ...l, text: redact(l.text, t.values) })),
+  };
+}
+
+/**
+ * The person stops the agent (073): its process group ends on the sandbox, the token is spent (a
+ * late call gets 410), and the task comes back to the person. What it changed stays on dev, not
+ * pushed.
+ */
+export async function stopJob(
+  deps: JobsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<{ state: string }> {
+  const job = await runningJob(deps, actor, projectId, number);
+  if (!job) throw new AppError('job.not_running', 409, 'No agent works on this task now.');
+  await closeJob(deps, actor.organizationId, job.id, 'failed', { stopped: true });
+  if (job.sandbox_job) {
+    const t = await target(deps, actor, projectId).catch(() => null);
+    if (t)
+      await deps.serverHost
+        .run(t.externalId, haltCommand(t.repository, job.sandbox_job), { timeoutMs: 20_000 })
+        .catch(() => undefined);
+  }
+  await withOrganization(deps.pool, actor.organizationId, (client) =>
+    record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'launch.stopped',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { job: job.id, number },
+    }),
+  );
+  const result = await reportAttempt(deps, actor, projectId, {
+    number,
+    outcome: 'blocked',
+    note: 'Arrêtée par la personne ; ce que l’agent a changé reste sur le sandbox, non envoyé.',
+  });
+  return { state: result.state };
+}
+
+/** The tasks an agent works on now, for the console's « Agent au travail » (073). */
+export async function runningJobs(
+  deps: JobsDeps,
+  actor: Actor,
+): Promise<{ projectId: string; number: number; startedAt: string }[]> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) =>
+    (
+      await client.query<{ project_id: string; number: number; started_at: Date }>(
+        "SELECT project_id, number, started_at FROM jobs WHERE status = 'running' ORDER BY started_at",
+      )
+    ).rows.map((r) => ({
+      projectId: r.project_id,
+      number: r.number,
+      startedAt: r.started_at.toISOString(),
+    })),
+  );
+}
+
 /** `POST /hooks/jobs/:id`: the sandbox's single call, with its bearer token. */
 export function jobHook(deps: JobsDeps): Hono<AppEnv> {
   return new Hono<AppEnv>().post('/jobs/:id', async (c) => {
@@ -425,8 +564,21 @@ export function jobHook(deps: JobsDeps): Hono<AppEnv> {
 }
 
 export function jobRoutes(deps: JobsDeps): Hono<AppEnv> {
-  return new Hono<AppEnv>().post('/projects/:id/launch/resume', async (c) => {
-    await resumeLaunches(deps, c.var.actor, c.req.param('id'));
-    return c.body(null, 204);
-  });
+  const number = (raw: string) => {
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 1) throw new AppError('task.not_found', 404, 'No such task.');
+    return n;
+  };
+  return new Hono<AppEnv>()
+    .post('/projects/:id/launch/resume', async (c) => {
+      await resumeLaunches(deps, c.var.actor, c.req.param('id'));
+      return c.body(null, 204);
+    })
+    .get('/jobs', async (c) => c.json({ jobs: await runningJobs(deps, c.var.actor) }))
+    .get('/projects/:id/tasks/:n/live', async (c) =>
+      c.json(await liveJob(deps, c.var.actor, c.req.param('id'), number(c.req.param('n')))),
+    )
+    .post('/projects/:id/tasks/:n/stop', async (c) =>
+      c.json(await stopJob(deps, c.var.actor, c.req.param('id'), number(c.req.param('n')))),
+    );
 }

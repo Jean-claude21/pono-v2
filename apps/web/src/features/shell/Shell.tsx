@@ -95,11 +95,21 @@ function NavLink({ item, current }: Readonly<{ item: Item; current: boolean }>) 
   );
 }
 
-function PlanRing({ slots }: Readonly<{ slots: Slots }>) {
+interface RunningJob {
+  projectId: string;
+  number: number;
+}
+
+function PlanRing({ slots, job }: Readonly<{ slots: Slots; job: RunningJob | null }>) {
   const ratio = slots.limit > 0 ? Math.min(1, slots.active / slots.limit) : 0;
   const circumference = 2 * Math.PI * 15;
   return (
-    <a className="plan-card" href="/servers" title={m.rail_plan_title()}>
+    // 073: while Pono's launch runs, the line opens the agent at work, live.
+    <a
+      className="plan-card"
+      href={job ? `?tache=${job.projectId}-${job.number}` : '/servers'}
+      title={job ? m.rail_agent_open() : m.rail_plan_title()}
+    >
       <svg className="ring" viewBox="0 0 36 36" aria-hidden="true">
         <circle className="track" cx="18" cy="18" r="15" />
         <circle
@@ -114,7 +124,7 @@ function PlanRing({ slots }: Readonly<{ slots: Slots }>) {
         </text>
       </svg>
       <div className="rail-text">
-        <strong>{slots.active > 0 ? m.rail_agent_working() : m.rail_agent_idle()}</strong>
+        <strong>{job || slots.active > 0 ? m.rail_agent_working() : m.rail_agent_idle()}</strong>
         <span>
           {m.rail_plan_body({ active: String(slots.active), limit: String(slots.limit) })}
         </span>
@@ -182,6 +192,7 @@ function Frame({
 }: Readonly<{ section: Section; crumb?: string | undefined; children: ReactNode }>) {
   const me = useApi<Me>('/v1/me');
   const servers = useApi<Slots>('/v1/servers');
+  const jobs = useApi<{ jobs: RunningJob[] }>('/v1/jobs');
   const projectsData = useApi<{ projects: ProjectView[] }>('/v1/projects');
   const todo = useApi<{ items: unknown[] }>('/v1/todo');
   const theme = useTheme();
@@ -331,7 +342,12 @@ function Frame({
           </nav>
         )}
         <div className="foot">
-          {slots && <PlanRing slots={slots} />}
+          {slots && (
+            <PlanRing
+              slots={slots}
+              job={jobs.result?.ok ? (jobs.result.data.jobs[0] ?? null) : null}
+            />
+          )}
           <nav aria-label={m.rail_lower()}>
             {lower.map((item) => (
               <NavLink key={item.href} item={item} current={item.section === section} />

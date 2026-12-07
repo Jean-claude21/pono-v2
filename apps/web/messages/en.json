@@ -1496,5 +1496,19 @@
   "decide_open_journal": "Open the journal",
   "action_launch_started": "Task launched by Pono",
   "action_launch_paused": "Launches paused",
-  "action_launch_resumed": "Launches resumed"
+  "action_launch_resumed": "Launches resumed",
+  "drawer_tab_live": "Live",
+  "live_none": "No agent launched by Pono works on this task right now.",
+  "live_working": "The agent is working",
+  "live_ending": "The agent just stopped",
+  "live_since": "launched {when}",
+  "live_until": "at the latest {when}",
+  "live_stop": "Stop",
+  "live_stop_confirm": "Stop the agent",
+  "live_stop_why": "The agent stops at once. What it changed stays on the sandbox, not pushed, and the task comes back to you.",
+  "live_stopped": "Agent stopped, the task is back with you",
+  "live_quiet": "The agent has not written anything yet.",
+  "action_launch_stopped": "Agent stopped",
+  "error_job_not_running": "No agent works on this task right now.",
+  "rail_agent_open": "See the agent at work"
 }
