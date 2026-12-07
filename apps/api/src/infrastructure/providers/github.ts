@@ -67,6 +67,30 @@ function repository(r: RepoAnswer): Repository {
 }
 
 /** GitHub as a code host: the repositories the signed-in person can read. */
+interface GitHubFile {
+  filename: string;
+  status: string;
+  patch?: string;
+  changes: number;
+}
+
+/** A file of a pull request or a commit, as Pono's guards read it. */
+function changedFile(f: GitHubFile): ChangedFile {
+  return {
+    path: f.filename,
+    status:
+      f.status === 'removed'
+        ? 'removed'
+        : f.status === 'added'
+          ? 'added'
+          : f.status === 'renamed'
+            ? 'renamed'
+            : 'modified',
+    patch: f.patch ?? (f.changes === 0 ? '' : null),
+    binary: f.patch === undefined && f.changes === 0,
+  };
+}
+
 export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
   return {
     id: ID,
@@ -312,26 +336,20 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
       }));
     },
     async proposalFiles(token, fullName, number) {
-      const files = await fetchJson<
-        { filename: string; status: string; patch?: string; changes: number }[]
-      >(fetchImpl, {
+      const files = await fetchJson<GitHubFile[]>(fetchImpl, {
         provider: ID,
         url: `${API}/repos/${fullName}/pulls/${number}/files?per_page=100`,
         headers: headers(token),
       });
-      return files.map((f): ChangedFile => ({
-        path: f.filename,
-        status:
-          f.status === 'removed'
-            ? 'removed'
-            : f.status === 'added'
-              ? 'added'
-              : f.status === 'renamed'
-                ? 'renamed'
-                : 'modified',
-        patch: f.patch ?? (f.changes === 0 ? '' : null),
-        binary: f.patch === undefined && f.changes === 0,
-      }));
+      return files.map(changedFile);
+    },
+    async commitFiles(token, fullName, sha) {
+      const commit = await fetchJson<{ files?: GitHubFile[] }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/commits/${encodeURIComponent(sha)}`,
+        headers: headers(token),
+      });
+      return (commit.files ?? []).slice(0, 100).map(changedFile);
     },
     async fileAt(token, fullName, path, ref) {
       try {

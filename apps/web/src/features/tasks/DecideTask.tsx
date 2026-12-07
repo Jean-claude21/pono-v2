@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useToast } from '@/features/shell/toast';
 import { api } from '@/lib/api';
 import { label } from '@/lib/labels';
@@ -16,7 +16,8 @@ export function DecideTask({
   projectId,
   number,
   onDone,
-}: Readonly<{ projectId: string; number: number; onDone: () => void }>) {
+  keys = false,
+}: Readonly<{ projectId: string; number: number; onDone: () => void; keys?: boolean }>) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [returning, setReturning] = useState(false);
@@ -40,6 +41,29 @@ export function DecideTask({
     setNote('');
     onDone();
   };
+  // À décider (070): A accepts, R opens the note to send back, L keeps it for later.
+  useEffect(() => {
+    if (!keys || returning) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey || busy) return;
+      if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)))
+        return;
+      const key = e.key.toLowerCase();
+      if (key === 'a') {
+        e.preventDefault();
+        void send('accept');
+      } else if (key === 'r') {
+        e.preventDefault();
+        setReturning(true);
+      } else if (key === 'l') {
+        e.preventDefault();
+        void send('later');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   if (returning)
     return (
       <form
@@ -73,12 +97,15 @@ export function DecideTask({
     <div className="row">
       <Button variant="primary" onClick={() => void send('accept')} disabled={busy}>
         {m.decide_accept()}
+        {keys && <kbd>A</kbd>}
       </Button>
       <Button variant="secondary" onClick={() => setReturning(true)} disabled={busy}>
         {m.decide_return()}
+        {keys && <kbd>R</kbd>}
       </Button>
       <Button variant="ghost" onClick={() => void send('later')} disabled={busy}>
         {m.decide_later()}
+        {keys && <kbd>L</kbd>}
       </Button>
     </div>
   );

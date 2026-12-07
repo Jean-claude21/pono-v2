@@ -7,6 +7,7 @@ import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import { policyOf } from '../policy/index.js';
 import type { CodeHost, Issue, ProjectsDeps } from '../projects/index.js';
+import type { ChangedFile } from '../releases/guards.js';
 import { raiseSignal, resolveSignal } from '../signals/index.js';
 import {
   move,
@@ -815,14 +816,16 @@ export async function decideTask(
     });
     return { p, to };
   });
+  // The word on the issue is a courtesy: the decision stands even when the code host is away.
   if (input.verdict === 'accept' || input.verdict === 'return') {
-    const { host, credential } = await codeHost(deps, actor);
     const head =
       input.verdict === 'accept'
         ? 'Pono · acceptée. Accepted.'
         : 'Pono · renvoyée à l’agent. Sent back to the agent.';
-    await host
-      .commentIssue?.(credential, p.repository, number, note ? `${head}\n\n${note}` : head)
+    await codeHost(deps, actor)
+      .then(({ host, credential }) =>
+        host.commentIssue?.(credential, p.repository, number, note ? `${head}\n\n${note}` : head),
+      )
       .catch(() => undefined);
   }
   return { state: to };
@@ -867,6 +870,49 @@ export async function taskHistory(
       at: r.created_at.toISOString(),
     }));
   });
+}
+
+const PATCH_MAX = 20_000;
+
+/**
+ * One task in full (070), to decide without opening the code host: the task, its history, and what
+ * its last attempt changed (the commit the agent reported), each file's diff cut at 20 kB.
+ */
+export async function taskDetail(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<{ task: TaskView; events: TaskEvent[]; changes: ChangedFile[] | null }> {
+  const tasks = await listTasks(deps, actor, projectId);
+  const task = tasks.find((t) => t.number === number);
+  if (!task) throw new AppError('task.not_found', 404, 'No such open task in this project.');
+  const events = await taskHistory(deps, actor, projectId, number);
+  let changes: ChangedFile[] | null = null;
+  if (task.commit) {
+    const commit = task.commit;
+    const { host, credential } = await codeHost(deps, actor);
+    const repository = await withOrganization(
+      deps.pool,
+      actor.organizationId,
+      async (client) => (await projectRow(client, projectId)).repository,
+    );
+    changes =
+      (await host
+        .commitFiles?.(credential, repository, commit)
+        .then((files) =>
+          files.map((f) => ({
+            ...f,
+            patch:
+              f.patch && f.patch.length > PATCH_MAX
+                ? `${f.patch.slice(0, PATCH_MAX)}
+…`
+                : f.patch,
+          })),
+        )
+        .catch(() => null)) ?? null;
+  }
+  return { task, events, changes };
 }
 
 /**
@@ -963,6 +1009,12 @@ export function taskRoutes(deps: ProjectsDeps): Hono<AppEnv> {
       if (!Number.isInteger(number) || number < 1 || !body.success)
         throw new AppError('request.invalid', 400, 'Expected a verdict.');
       return c.json(await decideTask(deps, c.var.actor, c.req.param('id'), number, body.data));
+    })
+    .get('/projects/:id/tasks/:number', async (c) => {
+      const number = Number(c.req.param('number'));
+      if (!Number.isInteger(number) || number < 1)
+        throw new AppError('request.invalid', 400, 'Expected a task number.');
+      return c.json(await taskDetail(deps, c.var.actor, c.req.param('id'), number));
     })
     .get('/projects/:id/tasks/:number/shots', async (c) => {
       const number = Number(c.req.param('number'));
