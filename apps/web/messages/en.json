@@ -529,7 +529,7 @@
   "next_server": "Give a project a sandbox for your AI to work on",
   "next_template": "Start a project from a template",
   "next_foot": "Your AI can do each of these for you",
-  "projects_intro": "Every project your AIs built, whatever the repository or the stack.",
+  "projects_intro": "Each of your projects, with its state and its production.",
   "projects_search": "Name or repository…",
   "projects_filter": "Filter by state",
   "projects_filter_all": "All",
@@ -1350,5 +1350,16 @@
   "desk_col_production": "Production",
   "desk_col_last": "Last change",
   "desk_activity": "Activity",
-  "planning_no_code_host": "Tasks live on GitHub: connect it to see them here."
+  "planning_no_code_host": "Tasks live on GitHub: connect it to see them here.",
+  "project_tabs": "Project parts",
+  "tab_overview": "Overview",
+  "tab_tasks": "Tasks",
+  "tab_releases": "Releases",
+  "tab_sandbox": "Sandbox",
+  "tab_settings": "Settings",
+  "task_col_ready": "Ready",
+  "task_col_back": "Handed back",
+  "task_col_done": "Done, to approve",
+  "task_col_title": "Task",
+  "task_view_table": "Table"
 }
