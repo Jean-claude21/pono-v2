@@ -35,6 +35,7 @@ import { signalRoutes } from './features/signals/index.js';
 import { taskRoutes } from './features/tasks/index.js';
 import { nightRoutes } from './features/night/index.js';
 import { windowRoutes } from './features/windows/index.js';
+import { jobHook, jobRoutes } from './features/jobs/index.js';
 import { journalRoutes } from './features/journal/index.js';
 import { deskRoutes } from './features/desk/index.js';
 import { policyRoutes } from './features/policy/index.js';
@@ -133,6 +134,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', taskRoutes(deps));
   v1.route('/', nightRoutes(deps));
   v1.route('/', windowRoutes(deps));
+  v1.route('/', jobRoutes(deps));
   v1.route('/', journalRoutes(deps));
   v1.route('/', deskRoutes(deps));
   v1.route('/', policyRoutes(deps));
@@ -146,6 +148,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   app.all('/mcp', mcpHandler(deps));
   app.route('/billing', billingWebhook(deps));
   app.route('/hooks', codeHook(deps));
+  app.route('/hooks', jobHook(deps));
   app.route('/hooks', errorsHook(deps));
   // A shared preview at Pono's address (035): opened without an account, until its end.
   app.get('/s/:token', async (c) => c.redirect(await openSharedLink(deps, c.req.param('token'))));

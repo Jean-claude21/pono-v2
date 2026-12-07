@@ -9,6 +9,7 @@ import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
 import { visitsSignals } from '../analytics/index.js';
 import { windowCycle } from '../windows/index.js';
+import { launchCycle } from '../jobs/index.js';
 import { dependencySignals } from '../tasks/index.js';
 import { isQuiet, morningSummary, summarySettings } from '../night/index.js';
 import type { SiteAnalytics } from '../analytics/ports.js';
@@ -177,6 +178,8 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
         return { sent: 0 };
       });
       report.notified += windows.sent;
+      // Pono launches the work (072), inside an open window only.
+      await launchCycle(deps, id).catch(() => report.failures++);
       // The morning summary (057), at the hour the person chose, in their time zone.
       if (await morningSummary(deps, id).catch(() => false)) report.notified++;
     } catch (error) {

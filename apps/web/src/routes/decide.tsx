@@ -28,6 +28,7 @@ const KIND: Record<TodoItem['kind'], () => string> = {
   key_missing: m.decide_kind_key_missing,
   task_handed_back: m.decide_kind_task_handed_back,
   task_to_decide: m.decide_kind_task_to_decide,
+  launch_paused: m.decide_kind_launch_paused,
 };
 const WHY: Record<TodoItem['kind'], () => string> = {
   release_waiting: m.decide_why_release_waiting,
@@ -38,6 +39,7 @@ const WHY: Record<TodoItem['kind'], () => string> = {
   key_missing: m.decide_why_key_missing,
   task_handed_back: m.decide_why_task_handed_back,
   task_to_decide: m.decide_why_task_to_decide,
+  launch_paused: m.decide_why_launch_paused,
 };
 
 function typing(target: EventTarget | null): boolean {
@@ -58,6 +60,14 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
     setBusy(false);
     if (!r.ok) return toast(label('error', r.error.code));
     toast(m.drawer_retried());
+    onChanged();
+  };
+  const resume = async () => {
+    setBusy(true);
+    const r = await api(`/v1/projects/${item.projectId}/launch/resume`, { method: 'POST' });
+    setBusy(false);
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(m.decide_launch_resumed());
     onChanged();
   };
   return (
@@ -104,6 +114,15 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
               </Button>
               <a className="btn btn-secondary" href={`?tache=${item.projectId}-${d.number}`}>
                 {m.decide_open_task()}
+              </a>
+            </>
+          ) : item.kind === 'launch_paused' ? (
+            <>
+              <Button variant="primary" onClick={resume} disabled={busy}>
+                {action}
+              </Button>
+              <a className="btn btn-secondary" href={`/projects/${item.projectId}#journal`}>
+                {m.decide_open_journal()}
               </a>
             </>
           ) : (

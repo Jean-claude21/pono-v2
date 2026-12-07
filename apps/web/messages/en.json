@@ -1487,5 +1487,14 @@
   "task_col_back": "Handed back",
   "task_col_done": "Done, to approve",
   "task_col_title": "Task",
-  "task_view_table": "Table"
+  "task_view_table": "Table",
+  "todo_launch_paused": "{project}: Pono paused launches",
+  "todo_action_resume": "Resume launches",
+  "decide_kind_launch_paused": "Launches paused",
+  "decide_why_launch_paused": "Three launches in a row failed. Pono launches nothing more on this project until you look at the journal and resume.",
+  "decide_launch_resumed": "Launches resumed",
+  "decide_open_journal": "Open the journal",
+  "action_launch_started": "Task launched by Pono",
+  "action_launch_paused": "Launches paused",
+  "action_launch_resumed": "Launches resumed"
 }
