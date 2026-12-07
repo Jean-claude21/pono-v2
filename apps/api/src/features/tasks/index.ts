@@ -29,6 +29,7 @@ import {
   type Waiting,
 } from './plan.js';
 import { raiseSignal, resolveSignal } from '../signals/index.js';
+import { issueSource } from './source.js';
 import {
   move,
   readCriteria,
@@ -71,6 +72,8 @@ export interface TaskView {
   projectId: string;
   project: string;
   number: number;
+  /** How the person names it at its source: « #12 », or « ENG-12 » in a tracker (080). */
+  ref: string;
   title: string;
   body: string;
   url: string;
@@ -186,6 +189,7 @@ function view(
     projectId: p.id,
     project: p.name,
     number: issue.number,
+    ref: issue.ref ?? `#${issue.number}`,
     title: issue.title,
     body: issue.body.slice(0, 4000),
     url: issue.url,
@@ -362,8 +366,7 @@ export async function listTasks(
       };
     },
   );
-  const { host, credential } = await codeHost(deps, actor);
-  const issues = await host.listIssues!(credential, p.repository, LABEL);
+  const issues = await (await issueSource(deps, actor, p.id)).list(LABEL);
   const windowId = !gate.free && gate.window ? gate.window.id : null;
   return planned(p, issues, runs, plans, today, windowId);
 }
@@ -418,14 +421,12 @@ export async function addTask(
     }
     return projectRow(client, projectId);
   });
-  const { host, credential } = await codeHost(deps, actor);
-  if (!host.createIssue)
-    throw new AppError('tasks.unsupported', 409, 'This code host does not hold tasks.');
+  const tasks = await issueSource(deps, actor, p.id);
   const origin =
     source === 'person'
       ? ''
       : `\n\n---\nAdded through Pono · source: ${source}${reference ? ` (${reference.slice(0, 200)})` : ''}`;
-  const issue = await host.createIssue(credential, p.repository, {
+  const issue = await tasks.create({
     title: input.title.slice(0, 200),
     body: [(input.detail ?? '').slice(0, 6000), criteriaSection(input.criteria ?? [])]
       .filter(Boolean)
@@ -507,9 +508,10 @@ export async function nextTask(
   const only = options.only;
   const eligible = only ? allowed.filter((p) => only.includes(p.id)) : allowed;
   if (!eligible.length) return { task: null, gate };
-  const { host, credential } = await codeHost(deps, actor);
   for (const p of eligible) {
-    const issues = await host.listIssues!(credential, p.repository, LABEL).catch(() => []);
+    const issues = await issueSource(deps, actor, p.id)
+      .then((tasks) => tasks.list(LABEL))
+      .catch(() => [] as Issue[]);
     if (!issues.length) continue;
     const { runs, plans, today } = await withOrganization(
       deps.pool,
@@ -663,7 +665,6 @@ export async function reportAttempt(
       return { p, state, attempts, max, checks };
     },
   );
-  const { host, credential } = await codeHost(deps, actor);
   const failed = checks?.verdict === 'red' ? failedLine(checks) : '';
   const next =
     state === 'verifying'
@@ -689,8 +690,8 @@ export async function reportAttempt(
     report.doubts && `**Doutes / Doubts** : ${report.doubts}`,
     report.notDone && `**Non fait / Not done** : ${report.notDone}`,
   ].filter(Boolean);
-  await host
-    .commentIssue?.(credential, p.repository, input.number, [head, note, ...lines].join('\n\n'))
+  await issueSource(deps, actor, p.id)
+    .then((tasks) => tasks.comment(input.number, [head, note, ...lines].join('\n\n')))
     .catch(() => undefined);
   return {
     handedBack: state === 'handed_back',
@@ -709,13 +710,7 @@ async function criteriaOf(
   number: number,
 ): Promise<Criterion[]> {
   try {
-    const repository = await withOrganization(
-      deps.pool,
-      actor.organizationId,
-      async (client) => (await projectRow(client, projectId)).repository,
-    );
-    const { host, credential } = await codeHost(deps, actor);
-    const issue = (await host.listIssues!(credential, repository, LABEL)).find(
+    const issue = (await (await issueSource(deps, actor, projectId)).list(LABEL)).find(
       (i) => i.number === number,
     );
     return issue ? readCriteria(issue.body) : [];
@@ -949,10 +944,8 @@ export async function decideTask(
       input.verdict === 'accept'
         ? 'Pono · acceptée. Accepted.'
         : 'Pono · renvoyée à l’agent. Sent back to the agent.';
-    await codeHost(deps, actor)
-      .then(({ host, credential }) =>
-        host.commentIssue?.(credential, p.repository, number, note ? `${head}\n\n${note}` : head),
-      )
+    await issueSource(deps, actor, p.id)
+      .then((tasks) => tasks.comment(number, note ? `${head}\n\n${note}` : head))
       .catch(() => undefined);
   }
   return { state: to };
@@ -1091,8 +1084,9 @@ export async function planTask(
     });
     return { line, repository: p.repository };
   }).then(async (out) => {
-    const { host, credential } = await codeHost(deps, actor);
-    await host.commentIssue?.(credential, out.repository, number, out.line).catch(() => undefined);
+    await issueSource(deps, actor, projectId)
+      .then((tasks) => tasks.comment(number, out.line))
+      .catch(() => undefined);
     return out;
   });
   return { plan, line };

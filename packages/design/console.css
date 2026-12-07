@@ -1978,3 +1978,8 @@ select.rule-number { width: auto; text-align: left; }
   .key-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .key-act { justify-content: flex-start; }
 }
+
+/* Task source (080): the place, then the move, then the button. */
+.source-form { display: grid; gap: 10px; margin-top: 10px; max-width: 520px; justify-items: start; }
+.source-form .field { justify-self: stretch; }
+.source-move { display: flex; gap: 10px; align-items: center; }

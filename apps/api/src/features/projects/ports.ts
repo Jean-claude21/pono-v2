@@ -1,5 +1,6 @@
 import type { VulnerabilityDatabase } from '../releases/guards.js';
 import type { ChangedFile } from '../releases/guards.js';
+import type { Connectable } from '../connections/ports.js';
 import type { DeploymentStatus, LinkStatus } from './domain/state.js';
 
 /** Every port takes the opened credential of its connection; adapters never keep it. */
@@ -33,6 +34,8 @@ export interface Issue {
   /** The due date of its milestone, when it has one. */
   due: Date | null;
   createdAt: Date;
+  /** How the person names it at its source (« ENG-12 »), when not « #number » (080). */
+  ref?: string;
 }
 
 /** An open security alert on a dependency, as the code host reports it. */
@@ -96,6 +99,8 @@ export interface CodeHost {
   ): Promise<Issue>;
   /** Writes on an issue (056): how an attempt went, in the person's view of the task. */
   commentIssue?(credential: string, fullName: string, number: number, body: string): Promise<void>;
+  /** Closes an issue (080): its task moved to another source. */
+  closeIssue?(credential: string, fullName: string, number: number): Promise<void>;
   /** The code host's open security alerts on the dependencies (056); empty when it has none. */
   dependencyAlerts?(credential: string, fullName: string): Promise<DependencyAlert[]>;
   /** Open proposals (pull requests) towards the default branch (phase 5). */
@@ -284,4 +289,20 @@ export interface WorkshopAdapters {
   links: LinkChecker;
   /** Known flaws of the packages a proposal installs (051); without it, the guard is not run. */
   vulnerabilities?: VulnerabilityDatabase;
+  /** Trackers that can hold a project's tasks instead of the code host (080). */
+  trackers?: TaskTracker[];
+}
+
+/** A tracker holding tasks (080): Linear today. `team` is where a project's tasks go. */
+export interface TaskTracker extends Connectable {
+  /** The teams the key sees: where a project's tasks can go. */
+  teams(credential: string): Promise<{ id: string; name: string; key: string }[]>;
+  /** Open issues of the team carrying `label`; numbers are the tracker's own, within the team. */
+  listIssues(credential: string, team: string, label: string): Promise<Issue[]>;
+  createIssue(
+    credential: string,
+    team: string,
+    input: { title: string; body: string; labels: string[] },
+  ): Promise<Issue>;
+  commentIssue(credential: string, team: string, number: number, body: string): Promise<void>;
 }

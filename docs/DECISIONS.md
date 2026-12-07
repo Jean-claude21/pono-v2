@@ -1645,3 +1645,24 @@ outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
 - **Preuve réelle par les adaptateurs de Pono** (`specs/079-project-keys/proof/real-services.txt`) :
   sur les trois services, création, usage accepté, usage plus large refusé, révocation, usage
   refusé après.
+
+## D-086 — Une autre source de tâches : Linear (080)
+
+**Tranché le 2026-12-08.** Les tâches ne sont pas liées à GitHub.
+
+- **Une source par projet** : les issues « pono » du dépôt (056), ou une équipe Linear. Pono lit et
+  écrit à la source et n'en garde aucune copie : il n'y a pas de synchronisation dans les deux sens
+  à tenir juste.
+- **Linear se connecte par une clé personnelle** (genre `tasks`). Les tâches de Pono y portent
+  l'étiquette « pono », créée dans l'équipe si elle manque, comme sur GitHub.
+- **Déplacer les tâches ouvertes** : une fois, au changement de source. Chaque tâche est créée
+  là-bas (titre, texte, critères, lien vers l'ancienne), l'ancienne reçoit un mot et est fermée
+  (« non prévue ») ; son plan (075) suit. Refusé tant qu'une tâche est programmée, en cours ou en
+  contrôle. Sans déplacement, les anciennes restent où elles sont et Pono ne les lit plus.
+- **Numéros** : à l'intérieur de Pono, une tâche Linear porte 1 000 000 + son numéro dans l'équipe.
+  L'historique d'un projet qui change de source reste séparé, sans renuméroter. La personne voit la
+  référence de la source (« PRO-12 »).
+- **Geste de personne** : changer de source se fait dans la console seulement.
+- **Jalons** : le Planning (076) ne lit les jalons que sur GitHub ; les cycles Linear ne sont pas lus.
+- **Preuve réelle en attente** : il faut une clé Linear de l'auteur. Le parcours réel (un projet
+  passe de GitHub à Linear, la nuit suivante l'agent prend sa tâche dans Linear) reste à faire.

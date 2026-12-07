@@ -234,6 +234,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'usage.read': m.action_usage_read,
     'key.minted': m.action_key_minted,
     'key.revoked': m.action_key_revoked,
+    'tasks.source_changed': m.action_tasks_source_changed,
     'subscription.declared': m.action_subscription_declared,
     'subscription.ended': m.action_subscription_ended,
   },
@@ -245,6 +246,7 @@ const tables: Record<string, Record<string, () => string>> = {
     hosting: m.connections_kind_hosting,
     database: m.connections_kind_database,
     mail: m.connections_kind_mail,
+    tasks: m.connections_kind_tasks,
   },
   field: {
     token: m.field_token,

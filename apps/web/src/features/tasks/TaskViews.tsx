@@ -30,7 +30,7 @@ function Board({ projectId, tasks }: Readonly<{ projectId: string; tasks: TaskVi
             </h3>
             {inColumn.map((t) => (
               <a key={t.number} className="board-card" href={open(projectId, t.number)}>
-                <span className="figures mute small">#{t.number}</span>
+                <span className="figures mute small">{t.ref ?? `#${t.number}`}</span>
                 <span>{t.title}</span>
                 {t.due && <span className="mute small">{when(t.due)}</span>}
               </a>

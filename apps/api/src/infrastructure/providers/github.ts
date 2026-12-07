@@ -313,6 +313,15 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         body: { body },
       });
     },
+    async closeIssue(token, fullName, number) {
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/issues/${number}`,
+        method: 'PATCH',
+        headers: headers(token),
+        body: { state: 'closed', state_reason: 'not_planned' },
+      });
+    },
     async dependencyAlerts(token, fullName) {
       try {
         const alerts = await fetchJson<
