@@ -44,6 +44,12 @@ interface DeskView {
   }[];
   away: { done: AwayTask[]; tried: AwayTask[]; handedBack: AwayTask[] };
   monthMicros: number;
+  minutes: {
+    used: number;
+    limit: number | null;
+    left: number | null;
+    level: 'ok' | 'warning' | 'reached';
+  };
 }
 interface Slots {
   active: number;
@@ -66,7 +72,14 @@ function Tile({
   value,
   href,
   tone,
-}: Readonly<{ label: string; value: string; href: string; tone?: Tone | undefined }>) {
+  hint,
+}: Readonly<{
+  label: string;
+  value: string;
+  href: string;
+  tone?: Tone | undefined;
+  hint?: string | undefined;
+}>) {
   return (
     <a className="tile" href={href}>
       <span className="tile-label">
@@ -74,6 +87,7 @@ function Tile({
         {name}
       </span>
       <strong className="tile-value">{value}</strong>
+      {hint && <span className="tile-hint">{hint}</span>}
     </a>
   );
 }
@@ -145,7 +159,24 @@ function Desk() {
           href="/servers"
           tone={slots?.active ? 'active' : 'idle'}
         />
-        <Tile label={m.desk_tile_month()} value={money(d.monthMicros)} href="/usage" />
+        {/* 074: the month's sandbox minutes, left when there is a ceiling; the money below. */}
+        <Tile
+          label={m.desk_tile_month()}
+          value={
+            d.minutes.left !== null
+              ? m.minutes_left({ count: String(d.minutes.left) })
+              : m.minutes_used({ count: String(d.minutes.used) })
+          }
+          hint={money(d.monthMicros)}
+          href="/usage"
+          tone={
+            d.minutes.level === 'reached'
+              ? 'failing'
+              : d.minutes.level === 'warning'
+                ? 'warning'
+                : undefined
+          }
+        />
       </div>
 
       <div className="desk-grid">

@@ -36,7 +36,12 @@ describe('offers set by the operator (D-041)', () => {
     });
     const set = await call(t, operator, '/v1/admin/offers/pro', {
       method: 'PUT',
-      body: { availability: 'on_request', priceMicros: 49_000_000, activeServers: 12 },
+      body: {
+        availability: 'on_request',
+        priceMicros: 49_000_000,
+        activeServers: 12,
+        monthlyMinutes: 9000,
+      },
     });
     expect(set.status).toBe(200);
 
@@ -49,7 +54,18 @@ describe('offers set by the operator (D-041)', () => {
       availability: 'on_request',
       priceMicros: null,
       activeServers: 12,
+      // 074: the minutes a plan sells, as the operator set them.
+      monthlyMinutes: 9000,
       contactUrl: 'mailto:sales@pono.test',
+    });
+    await call(t, operator, '/v1/admin/offers/pro', {
+      method: 'PUT',
+      body: {
+        availability: 'on_request',
+        priceMicros: 49_000_000,
+        activeServers: 12,
+        monthlyMinutes: null,
+      },
     });
 
     const plan = await (await call(t, person, '/v1/plan')).json();

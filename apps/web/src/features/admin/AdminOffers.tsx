@@ -11,6 +11,7 @@ interface Offer {
   activeServers: number;
   licenceProduct: string | null;
   licenceDays: number;
+  monthlyMinutes: number | null;
 }
 
 interface Setting {
@@ -54,6 +55,7 @@ export function AdminOffers() {
         activeServers: Number(f.get('servers') ?? 1),
         licenceProduct: String(f.get('product') ?? '') || null,
         licenceDays: Number(f.get('days') ?? 30),
+        monthlyMinutes: Number(f.get('minutes') ?? 0) || null,
       },
     });
     setNotice(
@@ -95,7 +97,7 @@ export function AdminOffers() {
           <div className="plans">
             {offers.result.data.offers.map((o) => (
               <form
-                key={`${o.plan}-${o.priceMicros}-${o.availability}-${o.licenceProduct}`}
+                key={`${o.plan}-${o.priceMicros}-${o.availability}-${o.licenceProduct}-${o.monthlyMinutes}`}
                 className="plan form"
                 onSubmit={(e) => saveOffer(o.plan, e)}
               >
@@ -132,6 +134,18 @@ export function AdminOffers() {
                     min={1}
                     max={100}
                     defaultValue={o.activeServers}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor={`m-${o.plan}`}>{m.admin_offer_minutes()}</label>
+                  <input
+                    id={`m-${o.plan}`}
+                    name="minutes"
+                    type="number"
+                    min={1}
+                    step={1}
+                    placeholder={m.admin_offer_minutes_none()}
+                    defaultValue={o.monthlyMinutes ?? ''}
                   />
                 </div>
                 {o.plan !== 'free' && (

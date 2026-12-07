@@ -6,6 +6,7 @@ import { withOrganization, type Pool } from '../../platform/db.js';
 import { TOOLS_CHANGED_AT } from '../agents/mcp.js';
 import { VARIABLE_NEEDS } from '../agents/needs.js';
 import { resolveTemplate, catalogFor, type Catalog } from '../catalog/index.js';
+import { minutesView } from '../minutes/index.js';
 
 /**
  * What waits for the person now (042), in one place: the console's first card. Each item says
@@ -21,18 +22,22 @@ export type TodoKind =
   | 'key_missing'
   | 'task_handed_back'
   | 'task_to_decide'
-  | 'launch_paused';
+  | 'launch_paused'
+  | 'minutes_warning'
+  | 'minutes_reached';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
   'rollback_requested',
   'production_rolled_back',
+  'minutes_reached',
   'release_waiting',
   'task_to_decide',
   'launch_paused',
   'task_handed_back',
   'key_missing',
   'release_not_live',
+  'minutes_warning',
   'agent_stale',
 ];
 
@@ -49,7 +54,7 @@ export interface TodoItem {
 }
 
 export async function todo(
-  deps: { pool: Pool; catalog: Catalog },
+  deps: { pool: Pool; catalog: Catalog; now?: () => Date },
   actor: Actor,
 ): Promise<TodoItem[]> {
   const catalog = await catalogFor(deps.pool, deps.catalog, actor.organizationId);
@@ -214,6 +219,33 @@ export async function todo(
         href: `/projects/${p.id}#tasks`,
       });
 
+    // The month's sandbox minutes (074): at 80 % a warning, at 100 % launches stop.
+    const minutes = await minutesView(client, deps.now?.() ?? new Date());
+    if (minutes.minutes.level !== 'ok')
+      items.push({
+        kind: minutes.minutes.level === 'reached' ? 'minutes_reached' : 'minutes_warning',
+        projectId: null,
+        projectName: null,
+        detail: { used: minutes.minutes.used, limit: minutes.minutes.limit, month: minutes.month },
+        href: '/usage',
+      });
+    else if (minutes.tokens.level === 'reached')
+      items.push({
+        kind: 'minutes_reached',
+        projectId: null,
+        projectName: null,
+        detail: { tokens: minutes.tokens.used, limit: minutes.tokens.limit, month: minutes.month },
+        href: '/usage',
+      });
+    for (const p of minutes.projects.filter((x) => x.level !== 'ok'))
+      items.push({
+        kind: p.level === 'reached' ? 'minutes_reached' : 'minutes_warning',
+        projectId: p.id,
+        projectName: p.name,
+        detail: { used: p.minutes, limit: p.budget, month: minutes.month },
+        href: '/usage',
+      });
+
     return items
       .map((item) => ({ ...item, id: todoId(item) }))
       .sort((a, b) => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind));
@@ -222,13 +254,13 @@ export async function todo(
 
 export function todoId(item: TodoItem): string {
   const d = item.detail;
-  const what = d.number ?? d.agent ?? d.need ?? d.reason ?? '';
+  const what = d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? '';
   return `${item.kind}:${item.projectId ?? ''}:${String(what)}`;
 }
 
 /** The decisions (066): what waits, each marked seen or not by this person. */
 export async function decisions(
-  deps: { pool: Pool; catalog: Catalog },
+  deps: { pool: Pool; catalog: Catalog; now?: () => Date },
   actor: Actor,
 ): Promise<(TodoItem & { id: string; seen: boolean })[]> {
   const items = await todo(deps, actor);
@@ -242,7 +274,7 @@ export async function decisions(
   return items.map((i) => ({ ...i, id: i.id ?? todoId(i), seen: seen.has(i.id ?? todoId(i)) }));
 }
 
-export function todoRoutes(deps: { pool: Pool; catalog: Catalog }): Hono<AppEnv> {
+export function todoRoutes(deps: { pool: Pool; catalog: Catalog; now?: () => Date }): Hono<AppEnv> {
   return new Hono<AppEnv>()
     .get('/todo', async (c) => c.json({ items: await todo(deps, c.var.actor) }))
     .get('/decisions', async (c) => c.json({ decisions: await decisions(deps, c.var.actor) }))
@@ -290,6 +322,12 @@ export function sayItem(item: TodoItem): string {
       return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} was handed back${d.note ? `: ${String(d.note)}` : ''}; unblock it, then give it back to the routine.`;
     case 'launch_paused':
       return `${p}: Pono stopped launching tasks after ${String(d.failures)} failed runs in a row; look at the journal, then resume launches in the console.`;
+    case 'minutes_warning':
+      return `${item.projectName ?? 'The account'}: ${String(d.used)} of ${String(d.limit)} sandbox minutes used this month (80 % reached).`;
+    case 'minutes_reached':
+      return d.tokens !== undefined
+        ? `The account reached its token budget this month (${String(d.tokens)} of ${String(d.limit)}): Pono launches nothing more; raise the budget in the console, or wait for next month.`
+        : `${item.projectName ?? 'The account'}: this month's ${String(d.limit)} sandbox minutes are spent; Pono launches nothing more and puts the sandboxes to sleep. Raise the budget in the console, or wait for next month.`;
     case 'key_missing':
       return `${p}: the ${String(d.need)} key is missing (for example ${String(d.example)}); set it in the project's variables in the console.`;
   }

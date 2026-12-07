@@ -79,6 +79,7 @@ import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { listSignals, raiseSignal } from '../signals/index.js';
 import { addTask, decideTask, nextTask, reportAttempt, taskDetail } from '../tasks/index.js';
 import { liveJob, stopJob } from '../jobs/index.js';
+import { minutesView } from '../minutes/index.js';
 import {
   addPause,
   addWindow,
@@ -996,10 +997,16 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'read_usage',
     {
       description:
-        'What the connected services cost this month, every figure with its source, and the open alerts. To read the providers again first, call refresh.',
+        "What the connected services cost this month, every figure with its source, and the open alerts; and the month's sandbox minutes (minutes: used, the plan's, the person's budget, left; by project, by origin window / chat / console, by day) with the tokens of the agents Pono launched. Answers « Pono, where am I? ». Pono counts only the tokens of the agents it launches: not the rest of the person's Claude or ChatGPT subscription, nor their chat. To read the providers again first, call refresh.",
       annotations: read,
     },
-    async () => guard(() => withOrganization(deps.pool, actor.organizationId, usageView)),
+    async () =>
+      guard(() =>
+        withOrganization(deps.pool, actor.organizationId, async (client) => ({
+          ...(await usageView(client)),
+          minutes: await minutesView(client, deps.now()),
+        })),
+      ),
   );
 
   server.registerTool(
@@ -1011,7 +1018,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     },
     async () =>
       guard(async () => {
-        const items = await todo({ pool: deps.pool, catalog: deps.catalog }, actor);
+        const items = await todo({ pool: deps.pool, catalog: deps.catalog, now: deps.now }, actor);
         const alerts = (
           await withOrganization(deps.pool, actor.organizationId, usageView)
         ).alerts.filter((a) => a.kind !== 'release');
@@ -1359,7 +1366,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     },
     async ({ projectId, number }) =>
       guard(async () => {
-        const { task, events, changes } = await taskDetail(deps, actor, projectId, number);
+        const { task, events, changes, usage } = await taskDetail(deps, actor, projectId, number);
         // 073: while Pono's launch runs, what the agent does now, read from the sandbox.
         const live =
           task.state === 'running'
@@ -1396,6 +1403,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
               patch: f.patch?.slice(0, 4000) ?? null,
             })) ?? null,
           history: events,
+          usage,
           next:
             task.state === 'to_decide'
               ? 'Summarise for the person: what was done, the doubts, the checks; then ask: accept, send back with a word, or later.'
@@ -1839,7 +1847,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-07T21:20:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-07T21:35:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

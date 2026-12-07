@@ -84,6 +84,7 @@ export function adminRoutes(deps: AdminDeps): Hono<AppEnv> {
             activeServers: z.number().int().min(1).max(100),
             licenceProduct: z.string().trim().max(100).nullable().default(null),
             licenceDays: z.number().int().min(1).max(3660).default(30),
+            monthlyMinutes: z.number().int().min(1).max(10_000_000).nullable().optional(),
           })
           .safeParse(await c.req.json().catch(() => null));
         if (!plan.success || !body.success)
@@ -101,6 +102,11 @@ export function adminRoutes(deps: AdminDeps): Hono<AppEnv> {
           free ? null : (o.licenceProduct ?? ''),
           o.licenceDays,
         ]);
+        if (o.monthlyMinutes !== undefined)
+          await deps.pool.query('SELECT admin_set_offer_minutes($1, $2)', [
+            plan.data,
+            o.monthlyMinutes,
+          ]);
         await withOrganization(deps.pool, c.var.actor.organizationId, (client) =>
           record(client, {
             organizationId: c.var.actor.organizationId,

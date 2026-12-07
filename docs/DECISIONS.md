@@ -1520,3 +1520,26 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
   sandbox, non envoyé.
 - **Dans le chat, sans nouvel outil** : `show_task` montre les dernières étapes pendant un
   lancement, `decide_task` avec `stop` arrête l'agent.
+
+## D-080 — Minutes, plafond et jetons (074)
+
+**Tranché le 2026-12-07.** Complète D-040, D-041 et D-077.
+
+- **Une minute = une minute où un sandbox est éveillé**, quelle qu'en soit la raison. Pono la compte
+  lui-même, à chaque changement d'état (réveil, veille, libération) et au relevé horaire, rangée par
+  jour (UTC), par projet, par origine (créneau, chat, console) et par tâche quand son lancement tourne.
+  Rien n'interroge entre deux relevés.
+- **Un sandbox qui s'endort seul** est vu au relevé suivant : Pono compte au plus son délai de veille
+  automatique après le dernier relevé. L'écart avec le fournisseur est donc d'au plus ce délai par
+  endormissement ; il est écrit sur la page Consommation.
+- **Le plafond** est le plus bas du forfait (minutes par mois fixées par l'opérateur, aucune tant
+  qu'elles ne sont pas fixées) et du plafond de la personne ; un projet peut avoir le sien. À 80 %,
+  une décision prévient ; à 100 %, Pono ne lance plus rien, met les sandboxes en veille au cycle
+  horaire et refuse de les réveiller ; la décision propose de relever le plafond ou d'attendre le
+  mois prochain. Le mois est le mois UTC du fournisseur.
+- **Les jetons** sont lus à la fin de chaque lancement dans la sortie de l'agent (événement `result`
+  de Claude Code, total de Codex), rangés avec la tâche et le jour. Pono ne voit ni le reste de
+  l'abonnement de la personne ni ses conversations ; la page et `read_usage` le disent.
+- **Les packs de minutes** attendent le prix fixé par l'auteur : rien n'est proposé à l'achat avant.
+- **Même chiffre partout** : Bureau, Consommation, tiroir de tâche et `read_usage` lisent la même
+  table.

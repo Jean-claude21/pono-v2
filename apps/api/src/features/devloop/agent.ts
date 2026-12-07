@@ -219,7 +219,9 @@ export function launchCommand(input: {
   const callBack = [
     'E=$?',
     'R=$(base64 -w0 .pono/report.json 2>/dev/null || true)',
-    `curl -fsS -m 30 -X POST -H "authorization: Bearer $PONO_HOOK_TOKEN" -H 'content-type: application/json' --data "{\\"exit\\":$E,\\"report64\\":\\"$R\\"}" ${q(input.hook.url)}`,
+    // 074: the agent's last word on what it spent (Claude Code's result event, Codex's total).
+    `U=$({ grep -a '"type":"result"' .pono/jobs/$PONO_JOB.log | tail -n 1 | head -c 20000; grep -ai 'tokens used' .pono/jobs/$PONO_JOB.log | tail -n 1; } 2>/dev/null | base64 -w0)`,
+    `curl -fsS -m 30 -X POST -H "authorization: Bearer $PONO_HOOK_TOKEN" -H 'content-type: application/json' --data "{\\"exit\\":$E,\\"report64\\":\\"$R\\",\\"usage64\\":\\"$U\\"}" ${q(input.hook.url)}`,
   ].join('; ');
   const body = `timeout ${input.minutes * 60} ${run}; ${callBack}`;
   return [
@@ -230,7 +232,7 @@ export function launchCommand(input: {
     'J=$(date +%s%N)',
     `echo ${input.agent} > .pono/jobs/$J.agent`,
     // setsid: the agent leads its own process group, so Stop (073) ends it and all it started.
-    `(PONO_HOOK_TOKEN=${q(input.hook.token)} setsid nohup sh -c ${q(`echo $$ > .pono/jobs/$J.pid; ${body}`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
+    `(PONO_HOOK_TOKEN=${q(input.hook.token)} PONO_JOB=$J setsid nohup sh -c ${q(`echo $$ > .pono/jobs/$PONO_JOB.pid; ${body}`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
     'echo "<<<job>>>$J"',
   ].join('; ');
 }
@@ -261,13 +263,14 @@ export function liveCommand(repository: string, job: string): string {
   ].join('; ');
 }
 
-/** Ends a launched job: its whole process group, so nothing it started keeps running (073). */
+/** Ends a launched job: its whole session, so nothing it started keeps running (073). */
 export function haltCommand(repository: string, job: string): string {
   const j = jobId(job);
   return [
     `cd "${workdir(repository)}" 2>/dev/null || exit 0`,
     `P=$(cat .pono/jobs/${j}.pid 2>/dev/null)`,
-    `[ -n "$P" ] && { kill -TERM -- "-$P" 2>/dev/null || kill -TERM "$P" 2>/dev/null; }`,
+    // The whole session setsid opened: timeout gives the agent its own process group inside it.
+    `[ -n "$P" ] && { pkill -TERM -s "$P" 2>/dev/null || kill -TERM -"$P" 2>/dev/null || kill -TERM "$P" 2>/dev/null; }`,
     'echo stopped',
   ].join('; ');
 }
