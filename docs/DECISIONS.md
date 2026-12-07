@@ -1600,3 +1600,23 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
 - **Seule la personne choisit**, dans la console ; chaque choix est au journal. Choisir n'est pas
   utiliser : la « dernière utilisation » d'une fiche ne compte pas les choix.
 - **Couper** un outil relié retire sa connexion, après une confirmation sur place.
+
+## D-084 — Les MCP branchés dans Pono, et la passerelle (078)
+
+**Tranché le 2026-12-07.** Applique D-073 (Pono ne tient jamais le jeton d'IA de la personne) aux
+outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
+
+- **Pono client MCP** : un serveur de la personne s'ajoute par son adresse et un nom (« MCP
+  libre »). Sans clé, Pono tente OAuth avec enregistrement dynamique du client (découverte RFC
+  9728 puis RFC 8414, PKCE) ; sinon la personne colle une clé ; sinon, sans authentification si le
+  serveur répond. Clés et jetons OAuth sont scellés ; le jeton est renouvelé avant sa fin.
+- **Un droit par serveur** : Lire (seulement ses outils marqués en lecture), Proposer (les autres
+  attendent la personne dans À décider ; autorisés, Pono fait l'appel), Agir. Lire par défaut.
+- **Deux outils MCP de plus** (61 au plus) : `list_outside_tools` et `use_outside_tool`. Un outil
+  générique plutôt qu'un outil par outil extérieur : la liste de Pono reste stable.
+- **Jeton de travail** : à chaque lancement, Pono crée un jeton pour une tâche, trois heures au plus,
+  révoqué quand la tentative finit (fin, arrêt, échec, dépassement). Il ne donne que la passerelle.
+  Il passe par l'environnement du sandbox ; `.pono/mcp.json` ne contient que `${PONO_WORK_TOKEN}`.
+- **Ce qui revient d'un outil est une donnée**, dit comme tel à l'agent avec chaque réponse.
+- **Journal** : chaque appel, proposition, refus et décision, avec l'outil, le serveur, le projet et
+  la tâche d'origine.

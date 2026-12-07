@@ -1,3 +1,4 @@
+import { OutsideServers } from '@/features/tools/OutsideServers';
 import { ToolsByUse } from '@/features/tools/ToolsByUse';
 import { createFileRoute } from '@tanstack/react-router';
 import { SubNav } from '@/features/shell/SubNav';
@@ -168,6 +169,8 @@ function Connections() {
       </section>
 
       <ToolsByUse />
+
+      <OutsideServers />
 
       {KINDS.map(({ kind, need, why }) => {
         const providers = available.filter((a) => a.kind === kind);

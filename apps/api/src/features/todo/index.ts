@@ -8,6 +8,7 @@ import { VARIABLE_NEEDS } from '../agents/needs.js';
 import { resolveTemplate, catalogFor, type Catalog } from '../catalog/index.js';
 import { minutesView } from '../minutes/index.js';
 import { dueSoon } from '../tasks/index.js';
+import { waitingProposals } from '../gateway/index.js';
 
 /**
  * What waits for the person now (042), in one place: the console's first card. Each item says
@@ -26,7 +27,8 @@ export type TodoKind =
   | 'launch_paused'
   | 'minutes_warning'
   | 'minutes_reached'
-  | 'task_due_soon';
+  | 'task_due_soon'
+  | 'outside_proposal';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
@@ -35,6 +37,7 @@ const URGENCY: TodoKind[] = [
   'minutes_reached',
   'release_waiting',
   'task_to_decide',
+  'outside_proposal',
   'task_due_soon',
   'launch_paused',
   'task_handed_back',
@@ -222,6 +225,22 @@ export async function todo(
         href: `/projects/${p.id}#tasks`,
       });
 
+    // A call to one of the person's own tools, proposed by the agent or a chat (078).
+    for (const x of await waitingProposals(client))
+      items.push({
+        kind: 'outside_proposal',
+        projectId: x.projectId,
+        projectName: x.projectId ? (names.get(x.projectId) ?? null) : null,
+        detail: {
+          proposal: x.id,
+          server: x.server,
+          tool: x.tool,
+          task: x.task,
+          arguments: JSON.stringify(x.arguments).slice(0, 400),
+        },
+        href: '/decide',
+      });
+
     // A « pour le » within two days, not accepted yet (075).
     for (const t of await dueSoon(client, deps.now?.() ?? new Date()))
       items.push({
@@ -267,7 +286,7 @@ export async function todo(
 
 export function todoId(item: TodoItem): string {
   const d = item.detail;
-  const what = d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? '';
+  const what = d.proposal ?? d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? '';
   return `${item.kind}:${item.projectId ?? ''}:${String(what)}`;
 }
 
@@ -343,6 +362,8 @@ export function sayItem(item: TodoItem): string {
       return d.tokens !== undefined
         ? `The account reached its token budget this month (${String(d.tokens)} of ${String(d.limit)}): Pono launches nothing more; raise the budget in the console, or wait for next month.`
         : `${item.projectName ?? 'The account'}: this month's ${String(d.limit)} sandbox minutes are spent; Pono launches nothing more and puts the sandboxes to sleep. Raise the budget in the console, or wait for next month.`;
+    case 'outside_proposal':
+      return `${item.projectName ?? 'The account'}: a call to ${String(d.tool)} on the person's ${String(d.server)} waits for their approval in the console.`;
     case 'key_missing':
       return `${p}: the ${String(d.need)} key is missing (for example ${String(d.example)}); set it in the project's variables in the console.`;
   }

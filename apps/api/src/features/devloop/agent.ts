@@ -206,7 +206,13 @@ export function launchCommand(input: {
   files: Record<string, string>;
   minutes: number;
   hook: { url: string; token: string };
+  /** More of the agent's environment (078: the gateway's address and work token), never on disk. */
+  env?: Record<string, string>;
 }): string {
+  const env = Object.entries(input.env ?? {})
+    .map(([k, v]) => `${k}=${q(v)} `)
+    .join('');
+  const mcp = input.files['.pono/mcp.json'] ? ' --mcp-config .pono/mcp.json' : '';
   const write = Object.entries(input.files).map(
     ([path, content]) =>
       `printf %s ${q(Buffer.from(content).toString('base64'))} | base64 -d > ${q(path)}`,
@@ -214,7 +220,7 @@ export function launchCommand(input: {
   const run =
     input.agent === 'claude-code'
       ? // stream-json: each step on its own line, so the live view (073) can follow the agent.
-        `${CLEAN} claude -p "$(cat .pono/prompt.md)" --dangerously-skip-permissions --output-format stream-json --verbose`
+        `${CLEAN} claude -p "$(cat .pono/prompt.md)" --dangerously-skip-permissions --output-format stream-json --verbose${mcp}`
       : `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat .pono/prompt.md)"`;
   const callBack = [
     'E=$?',
@@ -232,7 +238,7 @@ export function launchCommand(input: {
     'J=$(date +%s%N)',
     `echo ${input.agent} > .pono/jobs/$J.agent`,
     // setsid: the agent leads its own process group, so Stop (073) ends it and all it started.
-    `(PONO_HOOK_TOKEN=${q(input.hook.token)} PONO_JOB=$J setsid nohup sh -c ${q(`echo $$ > .pono/jobs/$PONO_JOB.pid; ${body}`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
+    `(${env}PONO_HOOK_TOKEN=${q(input.hook.token)} PONO_JOB=$J setsid nohup sh -c ${q(`echo $$ > .pono/jobs/$PONO_JOB.pid; ${body}`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
     'echo "<<<job>>>$J"',
   ].join('; ');
 }

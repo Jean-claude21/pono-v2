@@ -1944,3 +1944,22 @@ select.rule-number { width: auto; text-align: left; }
   .use-exceptions { padding-left: 0; }
   .use-more { margin-left: 0; }
 }
+
+/* ── The person's MCP servers (078) ────────────────────────────── */
+.outside-add { display: grid; gap: 10px; margin-top: 14px; }
+.outside-add h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.outside-fields { display: grid; grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.outside-fields label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-mute); }
+.outside-fields input { height: 34px; padding: 0 10px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: 13.5px var(--sans); }
+.outside-fields input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.outside-add .soft { margin: 0; }
+.outside-url { margin: -4px 0 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.outside-access { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.outside-tools { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.outside-tools li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--hairline); }
+.outside-tools li:first-child { border-top: 0; }
+.outside-tools code { font-family: var(--mono); font-size: 12.5px; }
+.outside-args { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--paper-2); border: 1px solid var(--hairline); font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .outside-fields { grid-template-columns: 1fr; }
+}
