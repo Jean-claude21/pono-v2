@@ -76,7 +76,7 @@ const spec = (w: WindowRow): WindowSpec => ({
   endsAt: w.ends_at,
 });
 
-async function timezoneOf(client: Client): Promise<string | null> {
+export async function timezoneOf(client: Client): Promise<string | null> {
   return (
     (await client.query<{ timezone: string | null }>('SELECT timezone FROM org_settings')).rows[0]
       ?.timezone ?? null

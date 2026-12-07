@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DecideTask, TaskChecksView, TaskReport } from '@/features/tasks/DecideTask';
+import { PlanTask } from '@/features/tasks/PlanTask';
 import { DOT, STATE, type TaskView } from '@/features/tasks/Tasks';
 import { api, useApi, type ProjectView } from '@/lib/api';
 import { ago, figure, hour, label, when } from '@/lib/labels';
@@ -421,6 +422,15 @@ function Body({
               </>
             )}
           </dl>
+          {task.plan && !['accepted', 'running', 'verifying'].includes(task.state) && (
+            <PlanTask
+              projectId={projectId}
+              number={number}
+              plan={task.plan}
+              waiting={task.waiting ?? null}
+              onSaved={data.reload}
+            />
+          )}
         </TabsPanel>
         <TabsPanel value="changes">
           {shown === 'changes' && <Changes changes={changes} />}

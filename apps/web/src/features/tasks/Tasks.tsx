@@ -1,3 +1,4 @@
+import type { TaskPlan, Waiting } from './PlanTask';
 import { useState, type FormEvent } from 'react';
 import { Card, Icon, StateDot } from '@/features/shell/ui';
 import { api, useApi } from '@/lib/api';
@@ -38,6 +39,9 @@ export interface TaskView {
   agentLogUrl: string | null;
   returnNote: string | null;
   checks: TaskChecks | null;
+  /** When the agent may take it (075), and what it waits for. */
+  plan?: TaskPlan;
+  waiting?: Waiting | null;
 }
 
 /** Pono's checks on the last attempt (069); the captures are read apart. */

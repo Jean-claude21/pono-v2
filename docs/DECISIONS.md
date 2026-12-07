@@ -1543,3 +1543,23 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
 - **Les packs de minutes** attendent le prix fixé par l'auteur : rien n'est proposé à l'achat avant.
 - **Même chiffre partout** : Bureau, Consommation, tiroir de tâche et `read_usage` lisent la même
   table.
+
+## D-081 — Planifier une tâche (075)
+
+**Tranché le 2026-12-07.** Précise D-066 (l'ordre de la routine) et D-077 (les créneaux).
+
+- **Le plan vit chez Pono, la tâche reste le ticket.** Pas avant, période, pour le, après (tâches du
+  même projet), créneau, rang : une ligne par tâche dans `task_plans`. Chaque changement est recopié
+  en une ligne en commentaire du ticket, au mieux : le plan tient sans hébergeur de code.
+- **Les jours sont ceux de la personne**, dans son fuseau (Réglages → Compte rendu) ; « pas avant
+  demain » n'est jamais donné ce soir.
+- **Filtre, puis ordre, puis budget.** `next_task` écarte ce qui attend (date, période pas commencée,
+  dépendance pas finie, autre créneau), puis trie : période en cours, échéance (« pour le » de Pono,
+  sinon celle du jalon), jalon, rang choisi, ancienneté. Le plafond de 074 passe après. La console
+  montre le même ordre et dit ce qu'une tâche attend.
+- **Une dépendance est finie** quand son ticket est fermé ou que la personne l'a acceptée. Deux
+  tâches qui s'attendraient l'une l'autre sont refusées.
+- **Échéance proche** : deux jours avant un « pour le », une décision apparaît tant que la tâche
+  n'est pas acceptée. Seul le « pour le » de Pono la déclenche (lu en base, sans hébergeur).
+- **Un outil de plus dans le chat**, `plan_task` (59 au plus) : planifier est un geste à part, que
+  l'assistant fait sur les mots de la personne.

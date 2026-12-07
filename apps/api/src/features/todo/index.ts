@@ -7,6 +7,7 @@ import { TOOLS_CHANGED_AT } from '../agents/mcp.js';
 import { VARIABLE_NEEDS } from '../agents/needs.js';
 import { resolveTemplate, catalogFor, type Catalog } from '../catalog/index.js';
 import { minutesView } from '../minutes/index.js';
+import { dueSoon } from '../tasks/index.js';
 
 /**
  * What waits for the person now (042), in one place: the console's first card. Each item says
@@ -24,7 +25,8 @@ export type TodoKind =
   | 'task_to_decide'
   | 'launch_paused'
   | 'minutes_warning'
-  | 'minutes_reached';
+  | 'minutes_reached'
+  | 'task_due_soon';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
@@ -33,6 +35,7 @@ const URGENCY: TodoKind[] = [
   'minutes_reached',
   'release_waiting',
   'task_to_decide',
+  'task_due_soon',
   'launch_paused',
   'task_handed_back',
   'key_missing',
@@ -219,6 +222,16 @@ export async function todo(
         href: `/projects/${p.id}#tasks`,
       });
 
+    // A « pour le » within two days, not accepted yet (075).
+    for (const t of await dueSoon(client, deps.now?.() ?? new Date()))
+      items.push({
+        kind: 'task_due_soon',
+        projectId: t.project_id,
+        projectName: t.name,
+        detail: { number: t.number, title: t.title, due: t.due },
+        href: `/decide?tache=${t.project_id}-${t.number}`,
+      });
+
     // The month's sandbox minutes (074): at 80 % a warning, at 100 % launches stop.
     const minutes = await minutesView(client, deps.now?.() ?? new Date());
     if (minutes.minutes.level !== 'ok')
@@ -322,6 +335,8 @@ export function sayItem(item: TodoItem): string {
       return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} was handed back${d.note ? `: ${String(d.note)}` : ''}; unblock it, then give it back to the routine.`;
     case 'launch_paused':
       return `${p}: Pono stopped launching tasks after ${String(d.failures)} failed runs in a row; look at the journal, then resume launches in the console.`;
+    case 'task_due_soon':
+      return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} is due on ${String(d.due)} and is not done yet; move its date (plan_task) or give it priority.`;
     case 'minutes_warning':
       return `${item.projectName ?? 'The account'}: ${String(d.used)} of ${String(d.limit)} sandbox minutes used this month (80 % reached).`;
     case 'minutes_reached':

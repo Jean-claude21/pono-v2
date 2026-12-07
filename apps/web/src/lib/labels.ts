@@ -175,6 +175,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'launch.stopped': m.action_launch_stopped,
     'minutes.reached': m.action_minutes_reached,
     'budget.set': m.action_budget_set,
+    'task.planned': m.action_task_planned,
     'instructions.set': m.action_instructions_set,
     'handover.exported': m.action_handover_exported,
     'handover.transferred': m.action_handover_transferred,
@@ -341,6 +342,8 @@ const tables: Record<string, Record<string, () => string>> = {
     'launch.name_taken': m.error_launch_name_taken,
     'job.not_running': m.error_job_not_running,
     'minutes.reached': m.error_minutes_reached,
+    'plan.invalid': m.error_plan_invalid,
+    'plan.cycle': m.error_plan_cycle,
     'release.changed': m.error_release_changed,
     'release.person_only': m.error_release_person_only,
     'servers.unavailable': m.error_servers_unavailable,
@@ -364,6 +367,14 @@ export function when(iso: string | null | undefined): string {
   if (!iso) return m.never();
   return new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(iso),
+  );
+}
+
+/** A day in the person's language, « 14 déc. 2026 », from YYYY-MM-DD. */
+export function whenDay(day: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+  return new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    new Date(`${day}T00:00:00Z`),
   );
 }
 

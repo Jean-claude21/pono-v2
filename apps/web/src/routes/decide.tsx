@@ -31,6 +31,7 @@ const KIND: Record<TodoItem['kind'], () => string> = {
   launch_paused: m.decide_kind_launch_paused,
   minutes_warning: m.decide_kind_minutes_warning,
   minutes_reached: m.decide_kind_minutes_reached,
+  task_due_soon: m.decide_kind_task_due_soon,
 };
 const WHY: Record<TodoItem['kind'], () => string> = {
   release_waiting: m.decide_why_release_waiting,
@@ -44,6 +45,7 @@ const WHY: Record<TodoItem['kind'], () => string> = {
   launch_paused: m.decide_why_launch_paused,
   minutes_warning: m.decide_why_minutes_warning,
   minutes_reached: m.decide_why_minutes_reached,
+  task_due_soon: m.decide_why_task_due_soon,
 };
 
 function typing(target: EventTarget | null): boolean {

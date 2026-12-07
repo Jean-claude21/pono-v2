@@ -1797,3 +1797,10 @@ select.rule-number { width: auto; text-align: left; }
   .minutes-budget { grid-template-columns: 1fr; }
   .minutes-projects thead th:nth-child(3), .minutes-projects td:nth-child(3) { display: none; }
 }
+
+/* 075 · Planning d'une tâche, dans le tiroir. */
+.plan-task { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--hairline); }
+.plan-task h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.plan-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 8px; }
+.plan-actions { grid-column: 1 / -1; display: flex; justify-content: flex-start; }
+@media (max-width: 640px) { .plan-form { grid-template-columns: 1fr; } }

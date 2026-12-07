@@ -77,7 +77,15 @@ import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { listSignals, raiseSignal } from '../signals/index.js';
-import { addTask, decideTask, nextTask, reportAttempt, taskDetail } from '../tasks/index.js';
+import {
+  addTask,
+  decideTask,
+  nextTask,
+  planInput,
+  planTask,
+  reportAttempt,
+  taskDetail,
+} from '../tasks/index.js';
 import { liveJob, stopJob } from '../jobs/index.js';
 import { minutesView } from '../minutes/index.js';
 import {
@@ -1291,6 +1299,22 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
   );
 
   server.registerTool(
+    'plan_task',
+    {
+      description:
+        "When the agent may take a task, only when the person says it (« move the PDF export to next week », « after #12 », « by Friday »). Dates are the person's local days, YYYY-MM-DD: work them out from today in their time zone (get_profile). notBefore: not before that day; periodStart and periodEnd: the span it should be done in (it comes first while the span runs); due: by when (Pono warns two days before); after: numbers of the project's tasks to finish first; windowId: only in that window (set_window lists them); position: the person's order, 1 first. Only the fields given change; null clears one. Pono writes the plan on the issue in one line. Refused when tasks would wait for each other.",
+      inputSchema: {
+        projectId: z.string(),
+        number: z.number().int().positive(),
+        ...planInput.shape,
+      },
+      annotations: act,
+    },
+    async ({ projectId, number, ...plan }) =>
+      acting(async () => planTask(deps, actor, projectId, number, plan)),
+  );
+
+  server.registerTool(
     'set_window',
     {
       description:
@@ -1847,7 +1871,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-07T21:35:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-07T21:50:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

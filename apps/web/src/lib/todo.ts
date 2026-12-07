@@ -1,3 +1,4 @@
+import { whenDay as when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 
 /** What waits for the person (042, 066): the same list as the chat's whats_waiting. */
@@ -15,7 +16,8 @@ export interface TodoItem {
     | 'task_to_decide'
     | 'launch_paused'
     | 'minutes_warning'
-    | 'minutes_reached';
+    | 'minutes_reached'
+    | 'task_due_soon';
   projectId: string | null;
   projectName: string | null;
   detail: Record<string, string | number | null>;
@@ -34,6 +36,7 @@ export const TONE: Record<TodoItem['kind'], 'failing' | 'warning'> = {
   launch_paused: 'failing',
   minutes_warning: 'warning',
   minutes_reached: 'failing',
+  task_due_soon: 'warning',
 };
 
 /** One line per thing that waits for the person, in their words. */
@@ -76,6 +79,16 @@ export function say(item: TodoItem): { what: string; action: string } {
       };
     case 'launch_paused':
       return { what: m.todo_launch_paused({ project }), action: m.todo_action_resume() };
+    case 'task_due_soon':
+      return {
+        what: m.todo_task_due_soon({
+          project,
+          number: String(item.detail.number ?? ''),
+          title: String(item.detail.title ?? ''),
+          due: when(String(item.detail.due ?? '')),
+        }),
+        action: m.todo_action_plan(),
+      };
     case 'minutes_warning':
       return {
         what: m.todo_minutes_warning({

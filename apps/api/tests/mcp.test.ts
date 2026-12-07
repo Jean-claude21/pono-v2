@@ -141,8 +141,8 @@ describe('Pono over MCP (phase 3)', () => {
     const names = tools.map((x) => x.name);
     // 058 brought 60 tools down to 53; 063 adds hand_task, one door for a whole task; 068 adds
     // decide_task, the person's verdict on a finished task; 070 show_task, the task in full; 071
-    // set_window and pause, when the agent may work alone.
-    expect(names.length).toBeLessThanOrEqual(58);
+    // set_window and pause, when the agent may work alone; 075 plan_task, when a task may start.
+    expect(names.length).toBeLessThanOrEqual(59);
     for (const gone of [
       'list_projects',
       'preview_screenshot',

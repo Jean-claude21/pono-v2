@@ -9,7 +9,25 @@ import { isStopped, stoppedProjects } from '../minutes/index.js';
 import { policyOf } from '../policy/index.js';
 import type { CodeHost, Issue, ProjectsDeps } from '../projects/index.js';
 import type { ChangedFile } from '../releases/guards.js';
-import { pausedProjects, windowGate, type Gate, type OpenWindow } from '../windows/index.js';
+import {
+  pausedProjects,
+  timezoneOf,
+  windowGate,
+  type Gate,
+  type OpenWindow,
+} from '../windows/index.js';
+import { localParts } from '../windows/domain.js';
+import {
+  EMPTY_PLAN,
+  addDays,
+  comparePlanned,
+  isEmpty,
+  makesCycle,
+  planLine,
+  waitsFor,
+  type TaskPlan,
+  type Waiting,
+} from './plan.js';
 import { raiseSignal, resolveSignal } from '../signals/index.js';
 import {
   move,
@@ -77,6 +95,10 @@ export interface TaskView {
   returnNote: string | null;
   /** Pono's checks on the last attempt (069); the captures are read apart (`…/shots`). */
   checks: (Omit<TaskChecks, 'shots'> & { shots: number }) | null;
+  /** When the agent may take it, by when, after what (075). */
+  plan: TaskPlan;
+  /** What it waits for before the agent may take it, when it waits. */
+  waiting: Waiting | null;
 }
 
 export interface AttemptReport {
@@ -152,7 +174,13 @@ export function byPriority(a: Issue, b: Issue): number {
   return da - db || a.createdAt.getTime() - b.createdAt.getTime() || a.number - b.number;
 }
 
-function view(p: ProjectRow, issue: Issue, run: RunRow | undefined): TaskView {
+function view(
+  p: ProjectRow,
+  issue: Issue,
+  run: RunRow | undefined,
+  plan: TaskPlan = EMPTY_PLAN,
+  waiting: Waiting | null = null,
+): TaskView {
   const state: TaskState = run?.state ?? 'ready';
   return {
     projectId: p.id,
@@ -178,7 +206,79 @@ function view(p: ProjectRow, issue: Issue, run: RunRow | undefined): TaskView {
     agentLogUrl: run?.agent_log_url ?? null,
     returnNote: run?.return_note ?? null,
     checks: run?.checks ? { ...run.checks, shots: run.checks.shots.length } : null,
+    plan,
+    waiting,
   };
+}
+
+interface PlanRow {
+  number: number;
+  not_before: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  due: string | null;
+  after: number[];
+  window_id: string | null;
+  position: number | null;
+}
+
+/** A project's plans (075), by task number. */
+export async function readPlans(client: Client, projectId: string): Promise<Map<number, TaskPlan>> {
+  const { rows } = await client.query<PlanRow>(
+    `SELECT number, to_char(not_before, 'YYYY-MM-DD') AS not_before,
+            to_char(period_start, 'YYYY-MM-DD') AS period_start,
+            to_char(period_end, 'YYYY-MM-DD') AS period_end, to_char(due, 'YYYY-MM-DD') AS due,
+            after, window_id, position
+     FROM task_plans WHERE project_id = $1`,
+    [projectId],
+  );
+  return new Map(
+    rows.map((r) => [
+      r.number,
+      {
+        notBefore: r.not_before,
+        periodStart: r.period_start,
+        periodEnd: r.period_end,
+        due: r.due,
+        after: r.after,
+        windowId: r.window_id,
+        position: r.position,
+      },
+    ]),
+  );
+}
+
+/** The person's day now, in their time zone (UTC when unknown). */
+export async function todayOf(client: Client, now: Date): Promise<string> {
+  return localParts(now, await timezoneOf(client)).date;
+}
+
+/**
+ * Orders the issues (075) and tells, for each, what it waits for: the routine's order and the
+ * console's are the same.
+ */
+function planned(
+  p: ProjectRow,
+  issues: Issue[],
+  runs: RunRow[],
+  plans: Map<number, TaskPlan>,
+  today: string,
+  windowId: string | null,
+): TaskView[] {
+  const open = new Set(issues.map((i) => i.number));
+  const states = new Map(runs.map((r) => [r.number, r.state]));
+  return issues
+    .map((issue) => ({ issue, plan: plans.get(issue.number) ?? EMPTY_PLAN }))
+    .sort((a, b) => comparePlanned(a, b, today))
+    .map(({ issue, plan }) =>
+      view(
+        p,
+        issue,
+        runs.find((r) => r.number === issue.number),
+        plan,
+        waitsFor(plan, { today, open, states, windowId }),
+      ),
+    );
 }
 
 /**
@@ -244,23 +344,28 @@ export async function listTasks(
   actor: Actor,
   projectId: string,
 ): Promise<TaskView[]> {
-  const { p, runs } = await withOrganization(deps.pool, actor.organizationId, async (client) => ({
-    p: await projectRow(client, projectId),
-    runs: (
-      await client.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM task_runs WHERE project_id = $1`, [
-        projectId,
-      ])
-    ).rows,
-  }));
-  const { host, credential } = await codeHost(deps, actor);
-  const issues = (await host.listIssues!(credential, p.repository, LABEL)).sort(byPriority);
-  return issues.map((i) =>
-    view(
-      p,
-      i,
-      runs.find((r) => r.number === i.number),
-    ),
+  const { p, runs, plans, today, gate } = await withOrganization(
+    deps.pool,
+    actor.organizationId,
+    async (client) => {
+      const p = await projectRow(client, projectId);
+      return {
+        p,
+        runs: (
+          await client.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM task_runs WHERE project_id = $1`, [
+            p.id,
+          ])
+        ).rows,
+        plans: await readPlans(client, p.id),
+        today: await todayOf(client, deps.now()),
+        gate: await windowGate(client, deps.now()),
+      };
+    },
   );
+  const { host, credential } = await codeHost(deps, actor);
+  const issues = await host.listIssues!(credential, p.repository, LABEL);
+  const windowId = !gate.free && gate.window ? gate.window.id : null;
+  return planned(p, issues, runs, plans, today, windowId);
 }
 
 /**
@@ -406,26 +511,23 @@ export async function nextTask(
   for (const p of eligible) {
     const issues = await host.listIssues!(credential, p.repository, LABEL).catch(() => []);
     if (!issues.length) continue;
-    const runs = await withOrganization(
+    const { runs, plans, today } = await withOrganization(
       deps.pool,
       actor.organizationId,
-      async (client) =>
-        (
+      async (client) => ({
+        runs: (
           await client.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM task_runs WHERE project_id = $1`, [
             p.id,
           ])
         ).rows,
+        plans: await readPlans(client, p.id),
+        today: await todayOf(client, now),
+      }),
     );
-    const ready = issues
-      .sort(byPriority)
-      .map((i) =>
-        view(
-          p,
-          i,
-          runs.find((r) => r.number === i.number),
-        ),
-      )
-      .find((t) => TAKEABLE.includes(t.state) && t.attempts < max);
+    // 075: in the planned order, only what may start now (date, span, dependencies, window).
+    const ready = planned(p, issues, runs, plans, today, window?.id ?? null).find(
+      (t) => TAKEABLE.includes(t.state) && t.attempts < max && t.waiting === null,
+    );
     if (!ready) continue;
     const state = await withOrganization(deps.pool, actor.organizationId, async (client) => {
       await client.query(
@@ -903,6 +1005,123 @@ const PATCH_MAX = 20_000;
  * One task in full (070), to decide without opening the code host: the task, its history, and what
  * its last attempt changed (the commit the agent reported), each file's diff cut at 20 kB.
  */
+export const planInput = z.object({
+  notBefore: z.iso.date().nullable().optional(),
+  periodStart: z.iso.date().nullable().optional(),
+  periodEnd: z.iso.date().nullable().optional(),
+  due: z.iso.date().nullable().optional(),
+  after: z.array(z.number().int().positive()).max(20).optional(),
+  windowId: z.uuid().nullable().optional(),
+  position: z.number().int().min(1).max(100_000).nullable().optional(),
+});
+
+/**
+ * Plans a task (075): only the fields given change, null clears one. The plan is written on the
+ * issue in one line, best effort: the plan stands without the code host.
+ */
+export async function planTask(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  input: z.infer<typeof planInput>,
+): Promise<{ plan: TaskPlan; line: string }> {
+  const task = (await listTasks(deps, actor, projectId)).find((t) => t.number === number);
+  if (!task) throw new AppError('task.not_found', 404, 'No such open task in this project.');
+  const plan: TaskPlan = { ...task.plan };
+  for (const key of Object.keys(input) as (keyof typeof input)[]) {
+    const value = input[key];
+    if (value === undefined) continue;
+    (plan as unknown as Record<string, unknown>)[key] =
+      key === 'after' ? [...new Set(value as number[])] : value;
+  }
+  if (plan.periodStart && plan.periodEnd && plan.periodEnd < plan.periodStart)
+    throw new AppError('plan.invalid', 400, 'The span ends before it starts.');
+  if (plan.after.includes(number))
+    throw new AppError('plan.invalid', 400, 'A task cannot wait for itself.');
+  const { line } = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await projectRow(client, projectId);
+    if (makesCycle(number, plan.after, await readPlans(client, p.id)))
+      throw new AppError('plan.cycle', 400, 'These tasks would wait for each other.');
+    let windowName: string | null = null;
+    if (plan.windowId) {
+      const w = await client.query<{ name: string }>('SELECT name FROM windows WHERE id = $1', [
+        plan.windowId,
+      ]);
+      if (!w.rowCount) throw new AppError('window.not_found', 404, 'No such window.');
+      windowName = w.rows[0]!.name;
+    }
+    if (isEmpty(plan))
+      await client.query('DELETE FROM task_plans WHERE project_id = $1 AND number = $2', [
+        p.id,
+        number,
+      ]);
+    else
+      await client.query(
+        `INSERT INTO task_plans (organization_id, project_id, number, title, not_before, period_start,
+           period_end, due, after, window_id, position, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         ON CONFLICT (project_id, number) DO UPDATE SET title = EXCLUDED.title,
+           not_before = EXCLUDED.not_before, period_start = EXCLUDED.period_start,
+           period_end = EXCLUDED.period_end, due = EXCLUDED.due, after = EXCLUDED.after,
+           window_id = EXCLUDED.window_id, position = EXCLUDED.position, updated_at = EXCLUDED.updated_at`,
+        [
+          actor.organizationId,
+          p.id,
+          number,
+          task.title.slice(0, 200),
+          plan.notBefore,
+          plan.periodStart,
+          plan.periodEnd,
+          plan.due,
+          plan.after,
+          plan.windowId,
+          plan.position,
+          deps.now(),
+        ],
+      );
+    const line = planLine(plan, windowName);
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId: p.id,
+      action: 'task.planned',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { number, line },
+    });
+    return { line, repository: p.repository };
+  }).then(async (out) => {
+    const { host, credential } = await codeHost(deps, actor);
+    await host.commentIssue?.(credential, out.repository, number, out.line).catch(() => undefined);
+    return out;
+  });
+  return { plan, line };
+}
+
+/** Tasks whose « pour le » comes within two days and that are not accepted yet (075). */
+export async function dueSoon(
+  client: Client,
+  now: Date,
+): Promise<{ project_id: string; name: string; number: number; title: string; due: string }[]> {
+  const today = await todayOf(client, now);
+  return (
+    await client.query<{
+      project_id: string;
+      name: string;
+      number: number;
+      title: string;
+      due: string;
+    }>(
+      `SELECT t.project_id, p.name, t.number, t.title, to_char(t.due, 'YYYY-MM-DD') AS due
+       FROM task_plans t JOIN projects p ON p.id = t.project_id
+       LEFT JOIN task_runs r ON r.project_id = t.project_id AND r.number = t.number
+       WHERE t.due IS NOT NULL AND t.due <= $1::date AND coalesce(r.state, 'ready') <> 'accepted'
+       ORDER BY t.due, p.name, t.number`,
+      [addDays(today, 2)],
+    )
+  ).rows;
+}
+
 export async function taskDetail(
   deps: ProjectsDeps,
   actor: Actor,
@@ -1019,6 +1238,13 @@ export function taskRoutes(deps: ProjectsDeps): Hono<AppEnv> {
     .get('/projects/:id/tasks', async (c) =>
       c.json({ tasks: await listTasks(deps, c.var.actor, c.req.param('id')) }),
     )
+    .put('/projects/:id/tasks/:number/plan', async (c) => {
+      const number = Number(c.req.param('number'));
+      const body = planInput.safeParse(await c.req.json().catch(() => null));
+      if (!Number.isInteger(number) || number < 1 || !body.success)
+        throw new AppError('request.invalid', 400, 'Expected a plan.');
+      return c.json(await planTask(deps, c.var.actor, c.req.param('id'), number, body.data));
+    })
     .post('/projects/:id/tasks', async (c) => {
       const body = z
         .object({
