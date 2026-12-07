@@ -53,6 +53,15 @@ function issue(i: IssueAnswer): Issue {
   };
 }
 
+interface MilestoneAnswer {
+  number: number;
+  title: string;
+  due_on: string | null;
+  open_issues: number;
+  closed_issues: number;
+  html_url: string;
+}
+
 const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 
 function repository(r: RepoAnswer): Repository {
@@ -268,6 +277,21 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         headers: headers(token),
       });
       return issues.filter((i) => !i.pull_request).map(issue);
+    },
+    async listMilestones(token, fullName) {
+      const list = await fetchJson<MilestoneAnswer[]>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/milestones?state=all&sort=due_on&per_page=100`,
+        headers: headers(token),
+      });
+      return list.map((m) => ({
+        number: m.number,
+        title: m.title,
+        due: m.due_on ? new Date(m.due_on) : null,
+        open: m.open_issues,
+        closed: m.closed_issues,
+        url: m.html_url,
+      }));
     },
     async createIssue(token, fullName, input) {
       return issue(

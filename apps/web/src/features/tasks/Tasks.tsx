@@ -12,6 +12,9 @@ import * as m from '@/paraglide/messages.js';
  */
 
 export interface TaskView {
+  /** The project it belongs to, as the API sends it. */
+  projectId: string;
+  project: string;
   number: number;
   title: string;
   url: string;
