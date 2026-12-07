@@ -1,0 +1,109 @@
+import { useState } from 'react';
+import { useApi } from '@/lib/api';
+import { label, when } from '@/lib/labels';
+import * as m from '@/paraglide/messages.js';
+import { Segments, StateText, type Tone } from '@/ui/kit';
+import { DOT, STATE, TasksCard, type TaskView } from './Tasks';
+
+type View = 'list' | 'board' | 'table';
+const COLUMNS: { state: TaskView['state'][]; title: () => string }[] = [
+  { state: ['ready', 'later'], title: m.task_col_ready },
+  { state: ['handed_back'], title: m.task_col_back },
+  { state: ['done'], title: m.task_col_done },
+];
+
+function open(projectId: string, number: number) {
+  return `?tache=${projectId}-${number}`;
+}
+
+function Board({ projectId, tasks }: Readonly<{ projectId: string; tasks: TaskView[] }>) {
+  return (
+    <div className="board">
+      {COLUMNS.map((c) => {
+        const inColumn = tasks.filter((t) => c.state.includes(t.state));
+        return (
+          <section key={c.title()} className="board-col" aria-label={c.title()}>
+            <h3>
+              {c.title()} <span className="mute">{inColumn.length}</span>
+            </h3>
+            {inColumn.map((t) => (
+              <a key={t.number} className="board-card" href={open(projectId, t.number)}>
+                <span className="figures mute small">#{t.number}</span>
+                <span>{t.title}</span>
+                {t.due && <span className="mute small">{when(t.due)}</span>}
+              </a>
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function Table({ projectId, tasks }: Readonly<{ projectId: string; tasks: TaskView[] }>) {
+  return (
+    <div className="table-wrap">
+      <table className="desk-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>{m.task_col_title()}</th>
+            <th>{m.desk_col_state()}</th>
+            <th>{m.drawer_due()}</th>
+            <th>{m.drawer_attempts()}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tasks.map((t) => (
+            <tr key={t.number}>
+              <td className="figures mute">{t.number}</td>
+              <td>
+                <a className="link-plain" href={open(projectId, t.number)}>
+                  {t.title}
+                </a>
+              </td>
+              <td>
+                <StateText tone={DOT[t.state] as Tone}>{STATE[t.state]()}</StateText>
+              </td>
+              <td className="mute">{t.due ? when(t.due) : '—'}</td>
+              <td className="mute">{t.attempts}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** A project's tasks (067): the list with its add form, the board by state, or the table. */
+export function TaskViews({ projectId }: Readonly<{ projectId: string }>) {
+  const [view, setView] = useState<View>('list');
+  const data = useApi<{ tasks: TaskView[] }>(`/v1/projects/${projectId}/tasks`);
+  return (
+    <>
+      <div className="view-bar">
+        <Segments
+          label={m.ds_view()}
+          value={view}
+          onChange={setView}
+          items={[
+            { value: 'list', label: m.ds_view_list() },
+            { value: 'board', label: m.ds_view_board() },
+            { value: 'table', label: m.task_view_table() },
+          ]}
+        />
+      </div>
+      {view === 'list' && <TasksCard projectId={projectId} />}
+      {view !== 'list' && !data.result && <p className="mute">{m.loading()}</p>}
+      {view !== 'list' && data.result && !data.result.ok && (
+        <p className="notice">{label('error', data.result.error.code)}</p>
+      )}
+      {view === 'board' && data.result?.ok && (
+        <Board projectId={projectId} tasks={data.result.data.tasks} />
+      )}
+      {view === 'table' && data.result?.ok && (
+        <Table projectId={projectId} tasks={data.result.data.tasks} />
+      )}
+    </>
+  );
+}

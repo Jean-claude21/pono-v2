@@ -529,7 +529,7 @@
   "next_server": "Donner un sandbox à un projet pour que ton IA y travaille",
   "next_template": "Démarrer un projet depuis un template",
   "next_foot": "Ton IA peut faire chacun de ces gestes pour toi",
-  "projects_intro": "Tous les projets construits par tes IA, quel que soit le dépôt ou la stack.",
+  "projects_intro": "Chacun de tes projets, avec son état et sa production.",
   "projects_search": "Nom ou dépôt…",
   "projects_filter": "Filtrer par état",
   "projects_filter_all": "Tous",
@@ -1350,5 +1350,16 @@
   "desk_col_production": "Production",
   "desk_col_last": "Dernier changement",
   "desk_activity": "Activité",
-  "planning_no_code_host": "Les tâches vivent sur GitHub : relie-le pour les voir ici."
+  "planning_no_code_host": "Les tâches vivent sur GitHub : relie-le pour les voir ici.",
+  "project_tabs": "Parties du projet",
+  "tab_overview": "Aperçu",
+  "tab_tasks": "Tâches",
+  "tab_releases": "Mises en ligne",
+  "tab_sandbox": "Sandbox",
+  "tab_settings": "Réglages",
+  "task_col_ready": "Prêtes",
+  "task_col_back": "Rendues",
+  "task_col_done": "Faites, à valider",
+  "task_col_title": "Tâche",
+  "task_view_table": "Table"
 }
