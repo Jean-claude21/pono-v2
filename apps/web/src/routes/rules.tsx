@@ -8,6 +8,7 @@ import { SummaryCard } from '@/features/night/Night';
 import { useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
+import { Loops } from '@/features/loops/Loops';
 
 export const Route = createFileRoute('/rules')({
   component: () => (
@@ -34,6 +35,7 @@ function Rules() {
         placeholder={m.rules_general_placeholder()}
       />
       <PersonRules criteria={criteria ?? data.result.data.criteria} onChange={setCriteria} />
+      <Loops />
       <SummaryCard />
       <BaseRules base={data.result.data.base} />
     </>

@@ -8,6 +8,7 @@ import { readUsage, type UsageDeps } from '../usage/index.js';
 import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
 import { visitsSignals } from '../analytics/index.js';
+import { loopCycle } from '../loops/index.js';
 import { windowCycle } from '../windows/index.js';
 import { launchCycle } from '../jobs/index.js';
 import { dependencySignals } from '../tasks/index.js';
@@ -180,6 +181,8 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
         return { sent: 0 };
       });
       report.notified += windows.sent;
+      // The loop engine (081): signals past their threshold become tasks, before the launch.
+      await loopCycle(deps, id).catch(() => report.failures++);
       // Pono launches the work (072), inside an open window only.
       await launchCycle(deps, id).catch(() => report.failures++);
       // The morning summary (057), at the hour the person chose, in their time zone.

@@ -1,0 +1,113 @@
+import { useState } from 'react';
+import { Card } from '@/features/shell/ui';
+import { useToast } from '@/features/shell/toast';
+import { api, useApi } from '@/lib/api';
+import { label } from '@/lib/labels';
+import * as m from '@/paraglide/messages.js';
+import { Button, Segments } from '@/ui/kit';
+
+type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
+
+interface LoopView {
+  id: string;
+  level: Level;
+  threshold: { value: number; unit: 'percent' | 'count'; min: number; max: number } | null;
+  reversible: boolean;
+  open: number;
+}
+
+/** « When … » for each loop: where it reads and when, with its threshold in the sentence. */
+const WHEN: Record<string, (n: string) => string> = {
+  site_down: () => m.loop_when_site_down(),
+  deploy_failed: () => m.loop_when_deploy_failed(),
+  dependency: () => m.loop_when_dependency(),
+  visits_drop: (n) => m.loop_when_visits_drop({ n }),
+  error: (n) => m.loop_when_error({ n }),
+};
+
+const THEN: Record<Level, () => string> = {
+  observe: m.loop_then_observe,
+  propose: m.loop_then_propose,
+  act_window: m.loop_then_act_window,
+  act_alone: m.loop_then_act_alone,
+};
+
+/**
+ * The loops (081, D-087): one sentence per thing Pono watches, and how far it may go. Observing is
+ * what Pono did before; « act alone » is offered only where the action can be undone.
+ */
+export function Loops() {
+  const data = useApi<{ loops: LoopView[] }>('/v1/loops');
+  if (!data.result?.ok) return null;
+  return (
+    <Card title={m.loops_title()} icon="gauge" foot={m.loops_foot()}>
+      <p className="mute small mt-sm">{m.loops_lead()}</p>
+      <ul className="loops">
+        {data.result.data.loops.map((l) => (
+          <LoopRow key={l.id} loop={l} onChange={data.reload} />
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function LoopRow({ loop, onChange }: Readonly<{ loop: LoopView; onChange: () => void }>) {
+  const toast = useToast();
+  const [threshold, setThreshold] = useState(loop.threshold ? String(loop.threshold.value) : '');
+  const save = async (level: Level, value: number | null = loop.threshold?.value ?? null) => {
+    const r = await api(`/v1/loops/${loop.id}`, {
+      method: 'PUT',
+      body: { level, ...(loop.threshold ? { threshold: value } : {}) },
+    });
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(m.loops_saved());
+    onChange();
+  };
+  const dirty = loop.threshold !== null && threshold !== String(loop.threshold.value);
+  const levels: Level[] = loop.reversible
+    ? ['observe', 'propose', 'act_window', 'act_alone']
+    : ['observe', 'propose', 'act_window'];
+  return (
+    <li className="loop-row">
+      <p className="loop-sentence">
+        {WHEN[loop.id]?.(threshold || String(loop.threshold?.value ?? '')) ?? loop.id}
+        {', '}
+        <strong>{THEN[loop.level]()}</strong>
+      </p>
+      <div className="loop-controls">
+        <Segments<Level>
+          value={loop.level}
+          onChange={(v) => void save(v)}
+          label={m.loops_level()}
+          items={levels.map((v) => ({ value: v, label: LEVEL[v]() }))}
+        />
+        {loop.threshold && (
+          <label className="loop-threshold small">
+            <span>{loop.threshold.unit === 'percent' ? m.loops_percent() : m.loops_count()}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={loop.threshold.min}
+              max={loop.threshold.max}
+              value={threshold}
+              onChange={(e) => setThreshold(e.target.value)}
+            />
+            {dirty && (
+              <Button size="sm" onClick={() => void save(loop.level, Number(threshold))}>
+                {m.catalog_save()}
+              </Button>
+            )}
+          </label>
+        )}
+        {loop.open > 0 && <span className="small soft">{m.loops_open({ n: loop.open })}</span>}
+      </div>
+    </li>
+  );
+}
+
+const LEVEL: Record<Level, () => string> = {
+  observe: m.loops_level_observe,
+  propose: m.loops_level_propose,
+  act_window: m.loops_level_act_window,
+  act_alone: m.loops_level_act_alone,
+};

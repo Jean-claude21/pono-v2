@@ -18,7 +18,8 @@ export interface TodoItem {
     | 'minutes_warning'
     | 'minutes_reached'
     | 'task_due_soon'
-    | 'outside_proposal';
+    | 'outside_proposal'
+    | 'loop_proposal';
   projectId: string | null;
   projectName: string | null;
   detail: Record<string, string | number | null>;
@@ -39,6 +40,7 @@ export const TONE: Record<TodoItem['kind'], 'failing' | 'warning'> = {
   minutes_reached: 'failing',
   task_due_soon: 'warning',
   outside_proposal: 'warning',
+  loop_proposal: 'warning',
 };
 
 /** One line per thing that waits for the person, in their words. */
@@ -115,6 +117,11 @@ export function say(item: TodoItem): { what: string; action: string } {
           server: String(item.detail.server ?? ''),
         }),
         action: m.todo_action_approve(),
+      };
+    case 'loop_proposal':
+      return {
+        what: m.todo_loop_proposal({ project, title: String(item.detail.title ?? '') }),
+        action: m.todo_action_make_task(),
       };
     case 'key_missing':
       return {

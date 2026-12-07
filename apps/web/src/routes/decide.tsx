@@ -33,6 +33,7 @@ const KIND: Record<TodoItem['kind'], () => string> = {
   minutes_reached: m.decide_kind_minutes_reached,
   task_due_soon: m.decide_kind_task_due_soon,
   outside_proposal: m.decide_kind_outside_proposal,
+  loop_proposal: m.decide_kind_loop_proposal,
 };
 const WHY: Record<TodoItem['kind'], () => string> = {
   release_waiting: m.decide_why_release_waiting,
@@ -48,6 +49,7 @@ const WHY: Record<TodoItem['kind'], () => string> = {
   minutes_reached: m.decide_why_minutes_reached,
   task_due_soon: m.decide_why_task_due_soon,
   outside_proposal: m.decide_why_outside_proposal,
+  loop_proposal: m.decide_why_loop_proposal,
 };
 
 function typing(target: EventTarget | null): boolean {
@@ -93,6 +95,15 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
           ? m.decide_outside_done()
           : m.decide_outside_failed(),
     );
+    onChanged();
+  };
+  // 081: a loop proposes a task from a signal; the person makes it, or lets it go this time.
+  const loop = async (gesture: 'task' | 'dismiss') => {
+    setBusy(true);
+    const r = await api(`/v1/loops/signals/${d.signal}/${gesture}`, { method: 'POST' });
+    setBusy(false);
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(gesture === 'task' ? m.decide_loop_made() : m.decide_loop_dismissed());
     onChanged();
   };
   return (
@@ -157,6 +168,15 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
               </Button>
               <Button onClick={() => void answer('decline')} disabled={busy}>
                 {m.decide_outside_decline()}
+              </Button>
+            </>
+          ) : item.kind === 'loop_proposal' ? (
+            <>
+              <Button variant="primary" onClick={() => void loop('task')} disabled={busy}>
+                {action}
+              </Button>
+              <Button onClick={() => void loop('dismiss')} disabled={busy}>
+                {m.decide_loop_dismiss()}
               </Button>
             </>
           ) : item.kind === 'launch_paused' ? (
