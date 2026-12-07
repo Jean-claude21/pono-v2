@@ -1389,3 +1389,54 @@ atteint l'agent, qui le refuse dans ses mots ; la page et le code d'appareil de 
 Codex connecté ; `hand_task` répond un job, le délai de veille passe à 1 500 s ; Codex démarre et
 appelle OpenAI. La dernière marche (l'agent écrit le fichier) attend un compte avec du crédit : la
 clé de test a répondu « Quota exceeded ». 9 tests dédiés.
+
+## D-074 — Pono lance le travail, branche les outils, et respecte un planning (architecture)
+
+**Tranché le 2026-12-07.** Modifie D-066 (qui lance la routine) et D-067 (le mot « nuit »).
+
+- **Les connecteurs vivent dans Pono.** Pono devient aussi client MCP : la personne y branche ses
+  serveurs MCP distants (OAuth quand l'outil le propose, sinon une clé scellée), en plus des
+  adaptateurs natifs. Un agent du sandbox travaille à 3 h du matin, quand aucun chat n'est ouvert :
+  un outil branché seulement dans le chat arrêterait la boucle. Le MCP du chat reste possible.
+- **Une passerelle, jamais un vrai jeton dans le sandbox.** L'agent reçoit un jeton de travail
+  limité à une tâche et à quelques heures ; Pono ajoute le jeton réel scellé, vérifie le droit
+  (lire, proposer, agir), journalise avec la tâche d'origine. Ce qui revient d'un outil est une
+  donnée, jamais un ordre. Le chat passe par la même passerelle.
+- **Usage → outil.** Les boucles et l'agent parlent d'usages (tâches, erreurs, déploiements, mails,
+  paiements, visites, marketing, base) ; chaque usage pointe vers un outil, par défaut au niveau du
+  compte, avec une exception par projet, et un outil MCP libre. Une seule source de tâches par
+  projet à la fois, avec « déplacer les tâches ouvertes » ; pas de synchronisation dans les deux sens.
+- **Clés filles.** Quand l'API du service le permet, Pono crée une clé par projet aux droits
+  minimaux et la révoque à la suppression ; sinon une clé collée une fois. Vérifié service par
+  service avant chaque spec.
+- **Pono lance le travail.** Le cycle horaire (D-047) ouvre un créneau, réveille le sandbox, fait une
+  sauvegarde et donne la tâche à l'agent (`hand_task`) ; la fin arrive par un webhook signé à usage
+  unique. La routine de l'assistant reste possible avec le même contrat.
+- **Créneaux au lieu de « la nuit ».** Un créneau est une plage où l'agent travaille seul, avec ses
+  limites (projets, nombre de tâches, budget, jusqu'où). La nuit devient un modèle de créneau ; une
+  pause empêche tout départ. Le compte rendu s'appelle « Pendant ton absence » et part à la fin
+  d'un créneau.
+- **Boucles en fiches.** Source (usage), déclencheur (webhook, ou lecture au cycle horaire au plus),
+  seuil, action, niveau d'autonomie (observer, proposer, agir dans un créneau, agir seul pour le
+  réversible seulement), où on le voit. Jamais de mise en production sans accord sauf permission,
+  jamais d'action irréversible seule. V1 : livraison, incidents, déploiement (sécurité existe).
+  Ensuite : après mise en ligne, business (proposer seulement), apprentissage.
+- **Planning.** Une tâche peut porter « pas avant », une période, « pour le », « après » une autre,
+  et un créneau. Pono garde ces champs (GitHub Issues n'a pas de dates) et en recopie une ligne dans
+  le ticket. `next_task` filtre puis trie (période en cours, échéance, jalon, ordre choisi) dans le
+  budget du créneau. Une vue Planning montre créneaux, pauses, tâches et mises en ligne.
+
+## D-075 — La console sur l'UI SDK, au niveau de finition de Gr8r Studio
+
+**Tranché le 2026-12-07.**
+
+- **Comportements** : l'UI SDK de Vercel (`@ui-sdk/core`, `@ui-sdk/react`, bêta). Version figée ;
+  chaque composant est enveloppé dans `packages/design`, pour qu'un changement d'API se corrige à
+  un seul endroit. Le skill `ui-sdk` est ajouté au dépôt.
+- **Finition** : inspirée de Gr8r Studio (densité, une seule marge partagée, tiroir de tâche,
+  vues liste, tableau, calendrier, frise, palette, menus, toasts, squelettes). Ce dépôt n'a pas de
+  licence : aucun code repris, seulement le modèle.
+- **Style** : thème clair et sombre, gris chauds ; la couleur garde un sens (état), plus une petite
+  pastille par projet pour le reconnaître.
+- **Maquette** : en React avec l'UI SDK et de fausses données, hors du dépôt public jusqu'à
+  validation ; ses composants passent ensuite dans `packages/design`.
