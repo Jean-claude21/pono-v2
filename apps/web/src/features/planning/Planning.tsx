@@ -672,7 +672,7 @@ function Milestones({
       <ul className="miles">
         {rows.map(({ p, x, left, width, first }) => {
           const done = Math.round((x.closed / (x.open + x.closed)) * 100);
-          const late = x.open > 0 && x.due! < today;
+          const late = x.open !== 0 && today.localeCompare(x.due!) > 0;
           return (
             <li key={`${p.id}-${x.number}`} className="mile-row">
               <div className="who">
