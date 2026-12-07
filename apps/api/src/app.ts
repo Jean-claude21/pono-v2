@@ -34,6 +34,7 @@ import { capabilityRoutes } from './features/capabilities/index.js';
 import { signalRoutes } from './features/signals/index.js';
 import { taskRoutes } from './features/tasks/index.js';
 import { nightRoutes } from './features/night/index.js';
+import { journalRoutes } from './features/journal/index.js';
 import { policyRoutes } from './features/policy/index.js';
 import { errorsHook, errorsRoutes, type ErrorTracker } from './features/errors/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
@@ -129,6 +130,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', signalRoutes(deps));
   v1.route('/', taskRoutes(deps));
   v1.route('/', nightRoutes(deps));
+  v1.route('/', journalRoutes(deps));
   v1.route('/', policyRoutes(deps));
   v1.route('/', errorsRoutes(deps));
   v1.route('/catalog', catalogRoutes(deps));

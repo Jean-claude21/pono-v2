@@ -10,7 +10,7 @@ import * as m from '@/paraglide/messages.js';
  * routine a task it handed back.
  */
 
-interface TaskView {
+export interface TaskView {
   number: number;
   title: string;
   url: string;
@@ -23,13 +23,13 @@ interface TaskView {
   state: 'ready' | 'done' | 'handed_back' | 'later';
 }
 
-const DOT: Record<TaskView['state'], string> = {
+export const DOT: Record<TaskView['state'], string> = {
   ready: 'idle',
   done: 'healthy',
   handed_back: 'warning',
   later: 'idle',
 };
-const STATE: Record<TaskView['state'], () => string> = {
+export const STATE: Record<TaskView['state'], () => string> = {
   ready: m.task_state_ready,
   done: m.task_state_done,
   handed_back: m.task_state_handed_back,

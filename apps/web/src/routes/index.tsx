@@ -39,7 +39,7 @@ function HomePage() {
 
   return (
     <>
-      <PageHead title={m.home_title()} intro={m.home_intro()} />
+      <PageHead title={m.nav_desk()} intro={m.home_intro()} />
 
       {projects.result?.ok && connections.result?.ok && (
         <Start
