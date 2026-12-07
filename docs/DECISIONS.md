@@ -1440,3 +1440,8 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
   pastille par projet pour le reconnaître.
 - **Maquette** : en React avec l'UI SDK et de fausses données, hors du dépôt public jusqu'à
   validation ; ses composants passent ensuite dans `packages/design`.
+- **Précision (064, 2026-12-07)** : React vit dans l'application, `packages/design` reste du CSS.
+  Les enveloppes sont donc dans `apps/web/src/ui/` (`parts.ts`, seul endroit qui importe l'UI SDK ;
+  `kit.tsx`, les pièces Pono) et leur style, par `data-slot`, dans `packages/design/console.css`.
+  La couleur d'action (`--accent`, indigo) est une seule variable ; « en cours » a sa propre teinte
+  (sarcelle) pour ne pas se confondre avec elle. Page interne : `/admin/design`.

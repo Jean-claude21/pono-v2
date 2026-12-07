@@ -244,3 +244,20 @@ Avancement : phase 5 codée et en production (055 règles, 056 tâches et routin
 matin, 059 surveillance après mise en ligne et signal devenu tâche, 060 fermer un signal ; reste
 l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP allégés (D-068) ;
 063 l’agent de code de la personne dans le sandbox, `hand_task` depuis n’importe quel chat (D-073).
+
+## Roadmap 2027 · la console d'atelier (064 à 090)
+
+> Validée le 2026-12-07 (D-074, D-075). Une spec Spec Kit par étape, une branche `NNN-slug` tirée
+> de `staging`, une PR vers `staging` ; la production à l'accord de l'auteur. Le détail (but,
+> données, API et MCP, écran, preuve) vit dans la roadmap privée de l'auteur.
+
+| Phase                     | Specs     | État                                                                      |
+| ------------------------- | --------- | ------------------------------------------------------------------------- |
+| A · La nouvelle console   | 064 à 067 | 064 fait : charte, UI SDK, page `/admin/design` ; 065 (la coque) en cours |
+| B · Des tâches complètes  | 068 à 070 | à faire                                                                   |
+| C · Pono lance le travail | 071 à 074 | à faire (074 : minutes, budget, jetons)                                   |
+| D · Le planning           | 075 à 076 | à faire                                                                   |
+| E · Les outils            | 077 à 080 | à faire                                                                   |
+| F · Les boucles           | 081 à 084 | à faire                                                                   |
+| G · Entrée et chats       | 085 à 087 | à faire                                                                   |
+| H · Finition et preuve    | 088 à 090 | à faire                                                                   |

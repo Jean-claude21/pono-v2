@@ -46,7 +46,7 @@ specs/           les phases Spec Kit
 
 ## Gestes interdits à l'agent
 
-- Pousser sur `main` ou `dev`, ou contourner une protection de branche.
+- Pousser sur `main` ou `staging`, ou contourner une protection de branche.
 - Écrire un nom de fournisseur dans `domain/` ou `application/`.
 - Créer une table sans sa politique RLS dans la même migration.
 - Écrire un secret dans un fichier, un message, un journal ou un commit. Les secrets locaux de
