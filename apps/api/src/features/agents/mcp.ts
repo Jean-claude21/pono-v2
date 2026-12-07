@@ -78,6 +78,35 @@ import { sayItem, todo } from '../todo/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { listSignals, raiseSignal } from '../signals/index.js';
 import { addTask, decideTask, nextTask, reportAttempt, taskDetail } from '../tasks/index.js';
+import {
+  addPause,
+  addWindow,
+  listWindows,
+  pauseInput,
+  updateWindow,
+  windowInput,
+} from '../windows/index.js';
+
+/** Reads a tool's input with a schema; a wrong value is the AI's to fix, said plainly. */
+function readInput<T>(
+  schema: {
+    safeParse(
+      v: unknown,
+    ):
+      | { success: true; data: T }
+      | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+  },
+  value: unknown,
+): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success)
+    throw new AppError(
+      'request.invalid',
+      400,
+      parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+    );
+  return parsed.data;
+}
 import { generalInstructions, policyOf } from '../policy/index.js';
 import { readErrors, type ErrorTracker } from '../errors/index.js';
 import {
@@ -1112,19 +1141,35 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'next_task',
     {
       description:
-        "For the person's scheduled routine (the night work): the next task to work on, across their projects. One task per project per night, the earliest due first; the task is the project's issue labelled « pono », with its number, title and body. Then: get_capabilities on its project and follow the instructions, work in the sandbox, verify, push and propose_release, and always end with report_attempt. Answers task: null when nothing is left tonight: stop and summarise the night for the person.",
+        "For the person's scheduled routine (the night work): the next task to work on, across their projects. One task per project per night, the earliest due first; the task is the project's issue labelled « pono », with its number, title and body. Then: get_capabilities on its project and follow the instructions, work in the sandbox, verify, push and propose_release, and always end with report_attempt. Once the person set work windows, tasks come only inside an open one, within its projects, task count and budget, never on a paused day; the answer says how far to go (pull request or preview). Answers task: null with the reason when nothing is to be done: stop and summarise for the person.",
       inputSchema: {},
       annotations: act,
     },
     async () =>
       acting(async () => {
         const next = await nextTask(deps, actor);
-        return next
-          ? {
-              ...next,
-              next: `Work on ${next.task.project} #${next.task.number}. Close it in your commit message with « Closes #${next.task.number} ». End with report_attempt, whatever happens.`,
-            }
-          : { task: null, next: 'Nothing left tonight. Summarise the night for the person.' };
+        if (next.task) {
+          const reach = next.window
+            ? next.window.reach === 'preview'
+              ? ' You may go as far as the preview; never production.'
+              : ' Go no further than the pull request: no preview, no production.'
+            : '';
+          return {
+            ...next,
+            next: `Work on ${next.task.project} #${next.task.number}. Close it in your commit message with « Closes #${next.task.number} ».${reach} End with report_attempt, whatever happens.`,
+          };
+        }
+        // 071: say why nothing is handed out, so the assistant tells the person plainly.
+        const why =
+          next.gate.free || next.gate.reason === null
+            ? 'Nothing left for now.'
+            : {
+                closed: 'No work window is open now: the person chose when you may work alone.',
+                paused: 'The person paused the work today.',
+                max_tasks: 'This window has reached the number of tasks the person allowed.',
+                budget: 'This window has reached the time or money the person allowed.',
+              }[next.gate.reason];
+        return { task: null, next: `${why} Stop and summarise for the person.` };
       }),
   );
 
@@ -1231,6 +1276,72 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     },
     async ({ projectId, number, verdict, note }) =>
       acting(async () => decideTask(deps, actor, projectId, number, { verdict, note })),
+  );
+
+  server.registerTool(
+    'set_window',
+    {
+      description:
+        "When the agent may work alone (071). Without arguments, lists the person's windows and pauses with their time zone. preset night (23 h to 7 h), weekend (Saturday and Sunday, 9 h to 19 h), now (open at once for `hours`, 2 by default) or custom (days 0 Sunday … 6 Saturday, startHour, endHour in their time zone). Give windowId to change one (enabled false turns it off). Limits: projects (ids; null for all), maxTasks, budgetMinutes, budgetMicros (money, millionths of the currency), reach pr (stop at the pull request) or preview. Only what the person asked.",
+      inputSchema: {
+        windowId: z.string().optional(),
+        preset: z.enum(['night', 'weekend', 'now', 'custom']).optional(),
+        name: z.string().max(60).optional(),
+        days: z.array(z.number().int().min(0).max(6)).optional(),
+        startHour: z.number().int().min(0).max(23).optional(),
+        endHour: z.number().int().min(0).max(23).optional(),
+        hours: z.number().int().min(1).max(12).optional(),
+        enabled: z.boolean().optional(),
+        projects: z.array(z.string()).nullable().optional(),
+        maxTasks: z.number().int().min(1).max(50).optional(),
+        budgetMinutes: z.number().int().min(1).nullable().optional(),
+        budgetMicros: z.number().int().min(1).nullable().optional(),
+        reach: z.enum(['pr', 'preview']).optional(),
+      },
+      annotations: act,
+    },
+    async ({ windowId, ...input }) =>
+      acting(async () => {
+        const fields = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+        if (windowId) {
+          const parsed = readInput(windowInput.omit({ preset: true, hours: true }), fields);
+          await updateWindow(deps.pool, actor, deps.now(), windowId, parsed);
+        } else if (input.preset) {
+          await addWindow(deps.pool, actor, deps.now(), readInput(windowInput, fields));
+        }
+        return {
+          ...(await listWindows(deps.pool, actor, deps.now())),
+          next: 'Tell the person when their agent may now work alone, in their time zone.',
+        };
+      }),
+  );
+
+  server.registerTool(
+    'pause',
+    {
+      description:
+        "« Pono, pause jeudi »: no window opens on these local dates (YYYY-MM-DD; endsOn defaults to startsOn), for the whole account or one projectId. Convert the person's words to dates in their time zone first, and say the dates back.",
+      inputSchema: {
+        startsOn: z.string(),
+        endsOn: z.string().optional(),
+        projectId: z.string().optional(),
+        note: z.string().max(300).optional(),
+      },
+      annotations: act,
+    },
+    async ({ startsOn, endsOn, projectId, note }) =>
+      acting(async () => ({
+        pause: await addPause(
+          deps.pool,
+          actor,
+          readInput(pauseInput, {
+            startsOn,
+            ...(endsOn ? { endsOn } : {}),
+            ...(projectId ? { projectId } : {}),
+            ...(note ? { note } : {}),
+          }),
+        ),
+      })),
   );
 
   server.registerTool(
@@ -1709,7 +1820,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-07T20:00:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-07T20:15:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

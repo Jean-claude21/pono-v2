@@ -1459,3 +1459,23 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
   critères décident. La personne le voit.
 - Les deux captures de la page (bureau, téléphone) sont gardées avec la tâche jusqu'au prochain
   essai, lues à part (`…/shots`) pour ne pas alourdir la liste.
+
+## D-077 — Les créneaux et les pauses (071)
+
+**Tranché le 2026-12-07.** Précise D-066 (quand la routine travaille) et D-067 (le compte rendu).
+
+- **Sans créneau, rien ne change** : la routine travaille dès que l'assistant la lance (D-066). Dès
+  que la personne pose un créneau, `next_task` ne donne une tâche que dans un créneau ouvert, dans
+  ses projets, son nombre de tâches, ses minutes et sa dépense, et jamais un jour de pause. La
+  réponse dit pourquoi rien n'est donné (fermé, en pause, limite atteinte).
+- **Heures pleines, dans le fuseau de la personne.** Un créneau récurrent a des jours et des heures
+  entières ; « Maintenant » finit sur l'heure pleine qui suit les 2 heures. Le cycle horaire (D-047)
+  ouvre et ferme : la base dort entre deux cycles. Un fuseau décalé d'une demi-heure ouvre au cycle
+  suivant, au plus 30 minutes plus tard.
+- **Un créneau de nuit appartient au jour où il commence** : « pause jeudi » empêche la nuit de
+  jeudi à vendredi.
+- **« Pendant ton absence »** part à la fermeture d'un créneau, s'il y a quelque chose à dire, et
+  remplace le résumé du matin de ce jour-là. Sans créneau, le résumé du matin de D-067 reste.
+- **Jusqu'où** : pull request seulement (par défaut) ou préproduction ; jamais la production.
+- Le plafond en minutes se lit dans la durée des essais rapportés ; la mesure fine des minutes de
+  sandbox vient avec 074.

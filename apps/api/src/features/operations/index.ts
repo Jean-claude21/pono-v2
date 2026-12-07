@@ -8,6 +8,7 @@ import { readUsage, type UsageDeps } from '../usage/index.js';
 import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
 import { visitsSignals } from '../analytics/index.js';
+import { windowCycle } from '../windows/index.js';
 import { dependencySignals } from '../tasks/index.js';
 import { isQuiet, morningSummary, summarySettings } from '../night/index.js';
 import type { SiteAnalytics } from '../analytics/ports.js';
@@ -170,6 +171,12 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
         await dependencySignals(deps, actor).catch(() => report.failures++);
       report.rolledBack += (await autoRollback(deps, actor)).length;
       report.notified += await notifyAlerts(deps, id);
+      // Windows (071): opened and closed on the hour; a close sends « Pendant ton absence ».
+      const windows = await windowCycle(deps, id).catch(() => {
+        report.failures++;
+        return { sent: 0 };
+      });
+      report.notified += windows.sent;
       // The morning summary (057), at the hour the person chose, in their time zone.
       if (await morningSummary(deps, id).catch(() => false)) report.notified++;
     } catch (error) {

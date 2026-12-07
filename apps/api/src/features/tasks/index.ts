@@ -8,6 +8,7 @@ import { record } from '../journal/index.js';
 import { policyOf } from '../policy/index.js';
 import type { CodeHost, Issue, ProjectsDeps } from '../projects/index.js';
 import type { ChangedFile } from '../releases/guards.js';
+import { pausedProjects, windowGate, type Gate, type OpenWindow } from '../windows/index.js';
 import { raiseSignal, resolveSignal } from '../signals/index.js';
 import {
   move,
@@ -358,11 +359,16 @@ export async function addTask(
 export async function nextTask(
   deps: ProjectsDeps,
   actor: Actor,
-): Promise<{ task: TaskView; attemptsLeft: number } | null> {
-  const { projects, max } = await withOrganization(
+): Promise<
+  { task: TaskView; attemptsLeft: number; window: OpenWindow | null } | { task: null; gate: Gate }
+> {
+  const now = deps.now();
+  const { projects, max, gate } = await withOrganization(
     deps.pool,
     actor.organizationId,
     async (client) => ({
+      // 071: inside an open window only, once the person has set one.
+      gate: await windowGate(client, now),
       // Projects the routine has not touched tonight, the least recently worked first.
       projects: (
         await client.query<ProjectRow>(
@@ -370,15 +376,24 @@ export async function nextTask(
            LEFT JOIN LATERAL (SELECT max(claimed_at) AS last FROM task_runs t WHERE t.project_id = p.id) t ON true
            WHERE t.last IS NULL OR t.last < $1
            ORDER BY t.last NULLS FIRST, p.name`,
-          [new Date(deps.now().getTime() - NIGHT_MS)],
+          [new Date(now.getTime() - NIGHT_MS)],
         )
       ).rows,
+      paused: await pausedProjects(client, now),
       max: Number((await policyOf(client)).max_attempts.value),
     }),
-  );
-  if (!projects.length) return null;
+  ).then(({ projects, paused, ...rest }) => ({
+    ...rest,
+    projects: projects.filter((p) => !paused.has(p.id)),
+  }));
+  if (!gate.free && !gate.window) return { task: null, gate };
+  const window = gate.free ? null : gate.window;
+  const allowed = window?.projects
+    ? projects.filter((p) => window.projects!.includes(p.id))
+    : projects;
+  if (!allowed.length) return { task: null, gate };
   const { host, credential } = await codeHost(deps, actor);
-  for (const p of projects) {
+  for (const p of allowed) {
     const issues = await host.listIssues!(credential, p.repository, LABEL).catch(() => []);
     if (!issues.length) continue;
     const runs = await withOrganization(
@@ -411,9 +426,9 @@ export async function nextTask(
       await transition(client, actor, p.id, ready.number, 'claim');
       return (await transition(client, actor, p.id, ready.number, 'start')).to;
     });
-    return { task: { ...ready, state }, attemptsLeft: max - ready.attempts };
+    return { task: { ...ready, state }, attemptsLeft: max - ready.attempts, window };
   }
-  return null;
+  return { task: null, gate };
 }
 
 /**
