@@ -10,6 +10,7 @@ export type SubPage =
   | 'connections'
   | 'settings'
   | 'rules'
+  | 'windows'
   | 'usage'
   | 'servers'
   | 'new'
@@ -24,6 +25,7 @@ const GROUPS: Record<'connections' | 'account' | 'new', [SubPage, string, () => 
   account: [
     ['settings', '/settings', m.sub_plan],
     ['rules', '/rules', m.sub_rules],
+    ['windows', '/windows', m.sub_windows],
     ['usage', '/usage', m.sub_usage],
     ['servers', '/servers', m.sub_sandboxes],
   ],
