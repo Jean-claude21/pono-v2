@@ -1582,3 +1582,21 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
   la barre part du jalon précédent du projet, ou du début du mois ; la part de tickets fermés la
   remplit ; un jalon passé avec des tickets ouverts est dit « en retard ».
 - **Au téléphone**, la semaine et le mois deviennent une liste par jour.
+
+## D-083 — « Pour… j'utilise… » (077)
+
+**Tranché le 2026-12-07.** Précise D-063 (outils activables).
+
+- **Huit usages** : tâches, erreurs, déploiements, mails, paiements, visites, marketing, base de
+  données. Pour chacun, un outil du compte, et au plus une exception par projet (`tool_choices`,
+  RLS).
+- **Sans choix, Pono reprend les connexions d'aujourd'hui** : l'hébergeur de code pour les tâches,
+  l'outil d'erreurs, l'hébergement, la base, les visites. Rien à ressaisir.
+- **Un outil est un nom** : on peut choisir un outil que Pono ne sait pas encore relier ; sa fiche
+  le dit (« nommé, pas relié »). Les droits restent ceux de D-063 pour les outils reliés.
+- **L'agent lit le résultat** : une section « Outils de la personne » dans `.pono/tache.md` à chaque
+  lancement, et dans `get_capabilities` (champ `tools` et consignes). Changer une ligne suffit,
+  sans autre geste ; pas d'outil MCP de plus.
+- **Seule la personne choisit**, dans la console ; chaque choix est au journal. Choisir n'est pas
+  utiliser : la « dernière utilisation » d'une fiche ne compte pas les choix.
+- **Couper** un outil relié retire sa connexion, après une confirmation sur place.

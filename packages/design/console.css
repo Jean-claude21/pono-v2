@@ -1911,3 +1911,36 @@ select.rule-number { width: auto; text-align: left; }
 @media (prefers-reduced-motion: reduce) {
   .chip, .day, .mday, .day-add { transition: none; }
 }
+
+/* ── Tools by use (077) ─────────────────────────────────────────── */
+.uses-card .soft { margin: 0 0 6px; }
+.uses { list-style: none; margin: 0; padding: 0; }
+.use-row { padding: 10px 0; border-top: 1px solid var(--hairline); display: grid; gap: 6px; }
+.use-row:first-child { border-top: 0; }
+.use-main { display: grid; grid-template-columns: 200px minmax(0, 260px) 1fr auto; gap: 12px; align-items: center; }
+.use-main label { font-size: 14px; font-weight: 500; }
+.use-main input, .use-add input, .use-add select { height: 32px; padding: 0 10px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: 13.5px var(--sans); }
+.use-main input:focus-visible, .use-add input:focus-visible, .use-add select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.use-main input::placeholder, .use-add input::placeholder { color: var(--ink-mute); }
+.use-exceptions { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 212px; }
+.use-exception { display: inline-flex; align-items: center; gap: 6px; padding: 2px 2px 2px 9px; border: 1px solid var(--hairline); border-radius: var(--r-full); font-size: 12.5px; color: var(--ink-soft); background: var(--paper-2); }
+.use-exception .ibtn { width: 22px; height: 22px; }
+.use-exception .ibtn svg { width: 12px; height: 12px; }
+.use-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.use-more { justify-self: start; margin-left: 212px; background: none; border: 0; padding: 0; color: var(--ink-mute); cursor: pointer; font-size: 12.5px; }
+.use-more:hover { color: var(--accent); }
+.tool-card { display: grid; gap: 10px; align-content: start; }
+.tool-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tool-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.tool-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.tool-facts dt { color: var(--ink-mute); }
+.tool-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.tool-cut { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tool-cut .small { color: var(--ink-soft); }
+@media (max-width: 760px) {
+  .use-main { grid-template-columns: 1fr auto; }
+  .use-main label { grid-column: 1 / -1; }
+  .use-source { display: none; }
+  .use-exceptions { padding-left: 0; }
+  .use-more { margin-left: 0; }
+}
