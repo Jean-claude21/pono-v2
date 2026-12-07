@@ -1445,3 +1445,17 @@ clé de test a répondu « Quota exceeded ». 9 tests dédiés.
   `kit.tsx`, les pièces Pono) et leur style, par `data-slot`, dans `packages/design/console.css`.
   La couleur d'action (`--accent`, indigo) est une seule variable ; « en cours » a sa propre teinte
   (sarcelle) pour ne pas se confondre avec elle. Page interne : `/admin/design`.
+
+## D-076 — Pono vérifie avant de demander de décider (069)
+
+- Un essai « fait » n'arrive dans À décider qu'après les contrôles de Pono : le dernier verdict
+  `verify` pris pendant l'essai (construction, typage, tests, failles, secrets, la page) et les
+  critères cochés dans le ticket. Un contrôle rouge renvoie la tâche à la routine, ou à la personne
+  quand ses essais sont épuisés ; jamais à la décision.
+- Sur un projet avec sandbox, sans verdict, la tâche attend en « Vérification » et l'agent reçoit
+  l'ordre d'appeler `verify` ; c'est la fin de `verify` qui la fait avancer. Rien n'interroge en
+  boucle (règle de sommeil de la base).
+- Sans sandbox, rien à construire : l'étape « Vérification » est notée « non vérifiée » et seuls les
+  critères décident. La personne le voit.
+- Les deux captures de la page (bureau, téléphone) sont gardées avec la tâche jusqu'au prochain
+  essai, lues à part (`…/shots`) pour ne pas alourdir la liste.

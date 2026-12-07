@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DecideTask, TaskReport } from '@/features/tasks/DecideTask';
+import { DecideTask, TaskChecksView, TaskReport } from '@/features/tasks/DecideTask';
 import { DOT, STATE, type TaskView } from '@/features/tasks/Tasks';
 import { api, useApi, type ProjectView } from '@/lib/api';
 import { ago, label, when } from '@/lib/labels';
@@ -75,6 +75,7 @@ function Body({
         </section>
       )}
       <TaskReport report={task.report} criteria={task.criteria} returnNote={task.returnNote} />
+      {task.checks && <TaskChecksView checks={task.checks} />}
       {task.state === 'to_decide' && (
         <DecideTask projectId={projectId} number={number} onDone={data.reload} />
       )}

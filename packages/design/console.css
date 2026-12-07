@@ -1699,3 +1699,9 @@ select.rule-number { width: auto; text-align: left; }
 .drawer-facts.report .contents { display: contents; }
 .criteria { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
 .criteria li[data-done] { color: var(--muted, inherit); text-decoration: line-through; }
+
+/* 069: Pono's checks on an attempt */
+.checks ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.checks li { display: grid; grid-template-columns: auto auto 1fr; gap: 4px 8px; align-items: center; }
+.checks .check-why { grid-column: 2 / -1; color: var(--fg-soft, inherit); overflow-wrap: anywhere; }
+.ds-checks { max-width: 560px; width: 100%; }

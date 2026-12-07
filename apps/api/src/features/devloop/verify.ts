@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Actor } from '../../platform/context.js';
 import { AppError } from '../../platform/errors.js';
 import { LOCKFILES, lockedPackages } from '../releases/guards.js';
+import { recordVerify } from '../tasks/index.js';
 import { checkSecrets } from '../variables/index.js';
 import { LIMITS, readRun, runCommand } from './code.js';
 import { q, redact, workdir } from './domain.js';
@@ -41,6 +42,8 @@ export interface VerifyResult {
   next: string[];
   /** One sentence the AI can say to the person, in their language. */
   say: string;
+  /** Tasks this verdict moved (069): to the person when green, back to the routine when red. */
+  tasks?: { number: number; state: string }[];
 }
 
 interface RunnerStep {
@@ -312,6 +315,7 @@ export async function verifyProject(
   running.delete(projectId);
 
   // Pono's own checks, after the runner: the secrets guard on what changed, and a look at the page.
+  let shots: { device: string; image: string }[] | undefined;
   try {
     const result = checkSecrets(await changedFiles(deps, actor, projectId));
     steps.push(
@@ -340,6 +344,7 @@ export async function verifyProject(
       });
     } else {
       const review = await reviewDesign(deps, actor, projectId, options.path ?? '/');
+      shots = review.shots.map((s) => ({ device: s.device, image: s.image }));
       const errors = review.shots.flatMap((s) => s.errors).length;
       steps.push(
         review.findings.length || errors
@@ -368,6 +373,17 @@ export async function verifyProject(
   await journal(deps, actor, projectId, 'code.verified', {
     verdict,
     failed: steps.filter((s) => s.status === 'failed').map((s) => s.step),
+    steps: steps.map((s) => ({ step: s.step, status: s.status, summary: s.summary.slice(0, 400) })),
   });
-  return { verdict, steps, next, say };
+  // 069: the verdict follows the task under way; a task waiting in « Vérification » moves on.
+  const tasks = await recordVerify(deps, actor, projectId, { verdict, steps, shots }).catch(() => ({
+    settled: [],
+  }));
+  return {
+    verdict,
+    steps,
+    next,
+    say,
+    ...(tasks.settled.length ? { tasks: tasks.settled } : {}),
+  };
 }
