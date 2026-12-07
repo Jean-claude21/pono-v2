@@ -1626,3 +1626,52 @@ select.rule-number { width: auto; text-align: left; }
   .journal-lines li { grid-template-columns: 1fr; }
   .drawer-body { padding: 16px; }
 }
+
+/* ── Desk and To decide (066) ────────────────────────────────── */
+.desk-verdict { margin: 6px 0 0; font-size: 14.5px; }
+.desk-verdict .ui-state { font-size: 14.5px; color: var(--ink); }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 20px; }
+.tile { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--hairline); border-radius: var(--r-lg); background: var(--paper); text-decoration: none; color: var(--ink); box-shadow: var(--shadow-card); }
+.tile:hover { border-color: var(--hairline-strong); }
+.tile-label { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-mute); }
+.tile-value { font: 600 22px/1.1 var(--sans); font-variant-numeric: tabular-nums; }
+.desk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.panel { border: 1px solid var(--hairline); border-radius: var(--r-lg); background: var(--paper); padding: 14px 16px 16px; margin-bottom: 16px; }
+.desk-grid .panel { margin-bottom: 0; }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.panel-head h2 { margin: 0; font-size: 14.5px; font-weight: 600; }
+.desk-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.desk-list li { display: flex; align-items: center; gap: 9px; padding: 7px 0; border-top: 1px solid var(--hairline); font-size: 13.5px; min-width: 0; }
+.desk-list li:first-child { border-top: 0; }
+.desk-list a { color: var(--ink); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-list a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.desk-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.desk-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--ink-mute); padding: 6px 10px 6px 0; border-bottom: 1px solid var(--hairline); }
+.desk-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--hairline); }
+.desk-table tr:last-child td { border-bottom: 0; }
+.desk-project { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 500; text-decoration: none; }
+
+.decide { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 0; border: 1px solid var(--hairline); border-radius: var(--r-lg); background: var(--paper); overflow: hidden; min-height: 360px; }
+.decide-list { list-style: none; margin: 0; padding: 6px; border-right: 1px solid var(--hairline); display: grid; align-content: start; gap: 2px; max-height: 70vh; overflow-y: auto; }
+.decide-list button { width: 100%; display: flex; gap: 8px; align-items: flex-start; text-align: left; padding: 9px 10px; border: 0; border-radius: var(--r); background: none; cursor: pointer; color: var(--ink-soft); font: inherit; }
+.decide-list button:hover { background: var(--surface-3); }
+.decide-list button[aria-current='true'] { background: var(--accent-soft); color: var(--ink); }
+.decide-dot { width: 8px; flex: none; padding-top: 6px; }
+.decide-line { display: grid; gap: 2px; min-width: 0; }
+.decide-what { font-size: 13.5px; line-height: 1.4; }
+.decide-kind { font-size: 12px; color: var(--ink-mute); }
+.decide-detail { padding: 22px 26px; display: grid; gap: 14px; align-content: start; }
+.decide-detail h2 { margin: 0; font-size: 19px; line-height: 1.35; font-weight: 600; text-wrap: balance; }
+.decide-detail p { margin: 0; max-width: 62ch; }
+.decide-project { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-weight: 500; width: fit-content; }
+.decide-keys { margin-top: 10px; }
+.plan-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
+
+@media (max-width: 1024px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .desk-grid { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .decide { grid-template-columns: 1fr; }
+  .decide-list { border-right: 0; border-bottom: 1px solid var(--hairline); max-height: none; }
+  .decide-detail { padding: 18px 16px; }
+  .desk-table th:nth-child(3), .desk-table td:nth-child(3), .desk-table th:nth-child(4), .desk-table td:nth-child(4) { display: none; }
+  .decide-keys { display: none; }
+}

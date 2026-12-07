@@ -251,13 +251,13 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 > de `staging`, une PR vers `staging` ; la production à l'accord de l'auteur. Le détail (but,
 > données, API et MCP, écran, preuve) vit dans la roadmap privée de l'auteur.
 
-| Phase                     | Specs     | État                                                                                                                                  |
-| ------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| A · La nouvelle console   | 064 à 067 | 064 fait : charte, UI SDK, page `/admin/design` ; 065 fait : coque, palette, ajout rapide, tiroir, raccourcis, Journal ; 066 en cours |
-| B · Des tâches complètes  | 068 à 070 | à faire                                                                                                                               |
-| C · Pono lance le travail | 071 à 074 | à faire (074 : minutes, budget, jetons)                                                                                               |
-| D · Le planning           | 075 à 076 | à faire                                                                                                                               |
-| E · Les outils            | 077 à 080 | à faire                                                                                                                               |
-| F · Les boucles           | 081 à 084 | à faire                                                                                                                               |
-| G · Entrée et chats       | 085 à 087 | à faire                                                                                                                               |
-| H · Finition et preuve    | 088 à 090 | à faire                                                                                                                               |
+| Phase                     | Specs     | État                                                                                                                                                                             |
+| ------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A · La nouvelle console   | 064 à 067 | 064 fait : charte, UI SDK, page `/admin/design` ; 065 fait : coque, palette, ajout rapide, tiroir, raccourcis, Journal ; 066 fait : Bureau, À décider, `/v1/desk` ; 067 en cours |
+| B · Des tâches complètes  | 068 à 070 | à faire                                                                                                                                                                          |
+| C · Pono lance le travail | 071 à 074 | à faire (074 : minutes, budget, jetons)                                                                                                                                          |
+| D · Le planning           | 075 à 076 | à faire                                                                                                                                                                          |
+| E · Les outils            | 077 à 080 | à faire                                                                                                                                                                          |
+| F · Les boucles           | 081 à 084 | à faire                                                                                                                                                                          |
+| G · Entrée et chats       | 085 à 087 | à faire                                                                                                                                                                          |
+| H · Finition et preuve    | 088 à 090 | à faire                                                                                                                                                                          |

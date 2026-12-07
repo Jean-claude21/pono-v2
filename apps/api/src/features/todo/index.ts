@@ -1,4 +1,6 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
+import { AppError } from '../../platform/errors.js';
 import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization, type Pool } from '../../platform/db.js';
 import { TOOLS_CHANGED_AT } from '../agents/mcp.js';
@@ -16,9 +18,23 @@ export type TodoKind =
   | 'rollback_requested'
   | 'production_rolled_back'
   | 'agent_stale'
-  | 'key_missing';
+  | 'key_missing'
+  | 'task_handed_back';
+
+/** Most urgent first (066): production first, then what blocks work, then housekeeping. */
+const URGENCY: TodoKind[] = [
+  'rollback_requested',
+  'production_rolled_back',
+  'release_waiting',
+  'task_handed_back',
+  'key_missing',
+  'release_not_live',
+  'agent_stale',
+];
 
 export interface TodoItem {
+  /** Stable while the thing waits, so the console can tell what the person has already seen. */
+  id?: string;
   kind: TodoKind;
   projectId: string | null;
   projectName: string | null;
@@ -125,14 +141,77 @@ export async function todo(
           });
       }
     }
-    return items;
+    // A task the routine gave back (blocked, or out of attempts): the person unblocks it.
+    const back = (
+      await client.query<{
+        project_id: string;
+        name: string;
+        number: number;
+        title: string | null;
+        last_note: string | null;
+      }>(
+        `SELECT r.project_id, p.name, r.number, r.title, r.last_note
+         FROM task_runs r JOIN projects p ON p.id = r.project_id
+         WHERE r.handed_back ORDER BY r.last_attempt_at DESC NULLS LAST`,
+      )
+    ).rows;
+    for (const t of back)
+      items.push({
+        kind: 'task_handed_back',
+        projectId: t.project_id,
+        projectName: t.name,
+        detail: { number: t.number, title: t.title, note: t.last_note },
+        href: `/decide?tache=${t.project_id}-${t.number}`,
+      });
+
+    return items
+      .map((item) => ({ ...item, id: todoId(item) }))
+      .sort((a, b) => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind));
   });
 }
 
+export function todoId(item: TodoItem): string {
+  const d = item.detail;
+  const what = d.number ?? d.agent ?? d.need ?? d.reason ?? '';
+  return `${item.kind}:${item.projectId ?? ''}:${String(what)}`;
+}
+
+/** The decisions (066): what waits, each marked seen or not by this person. */
+export async function decisions(
+  deps: { pool: Pool; catalog: Catalog },
+  actor: Actor,
+): Promise<(TodoItem & { id: string; seen: boolean })[]> {
+  const items = await todo(deps, actor);
+  const seen = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rows } = await client.query<{ decision_id: string }>(
+      'SELECT decision_id FROM decisions_seen WHERE person_id = $1',
+      [actor.personId],
+    );
+    return new Set(rows.map((r) => r.decision_id));
+  });
+  return items.map((i) => ({ ...i, id: i.id ?? todoId(i), seen: seen.has(i.id ?? todoId(i)) }));
+}
+
 export function todoRoutes(deps: { pool: Pool; catalog: Catalog }): Hono<AppEnv> {
-  return new Hono<AppEnv>().get('/todo', async (c) =>
-    c.json({ items: await todo(deps, c.var.actor) }),
-  );
+  return new Hono<AppEnv>()
+    .get('/todo', async (c) => c.json({ items: await todo(deps, c.var.actor) }))
+    .get('/decisions', async (c) => c.json({ decisions: await decisions(deps, c.var.actor) }))
+    .post('/decisions/seen', async (c) => {
+      const body = z
+        .object({ ids: z.array(z.string().min(1).max(300)).min(1).max(100) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected decision ids.');
+      const actor = c.var.actor;
+      await withOrganization(deps.pool, actor.organizationId, async (client) => {
+        for (const id of body.data.ids)
+          await client.query(
+            `INSERT INTO decisions_seen (organization_id, person_id, decision_id) VALUES ($1, $2, $3)
+             ON CONFLICT (person_id, decision_id) DO NOTHING`,
+            [actor.organizationId, actor.personId, id],
+          );
+      });
+      return c.body(null, 204);
+    });
 }
 
 /**
@@ -155,6 +234,8 @@ export function sayItem(item: TodoItem): string {
       return `${p}: production was rolled back automatically${why}.`;
     case 'agent_stale':
       return `${String(d.agent)} uses an old list of Pono's tools: remove it in your AI and add it again with the same address.`;
+    case 'task_handed_back':
+      return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} was handed back${d.note ? `: ${String(d.note)}` : ''}; unblock it, then give it back to the routine.`;
     case 'key_missing':
       return `${p}: the ${String(d.need)} key is missing (for example ${String(d.example)}); set it in the project's variables in the console.`;
   }

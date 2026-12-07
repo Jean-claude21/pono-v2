@@ -1,0 +1,48 @@
+import { Hono } from 'hono';
+import type { AppEnv } from '../../platform/context.js';
+import { withOrganization, type Pool } from '../../platform/db.js';
+import type { Catalog } from '../catalog/index.js';
+import { readJournal } from '../journal/index.js';
+import { nightReport } from '../night/index.js';
+import { decisions } from '../todo/index.js';
+import { usageView } from '../usage/index.js';
+
+/**
+ * The desk (066), in one call: what waits (the decisions, in the same order as the chat's
+ * whats_waiting), what happened while the person was away, the projects, the people's recent
+ * gestures and the month. Read from the database only: no provider is asked.
+ */
+export function deskRoutes(deps: { pool: Pool; catalog: Catalog; now: () => Date }): Hono<AppEnv> {
+  return new Hono<AppEnv>().get('/desk', async (c) => {
+    const actor = c.var.actor;
+    const waiting = await decisions(deps, actor);
+    const rest = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      const projects = (
+        await client.query<{
+          id: string;
+          name: string;
+          state: string;
+          production_url: string | null;
+          last_commit_at: Date | null;
+        }>(
+          'SELECT id, name, state, production_url, last_commit_at FROM projects ORDER BY last_commit_at DESC NULLS LAST',
+        )
+      ).rows.map((p) => ({
+        id: p.id,
+        name: p.name,
+        state: p.state,
+        productionUrl: p.production_url,
+        lastCommitAt: p.last_commit_at?.toISOString() ?? null,
+      }));
+      const names = new Map(projects.map((p) => [p.id, p.name]));
+      const activity = (await readJournal(client, { limit: 60 }))
+        .filter((l) => l.channel !== 'system')
+        .slice(0, 8)
+        .map((l) => ({ ...l, project: l.projectId ? (names.get(l.projectId) ?? null) : null }));
+      const away = await nightReport(client, new Date(deps.now().getTime() - 24 * 3_600_000));
+      const usage = await usageView(client);
+      return { projects, activity, away, monthMicros: usage.total.totalMicros };
+    });
+    return c.json({ decisions: waiting, ...rest });
+  });
+}
