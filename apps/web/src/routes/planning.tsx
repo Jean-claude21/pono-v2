@@ -31,7 +31,9 @@ function ProjectPlan({ project }: Readonly<{ project: ProjectView }>) {
         <p className="mute small">{label('error', data.result.error.code)}</p>
       </Card>
     );
-  const open = data.result.data.tasks.filter((t) => t.state !== 'done');
+  const open = data.result.data.tasks.filter((t) =>
+    ['ready', 'scheduled', 'running', 'returned'].includes(t.state),
+  );
   if (open.length === 0) return null;
   return (
     <Card title={project.name} icon="folder">

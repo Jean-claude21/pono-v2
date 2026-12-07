@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { PageHead } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
+import { DecideTask } from '@/features/tasks/DecideTask';
 import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import { say, TONE, type TodoItem } from '@/lib/todo';
@@ -26,6 +27,7 @@ const KIND: Record<TodoItem['kind'], () => string> = {
   agent_stale: m.decide_kind_agent_stale,
   key_missing: m.decide_kind_key_missing,
   task_handed_back: m.decide_kind_task_handed_back,
+  task_to_decide: m.decide_kind_task_to_decide,
 };
 const WHY: Record<TodoItem['kind'], () => string> = {
   release_waiting: m.decide_why_release_waiting,
@@ -35,6 +37,7 @@ const WHY: Record<TodoItem['kind'], () => string> = {
   agent_stale: m.decide_why_agent_stale,
   key_missing: m.decide_why_key_missing,
   task_handed_back: m.decide_why_task_handed_back,
+  task_to_decide: m.decide_why_task_to_decide,
 };
 
 function typing(target: EventTarget | null): boolean {
@@ -68,28 +71,43 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
         </a>
       )}
       <p className="soft">{WHY[item.kind]()}</p>
-      {item.kind === 'task_handed_back' && d.note && (
+      {(item.kind === 'task_handed_back' || item.kind === 'task_to_decide') && d.note && (
         <section className="drawer-note">
           <h3>{m.drawer_note()}</h3>
           <p>{String(d.note)}</p>
         </section>
       )}
-      <div className="row">
-        {item.kind === 'task_handed_back' ? (
-          <>
-            <Button variant="primary" onClick={retry} disabled={busy}>
-              {m.task_retry()}
-            </Button>
-            <a className="btn btn-secondary" href={`?tache=${item.projectId}-${d.number}`}>
-              {m.decide_open_task()}
-            </a>
-          </>
-        ) : (
-          <a className="btn btn-primary" href={item.href}>
-            {action}
+      {item.kind === 'task_to_decide' && d.doubts && (
+        <section className="drawer-note">
+          <h3>{m.task_report_doubts()}</h3>
+          <p>{String(d.doubts)}</p>
+        </section>
+      )}
+      {item.kind === 'task_to_decide' && item.projectId ? (
+        <>
+          <DecideTask projectId={item.projectId} number={Number(d.number)} onDone={onChanged} />
+          <a className="link small" href={`?tache=${item.projectId}-${d.number}`}>
+            {m.decide_open_task()}
           </a>
-        )}
-      </div>
+        </>
+      ) : (
+        <div className="row">
+          {item.kind === 'task_handed_back' ? (
+            <>
+              <Button variant="primary" onClick={retry} disabled={busy}>
+                {m.task_retry()}
+              </Button>
+              <a className="btn btn-secondary" href={`?tache=${item.projectId}-${d.number}`}>
+                {m.decide_open_task()}
+              </a>
+            </>
+          ) : (
+            <a className="btn btn-primary" href={item.href}>
+              {action}
+            </a>
+          )}
+        </div>
+      )}
     </article>
   );
 }

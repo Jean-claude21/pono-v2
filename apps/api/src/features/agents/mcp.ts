@@ -77,7 +77,7 @@ import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { listSignals, raiseSignal } from '../signals/index.js';
-import { addTask, nextTask, reportAttempt } from '../tasks/index.js';
+import { addTask, decideTask, nextTask, reportAttempt } from '../tasks/index.js';
 import { generalInstructions, policyOf } from '../policy/index.js';
 import { readErrors, type ErrorTracker } from '../errors/index.js';
 import {
@@ -1132,18 +1132,47 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'report_attempt',
     {
       description:
-        "How the attempt on a task went: done (pushed and proposed, waiting for the person's validation), failed (tried and did not succeed: the routine tries again another night, up to the person's limit), or blocked (it needs the person: a decision, a key, an access). The note, short and in the person's words, is written on the issue. A blocked task, or one out of attempts, goes back to the person.",
+        "How the attempt on a task went: done (pushed and proposed, waiting for the person's decision), failed (tried and did not succeed: the routine tries again another night, up to the person's limit), or blocked (it needs the person: a decision, a key, an access). The note, short and in the person's words, is written on the issue. A blocked task, or one out of attempts, goes back to the person. Tick the task's « Critères » checkboxes on the issue as you meet them, and fill done, doubts and notDone: the person decides from them.",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
         outcome: z.enum(['done', 'failed', 'blocked']),
         note: z.string().min(3).max(2000),
+        done: z.string().max(2000).optional().describe('What you did, in the person’s words.'),
+        doubts: z
+          .string()
+          .max(2000)
+          .optional()
+          .describe('What you are unsure of and the person should look at.'),
+        notDone: z.string().max(2000).optional().describe('What you left undone, and why.'),
+        durationSeconds: z.number().int().min(0).optional(),
+        commit: z.string().max(64).optional(),
+        agentLogUrl: z.string().url().max(500).optional(),
       },
       annotations: act,
     },
-    async ({ projectId, number, outcome, note }) =>
+    async ({
+      projectId,
+      number,
+      outcome,
+      note,
+      done,
+      doubts,
+      notDone,
+      durationSeconds,
+      commit,
+      agentLogUrl,
+    }) =>
       acting(async () => {
-        const r = await reportAttempt(deps, actor, projectId, { number, outcome, note });
+        const r = await reportAttempt(deps, actor, projectId, {
+          number,
+          outcome,
+          note,
+          report: { done, doubts, notDone },
+          durationSeconds,
+          commit,
+          agentLogUrl,
+        });
         return {
           ...r,
           next: r.handedBack
@@ -1165,10 +1194,17 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         source: z.string().min(2).max(60).default('chat'),
         reference: z.string().max(200).optional(),
         signalId: z.uuid().optional(),
+        criteria: z
+          .array(z.string().min(2).max(300))
+          .max(20)
+          .optional()
+          .describe(
+            'What « done » means, one checkable line each; written as a « Critères » section.',
+          ),
       },
       annotations: act,
     },
-    async ({ projectId, title, detail, source, reference, signalId }) =>
+    async ({ projectId, title, detail, source, reference, signalId, criteria }) =>
       acting(async () =>
         addTask(deps, actor, projectId, {
           title,
@@ -1176,8 +1212,26 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           source: source === 'person' ? 'chat' : source,
           reference,
           signalId,
+          criteria,
         }),
       ),
+  );
+
+  server.registerTool(
+    'decide_task',
+    {
+      description:
+        "The person's decision on a task, only when they say it: accept (the work is good), return (send it back to the agent, with note saying what to change: required), later (put it off), resume (bring it back from later). Relay the person's words in note. Refused when the task is not in a state that allows it (a task still running cannot be accepted).",
+      inputSchema: {
+        projectId: z.string(),
+        number: z.number().int().positive(),
+        verdict: z.enum(['accept', 'return', 'later', 'resume']),
+        note: z.string().max(2000).optional(),
+      },
+      annotations: act,
+    },
+    async ({ projectId, number, verdict, note }) =>
+      acting(async () => decideTask(deps, actor, projectId, number, { verdict, note })),
   );
 
   server.registerTool(
@@ -1615,7 +1669,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-03T16:00:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-07T19:00:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

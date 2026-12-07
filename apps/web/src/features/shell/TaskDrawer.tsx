@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { DecideTask, TaskReport } from '@/features/tasks/DecideTask';
 import { DOT, STATE, type TaskView } from '@/features/tasks/Tasks';
 import { api, useApi, type ProjectView } from '@/lib/api';
 import { ago, label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
-import { Button, IconButton, ProjectMark, StateText, type Tone } from '@/ui/kit';
+import { Button, IconButton, ProjectMark, StateText } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from '@/ui/parts';
 import { Icon } from './ui';
@@ -44,7 +45,7 @@ function Body({
       <dl className="drawer-facts">
         <dt>{m.drawer_state()}</dt>
         <dd>
-          <StateText tone={DOT[task.state] as Tone}>{STATE[task.state]()}</StateText>
+          <StateText tone={DOT[task.state]}>{STATE[task.state]()}</StateText>
         </dd>
         <dt>{m.drawer_project()}</dt>
         <dd className="ds-inline">
@@ -72,6 +73,10 @@ function Body({
           <h3>{m.drawer_note()}</h3>
           <p>{task.lastNote}</p>
         </section>
+      )}
+      <TaskReport report={task.report} criteria={task.criteria} returnNote={task.returnNote} />
+      {task.state === 'to_decide' && (
+        <DecideTask projectId={projectId} number={number} onDone={data.reload} />
       )}
       <div className="row">
         {task.state === 'handed_back' && (

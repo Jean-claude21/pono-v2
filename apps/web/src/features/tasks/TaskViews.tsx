@@ -7,9 +7,11 @@ import { DOT, STATE, TasksCard, type TaskView } from './Tasks';
 
 type View = 'list' | 'board' | 'table';
 const COLUMNS: { state: TaskView['state'][]; title: () => string }[] = [
-  { state: ['ready', 'later'], title: m.task_col_ready },
+  { state: ['ready', 'scheduled', 'returned'], title: m.task_col_ready },
+  { state: ['running', 'verifying'], title: m.task_col_running },
+  { state: ['to_decide'], title: m.task_col_done },
   { state: ['handed_back'], title: m.task_col_back },
-  { state: ['done'], title: m.task_col_done },
+  { state: ['later'], title: m.task_col_later },
 ];
 
 function open(projectId: string, number: number) {

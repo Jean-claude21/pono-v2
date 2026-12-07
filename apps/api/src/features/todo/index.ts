@@ -19,13 +19,15 @@ export type TodoKind =
   | 'production_rolled_back'
   | 'agent_stale'
   | 'key_missing'
-  | 'task_handed_back';
+  | 'task_handed_back'
+  | 'task_to_decide';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
   'rollback_requested',
   'production_rolled_back',
   'release_waiting',
+  'task_to_decide',
   'task_handed_back',
   'key_missing',
   'release_not_live',
@@ -141,6 +143,37 @@ export async function todo(
           });
       }
     }
+    // A task the agent finished, checked, waiting for the person's decision (068).
+    const finished = (
+      await client.query<{
+        project_id: string;
+        name: string;
+        number: number;
+        title: string | null;
+        last_note: string | null;
+        done: string | null;
+        doubts: string | null;
+      }>(
+        `SELECT r.project_id, p.name, r.number, r.title, r.last_note,
+                r.report->>'done' AS done, r.report->>'doubts' AS doubts
+         FROM task_runs r JOIN projects p ON p.id = r.project_id
+         WHERE r.state = 'to_decide' ORDER BY r.last_attempt_at NULLS LAST`,
+      )
+    ).rows;
+    for (const t of finished)
+      items.push({
+        kind: 'task_to_decide',
+        projectId: t.project_id,
+        projectName: t.name,
+        detail: {
+          number: t.number,
+          title: t.title,
+          note: t.done ?? t.last_note,
+          doubts: t.doubts,
+        },
+        href: `/decide?tache=${t.project_id}-${t.number}`,
+      });
+
     // A task the routine gave back (blocked, or out of attempts): the person unblocks it.
     const back = (
       await client.query<{
@@ -234,6 +267,8 @@ export function sayItem(item: TodoItem): string {
       return `${p}: production was rolled back automatically${why}.`;
     case 'agent_stale':
       return `${String(d.agent)} uses an old list of Pono's tools: remove it in your AI and add it again with the same address.`;
+    case 'task_to_decide':
+      return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} is done and checked; the person accepts it or sends it back with a word (decide_task).`;
     case 'task_handed_back':
       return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} was handed back${d.note ? `: ${String(d.note)}` : ''}; unblock it, then give it back to the routine.`;
     case 'key_missing':

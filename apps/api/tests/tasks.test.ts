@@ -327,3 +327,164 @@ describe('tasks and the night routine (056)', () => {
     ).toBe(404);
   });
 });
+
+describe('the task model (068)', () => {
+  it('walks a real issue through every state, with its history', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const added = (
+      await tool(client, 'add_task', {
+        projectId: p.id,
+        title: 'Page Tarifs',
+        detail: 'Trois offres.',
+        criteria: ['Trois offres affichées', 'Lien depuis le menu'],
+      })
+    ).body;
+    expect(t.world.issues.get(p.repo)!.at(-1)!.body).toContain(
+      '## Critères\n\n- [ ] Trois offres affichées\n- [ ] Lien depuis le menu',
+    );
+    const n = added.number as number;
+    const task = async () =>
+      (await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks`)).json()).tasks.find(
+        (x: { number: number }) => x.number === n,
+      );
+    expect(await task()).toMatchObject({
+      state: 'ready',
+      criteria: [
+        { text: 'Trois offres affichées', done: false },
+        { text: 'Lien depuis le menu', done: false },
+      ],
+    });
+
+    // The routine takes it: ready → scheduled → running.
+    expect((await tool(client, 'next_task')).body.task).toMatchObject({
+      number: n,
+      state: 'running',
+    });
+    // The person cannot accept a task still running.
+    const early = await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+      method: 'POST',
+      body: { verdict: 'accept' },
+    });
+    expect(early.status).toBe(409);
+
+    // Done, with its report: running → verifying → to_decide.
+    const done = (
+      await tool(client, 'report_attempt', {
+        projectId: p.id,
+        number: n,
+        outcome: 'done',
+        note: 'Page ajoutée.',
+        done: 'Trois offres, lien dans le menu.',
+        doubts: 'Le prix annuel est-il juste ?',
+        notDone: 'Pas de traduction anglaise.',
+        durationSeconds: 840,
+        commit: 'abc1234',
+      })
+    ).body;
+    expect(done).toMatchObject({ state: 'to_decide', handedBack: false });
+    expect(await task()).toMatchObject({
+      state: 'to_decide',
+      report: {
+        done: 'Trois offres, lien dans le menu.',
+        doubts: 'Le prix annuel est-il juste ?',
+        notDone: 'Pas de traduction anglaise.',
+      },
+      durationSeconds: 840,
+      commit: 'abc1234',
+    });
+    expect(t.world.comments.at(-1)!.body).toContain('**Doutes / Doubts** : Le prix annuel');
+    const decisions = (await (await call(t, w.cookie, '/v1/decisions')).json()).decisions;
+    expect(decisions[0]).toMatchObject({ kind: 'task_to_decide', detail: { number: n } });
+
+    // Sent back without a word: refused. With one: returned, then taken again.
+    expect(
+      (
+        await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+          method: 'POST',
+          body: { verdict: 'return' },
+        })
+      ).status,
+    ).toBe(400);
+    const back = await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+      method: 'POST',
+      body: { verdict: 'return', note: 'Mets le prix annuel à 10 mois.' },
+    });
+    expect(await back.json()).toEqual({ state: 'returned' });
+    expect(await task()).toMatchObject({
+      state: 'returned',
+      returnNote: 'Mets le prix annuel à 10 mois.',
+      attempts: 0,
+    });
+    expect(t.world.comments.at(-1)!.body).toContain('Mets le prix annuel à 10 mois.');
+    await withOrganization(
+      t.pool,
+      (await (await call(t, w.cookie, '/v1/me')).json()).organization.id,
+      (c) => c.query('UPDATE task_runs SET claimed_at = NULL WHERE project_id = $1', [p.id]),
+    );
+    expect((await tool(client, 'next_task')).body.task).toMatchObject({
+      number: n,
+      state: 'running',
+    });
+    await tool(client, 'report_attempt', {
+      projectId: p.id,
+      number: n,
+      outcome: 'done',
+      note: 'Prix corrigé.',
+    });
+
+    // Later, back, then accepted through the chat; nothing moves an accepted task.
+    for (const verdict of ['later', 'resume'] as const)
+      await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+        method: 'POST',
+        body: { verdict },
+      });
+    expect((await task()).state).toBe('ready');
+    await tool(client, 'next_task');
+    await tool(client, 'report_attempt', {
+      projectId: p.id,
+      number: n,
+      outcome: 'done',
+      note: 'Prêt.',
+    });
+    const accepted = (
+      await tool(client, 'decide_task', { projectId: p.id, number: n, verdict: 'accept' })
+    ).body;
+    expect(accepted).toEqual({ state: 'accepted' });
+    const again = await tool(client, 'decide_task', {
+      projectId: p.id,
+      number: n,
+      verdict: 'accept',
+    });
+    expect(again.isError).toBe(true);
+
+    const { events } = await (
+      await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/history`)
+    ).json();
+    expect(events.map((e: { to: string }) => e.to)).toEqual([
+      'scheduled',
+      'running',
+      'verifying',
+      'to_decide',
+      'returned',
+      'scheduled',
+      'running',
+      'verifying',
+      'to_decide',
+      'later',
+      'ready',
+      'scheduled',
+      'running',
+      'verifying',
+      'to_decide',
+      'accepted',
+    ]);
+    expect(events[4]).toMatchObject({
+      move: 'return',
+      channel: 'console',
+      note: 'Mets le prix annuel à 10 mois.',
+    });
+    expect(events.at(-1)).toMatchObject({ move: 'accept', channel: 'mcp' });
+  });
+});
