@@ -76,6 +76,7 @@ import {
 import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
+import { toolLines, toolsFor } from '../tools/index.js';
 import { listSignals, raiseSignal } from '../signals/index.js';
 import {
   addTask,
@@ -1100,9 +1101,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
               )
             ).rows[0]?.instructions ?? '';
           const policy = await policyOf(client);
+          // 077: « for this use, I use … », resolved for this project.
+          const tools = await toolsFor(client, projectId);
           return {
             services: caps,
-            instructions: ownerSkill(caps, { general, project }),
+            tools,
+            instructions: `${ownerSkill(caps, { general, project })}\n${toolLines(tools)}\n`,
             rules: Object.fromEntries(Object.values(policy).map((p) => [p.key, p.value])),
           };
         });

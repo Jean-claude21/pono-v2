@@ -1,3 +1,4 @@
+import { ToolsByUse } from '@/features/tools/ToolsByUse';
 import { createFileRoute } from '@tanstack/react-router';
 import { SubNav } from '@/features/shell/SubNav';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -165,6 +166,8 @@ function Connections() {
               : m.connections_ready_code()}
         </p>
       </section>
+
+      <ToolsByUse />
 
       {KINDS.map(({ kind, need, why }) => {
         const providers = available.filter((a) => a.kind === kind);

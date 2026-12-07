@@ -24,6 +24,7 @@ import { addTokens, isStopped, readTokens, stoppedProjects } from '../minutes/in
 import { backupServer } from '../servers/safety.js';
 import { wakeServer } from '../servers/index.js';
 import { nextTask, reportAttempt, type Outcome, type TaskView } from '../tasks/index.js';
+import { toolLines, toolsFor } from '../tools/index.js';
 import { windowGate, type OpenWindow } from '../windows/index.js';
 
 /**
@@ -77,6 +78,7 @@ async function contextFiles(
       [task.projectId],
     )
   ).rows[0];
+  const tools = toolLines(await toolsFor(client, task.projectId));
   const tache = [
     `# Tâche #${task.number} : ${task.title}`,
     '',
@@ -85,6 +87,8 @@ async function contextFiles(
     task.returnNote ? `## Le dernier mot de la personne\n\n${task.returnNote}\n` : '',
     own?.org?.trim() ? `## Consignes de la personne\n\n${own.org.trim()}\n` : '',
     own?.project?.trim() ? `## Consignes du projet\n\n${own.project.trim()}\n` : '',
+    // 077: the tool for each use, as the person chose it for this project.
+    tools ? `${tools}\n` : '',
     '## Jusqu’où aller seul',
     '',
     window.reach === 'preview'
