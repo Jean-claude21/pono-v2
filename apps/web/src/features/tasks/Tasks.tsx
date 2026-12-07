@@ -37,6 +37,15 @@ export interface TaskView {
   commit: string | null;
   agentLogUrl: string | null;
   returnNote: string | null;
+  checks: TaskChecks | null;
+}
+
+/** Pono's checks on the last attempt (069); the captures are read apart. */
+export interface TaskChecks {
+  verdict: 'green' | 'red';
+  steps: { step: string; status: 'passed' | 'failed' | 'warning' | 'skipped'; summary: string }[];
+  shots: number;
+  at: string;
 }
 
 export const DOT: Record<TaskView['state'], 'idle' | 'active' | 'warning' | 'healthy' | 'failing'> =

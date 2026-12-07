@@ -18,6 +18,15 @@ import {
   type TaskMove,
   type TaskState,
 } from './states.js';
+import {
+  failedLine,
+  judge,
+  keepVerify,
+  type CheckStatus,
+  type Shot,
+  type TaskChecks,
+  type VerifyOutcome,
+} from './checks.js';
 
 /**
  * Tasks and the night routine (056, D-066).
@@ -63,6 +72,8 @@ export interface TaskView {
   agentLogUrl: string | null;
   /** The person's word when they sent it back. */
   returnNote: string | null;
+  /** Pono's checks on the last attempt (069); the captures are read apart (`…/shots`). */
+  checks: (Omit<TaskChecks, 'shots'> & { shots: number }) | null;
 }
 
 export interface AttemptReport {
@@ -87,6 +98,7 @@ interface RunRow {
   commit_sha: string | null;
   agent_log_url: string | null;
   return_note: string | null;
+  checks: TaskChecks | null;
 }
 
 interface ProjectRow {
@@ -94,6 +106,14 @@ interface ProjectRow {
   name: string;
   repository: string;
 }
+
+/** task_runs without the verify captures, which only the shots route reads. */
+const RUN_COLUMNS = `number, source, attempts, claimed_at, last_outcome, last_note, last_attempt_at,
+  handed_back, state, report, duration_seconds, cost_micros, commit_sha, agent_log_url, return_note,
+  CASE WHEN checks IS NULL THEN NULL
+       ELSE jsonb_set(checks, '{shots}', COALESCE(
+         (SELECT jsonb_agg(jsonb_build_object('device', e->>'device', 'image', ''))
+          FROM jsonb_array_elements(checks->'shots') e), '[]'::jsonb)) END AS checks`;
 
 async function codeHost(
   deps: ProjectsDeps,
@@ -154,6 +174,7 @@ function view(p: ProjectRow, issue: Issue, run: RunRow | undefined): TaskView {
     commit: run?.commit_sha ?? null,
     agentLogUrl: run?.agent_log_url ?? null,
     returnNote: run?.return_note ?? null,
+    checks: run?.checks ? { ...run.checks, shots: run.checks.shots.length } : null,
   };
 }
 
@@ -188,9 +209,13 @@ export async function transition(
       throw new AppError('task.move_refused', 409, e.message, { from: e.from, move: e.move });
     throw e;
   }
+  // A new attempt starts clean: the previous verdict and checks belonged to the previous one.
   await client.query(
-    "UPDATE task_runs SET state = $3, handed_back = ($3 = 'handed_back') WHERE project_id = $1 AND number = $2",
-    [projectId, number, to],
+    `UPDATE task_runs SET state = $3, handed_back = ($3 = 'handed_back'),
+       verify_result = CASE WHEN $4 THEN NULL ELSE verify_result END,
+       checks = CASE WHEN $4 THEN NULL ELSE checks END
+     WHERE project_id = $1 AND number = $2`,
+    [projectId, number, to, how === 'start'],
   );
   await client.query(
     `INSERT INTO task_events (organization_id, project_id, number, from_state, to_state, move, actor_person, channel, note)
@@ -218,8 +243,11 @@ export async function listTasks(
 ): Promise<TaskView[]> {
   const { p, runs } = await withOrganization(deps.pool, actor.organizationId, async (client) => ({
     p: await projectRow(client, projectId),
-    runs: (await client.query<RunRow>('SELECT * FROM task_runs WHERE project_id = $1', [projectId]))
-      .rows,
+    runs: (
+      await client.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM task_runs WHERE project_id = $1`, [
+        projectId,
+      ])
+    ).rows,
   }));
   const { host, credential } = await codeHost(deps, actor);
   const issues = (await host.listIssues!(credential, p.repository, LABEL)).sort(byPriority);
@@ -356,7 +384,11 @@ export async function nextTask(
       deps.pool,
       actor.organizationId,
       async (client) =>
-        (await client.query<RunRow>('SELECT * FROM task_runs WHERE project_id = $1', [p.id])).rows,
+        (
+          await client.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM task_runs WHERE project_id = $1`, [
+            p.id,
+          ])
+        ).rows,
     );
     const ready = issues
       .sort(byPriority)
@@ -402,14 +434,23 @@ export async function reportAttempt(
     commit?: string | undefined;
     agentLogUrl?: string | undefined;
   },
-): Promise<{ handedBack: boolean; attempts: number; state: TaskState }> {
+): Promise<{
+  handedBack: boolean;
+  attempts: number;
+  state: TaskState;
+  checks: Omit<TaskChecks, 'shots'> | null;
+  next: string;
+}> {
   const note = input.note.trim().slice(0, 2000);
+  // A done attempt is checked against the task's criteria: read them before the transaction.
+  const criteria =
+    input.outcome === 'done' ? await criteriaOf(deps, actor, projectId, input.number) : [];
   const report: AttemptReport = Object.fromEntries(
     Object.entries(input.report ?? {})
       .filter(([, v]) => typeof v === 'string' && v.trim())
       .map(([k, v]) => [k, String(v).trim().slice(0, 2000)]),
   );
-  const { p, state, attempts, max } = await withOrganization(
+  const { p, state, attempts, max, checks } = await withOrganization(
     deps.pool,
     actor.organizationId,
     async (client) => {
@@ -447,10 +488,18 @@ export async function reportAttempt(
       );
       const attempts = rows[0]!.attempts;
       let state: TaskState;
+      let checks: TaskChecks | null = null;
       if (input.outcome === 'done') {
         await transition(client, actor, p.id, input.number, 'report_done', { note });
-        // The checks after the attempt come in 069; until then, a done attempt goes to the person.
-        state = (await transition(client, actor, p.id, input.number, 'checks_green')).to;
+        // 069: Pono judges the attempt on the verdict taken while it ran, or waits for one.
+        const verify = await verifyDuringAttempt(client, p.id, input.number);
+        checks = judge({
+          verify,
+          criteria,
+          hasServer: await hasServer(client, p.id),
+          at: deps.now(),
+        });
+        state = checks ? await settle(client, actor, p.id, input.number, checks, max) : 'verifying';
       } else
         state = (
           await transition(
@@ -463,6 +512,7 @@ export async function reportAttempt(
           )
         ).to;
       const back = state === 'handed_back';
+      if (state === 'verifying') return { p, state, attempts, max, checks };
       await record(client, {
         organizationId: actor.organizationId,
         projectId: p.id,
@@ -482,16 +532,30 @@ export async function reportAttempt(
           level: 'warn',
           detail: { number: input.number, project: p.name, outcome: input.outcome },
         });
-      return { p, state, attempts, max };
+      return { p, state, attempts, max, checks };
     },
   );
   const { host, credential } = await codeHost(deps, actor);
+  const failed = checks?.verdict === 'red' ? failedLine(checks) : '';
+  const next =
+    state === 'verifying'
+      ? 'Pono checks before the person decides: call verify on this project now. A green verdict sends the task to the person; a red one sends it back to you.'
+      : failed
+        ? `Pono's checks failed, the task is not done: ${failed}. ${state === 'handed_back' ? 'It went back to the person.' : 'Fix it on the next attempt.'}`
+        : state === 'to_decide'
+          ? 'Checked: the task waits for the person’s decision. Tell them in one sentence what changed.'
+          : state === 'handed_back'
+            ? 'The task went back to the person: say plainly what blocks it.'
+            : 'The routine will try again on a later night.';
+  if (state === 'verifying') return { handedBack: false, attempts, state, checks: null, next };
   const head =
-    input.outcome === 'done'
-      ? 'Pono · essai réussi, en attente de ta décision. Attempt done, waiting for your decision.'
-      : state === 'handed_back'
-        ? `Pono · rendue après ${attempts} essai(s), elle t'attend. Handed back to you after ${attempts} attempt(s).`
-        : `Pono · essai ${attempts} sur ${max} sans succès, la routine réessaiera. Attempt ${attempts} of ${max} did not succeed; the routine tries again.`;
+    state === 'to_decide'
+      ? 'Pono · essai réussi et vérifié, en attente de ta décision. Attempt done and checked, waiting for your decision.'
+      : failed && state !== 'handed_back'
+        ? `Pono · essai ${attempts} sur ${max} : les contrôles ont échoué, la routine réessaiera. Attempt ${attempts} of ${max}: the checks failed, the routine tries again.\n\n${failed}`
+        : state === 'handed_back'
+          ? `Pono · rendue après ${attempts} essai(s), elle t'attend. Handed back to you after ${attempts} attempt(s).`
+          : `Pono · essai ${attempts} sur ${max} sans succès, la routine réessaiera. Attempt ${attempts} of ${max} did not succeed; the routine tries again.`;
   const lines = [
     report.done && `**Fait / Done** : ${report.done}`,
     report.doubts && `**Doutes / Doubts** : ${report.doubts}`,
@@ -500,7 +564,182 @@ export async function reportAttempt(
   await host
     .commentIssue?.(credential, p.repository, input.number, [head, note, ...lines].join('\n\n'))
     .catch(() => undefined);
-  return { handedBack: state === 'handed_back', attempts, state };
+  return {
+    handedBack: state === 'handed_back',
+    attempts,
+    state,
+    checks: checks && { verdict: checks.verdict, steps: checks.steps, at: checks.at },
+    next,
+  };
+}
+
+/** The task's criteria, read from its issue; none when the code host cannot be read. */
+async function criteriaOf(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<Criterion[]> {
+  try {
+    const repository = await withOrganization(
+      deps.pool,
+      actor.organizationId,
+      async (client) => (await projectRow(client, projectId)).repository,
+    );
+    const { host, credential } = await codeHost(deps, actor);
+    const issue = (await host.listIssues!(credential, repository, LABEL)).find(
+      (i) => i.number === number,
+    );
+    return issue ? readCriteria(issue.body) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function hasServer(client: Client, projectId: string): Promise<boolean> {
+  const { rows } = await client.query(
+    "SELECT 1 FROM project_servers WHERE project_id = $1 AND status <> 'released' LIMIT 1",
+    [projectId],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * The verdict taken while this attempt ran. An assistant working outside the routine may verify
+ * before it reports (the task was not running yet): its project's verdict of the last hour counts.
+ */
+async function verifyDuringAttempt(
+  client: Client,
+  projectId: string,
+  number: number,
+): Promise<VerifyOutcome | null> {
+  const own = (
+    await client.query<{ verify_result: VerifyOutcome | null }>(
+      'SELECT verify_result FROM task_runs WHERE project_id = $1 AND number = $2',
+      [projectId, number],
+    )
+  ).rows[0]?.verify_result;
+  if (own) return own;
+  const { rows } = await client.query<{
+    detail: {
+      verdict?: 'green' | 'red';
+      steps?: { step: string; status: CheckStatus; summary: string }[];
+    };
+    created_at: Date;
+  }>(
+    `SELECT detail, created_at FROM journal
+     WHERE project_id = $1 AND action = 'code.verified' AND created_at > now() - interval '1 hour'
+       AND created_at >= (SELECT coalesce(max(created_at), '-infinity') FROM task_events
+                          WHERE project_id = $1 AND number = $2 AND move IN ('accept', 'return'))
+     ORDER BY created_at DESC LIMIT 1`,
+    [projectId, number],
+  );
+  const row = rows[0];
+  if (!row?.detail.verdict) return null;
+  return keepVerify({
+    verdict: row.detail.verdict,
+    steps: row.detail.steps ?? [],
+    at: row.created_at,
+  });
+}
+
+/** Writes the checks with the task and moves it: green to the person, red back to the routine. */
+async function settle(
+  client: Client,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  checks: TaskChecks,
+  max: number,
+): Promise<TaskState> {
+  await client.query('UPDATE task_runs SET checks = $3 WHERE project_id = $1 AND number = $2', [
+    projectId,
+    number,
+    checks,
+  ]);
+  return checks.verdict === 'green'
+    ? (await transition(client, actor, projectId, number, 'checks_green')).to
+    : (
+        await transition(client, actor, projectId, number, 'checks_red', {
+          note: failedLine(checks),
+          max,
+        })
+      ).to;
+}
+
+/**
+ * After every `verify` (069): the verdict is kept with the project's attempt under way, and a task
+ * that waited in « Vérification » moves on, to the person when green, back to the routine when red.
+ */
+export async function recordVerify(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  result: {
+    verdict: 'green' | 'red';
+    steps: { step: string; status: CheckStatus; summary: string }[];
+    shots?: Shot[] | undefined;
+  },
+): Promise<{ settled: { number: number; state: TaskState }[] }> {
+  const outcome = keepVerify({ ...result, at: deps.now() });
+  const waiting = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rows } = await client.query<{ number: number; state: TaskState }>(
+      `UPDATE task_runs SET verify_result = $2
+       WHERE project_id = $1 AND state IN ('running', 'verifying')
+       RETURNING number, state`,
+      [projectId, outcome],
+    );
+    return rows.filter((r) => r.state === 'verifying').map((r) => r.number);
+  });
+  const settled: { number: number; state: TaskState }[] = [];
+  for (const number of waiting) {
+    const criteria = await criteriaOf(deps, actor, projectId, number);
+    const state = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      const current = (
+        await client.query<{ state: TaskState }>(
+          'SELECT state FROM task_runs WHERE project_id = $1 AND number = $2 FOR UPDATE',
+          [projectId, number],
+        )
+      ).rows[0]?.state;
+      if (current !== 'verifying') return null;
+      const max = Number((await policyOf(client)).max_attempts.value);
+      const checks = judge({ verify: outcome, criteria, hasServer: true, at: deps.now() })!;
+      const to = await settle(client, actor, projectId, number, checks, max);
+      await record(client, {
+        organizationId: actor.organizationId,
+        projectId,
+        action:
+          to === 'to_decide'
+            ? 'task.done'
+            : to === 'handed_back'
+              ? 'task.handed_back'
+              : 'task.checks_failed',
+        actorPerson: actor.personId,
+        channel: actor.channel,
+        detail: { number, checks: checks.verdict },
+      });
+      return to;
+    });
+    if (state) settled.push({ number, state });
+  }
+  return { settled };
+}
+
+/** The captures Pono took when it checked the last attempt (069). */
+export async function taskShots(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<{ shots: Shot[] }> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    await projectRow(client, projectId);
+    const { rows } = await client.query<{ shots: Shot[] | null }>(
+      "SELECT checks->'shots' AS shots FROM task_runs WHERE project_id = $1 AND number = $2",
+      [projectId, number],
+    );
+    return { shots: rows[0]?.shots ?? [] };
+  });
 }
 
 /** The person gives a task back to the routine (056): its attempts start over. */
@@ -724,6 +963,12 @@ export function taskRoutes(deps: ProjectsDeps): Hono<AppEnv> {
       if (!Number.isInteger(number) || number < 1 || !body.success)
         throw new AppError('request.invalid', 400, 'Expected a verdict.');
       return c.json(await decideTask(deps, c.var.actor, c.req.param('id'), number, body.data));
+    })
+    .get('/projects/:id/tasks/:number/shots', async (c) => {
+      const number = Number(c.req.param('number'));
+      if (!Number.isInteger(number) || number < 1)
+        throw new AppError('request.invalid', 400, 'Expected a task number.');
+      return c.json(await taskShots(deps, c.var.actor, c.req.param('id'), number));
     })
     .get('/projects/:id/tasks/:number/history', async (c) => {
       const number = Number(c.req.param('number'));

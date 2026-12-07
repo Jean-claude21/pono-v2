@@ -3,7 +3,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listSignals } from '../src/features/signals/index.js';
-import { byPriority, dependencySignals } from '../src/features/tasks/index.js';
+import { byPriority, dependencySignals, recordVerify } from '../src/features/tasks/index.js';
+import { judge, keepVerify } from '../src/features/tasks/checks.js';
 import { systemActor } from '../src/platform/context.js';
 import { withOrganization } from '../src/platform/db.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
@@ -369,6 +370,9 @@ describe('the task model (068)', () => {
     });
     expect(early.status).toBe(409);
 
+    // The agent ticks the criteria in the issue (069 checks them).
+    const ticked = t.world.issues.get(p.repo)!.find((i) => i.number === n)!;
+    ticked.body = ticked.body.replaceAll('- [ ]', '- [x]');
     // Done, with its report: running → verifying → to_decide.
     const done = (
       await tool(client, 'report_attempt', {
@@ -486,5 +490,149 @@ describe('the task model (068)', () => {
       note: 'Mets le prix annuel à 10 mois.',
     });
     expect(events.at(-1)).toMatchObject({ move: 'accept', channel: 'mcp' });
+  });
+});
+
+describe('the checks after the task (069)', () => {
+  const addWithCriteria = async (client: Awaited<ReturnType<typeof agent>>, projectId: string) =>
+    (
+      await tool(client, 'add_task', {
+        projectId,
+        title: 'Formulaire de contact',
+        detail: 'Un formulaire.',
+        criteria: ['Envoi testé'],
+      })
+    ).body.number as number;
+
+  it('sends an attempt with an open criterion back, never to the person', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const n = await addWithCriteria(client, p.id);
+    await tool(client, 'next_task');
+    const done = (
+      await tool(client, 'report_attempt', {
+        projectId: p.id,
+        number: n,
+        outcome: 'done',
+        note: 'Fait.',
+      })
+    ).body;
+    expect(done).toMatchObject({
+      state: 'ready',
+      checks: {
+        verdict: 'red',
+        steps: expect.arrayContaining([
+          expect.objectContaining({ step: 'criteria', status: 'failed' }),
+        ]),
+      },
+    });
+    expect(done.next).toContain('Envoi testé');
+    expect(t.world.comments.at(-1)!.body).toContain('les contrôles ont échoué');
+    const decisions = (await (await call(t, w.cookie, '/v1/decisions')).json()).decisions;
+    expect(decisions.some((d: { kind: string }) => d.kind === 'task_to_decide')).toBe(false);
+    const view = (await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks`)).json()).tasks.find(
+      (x: { number: number }) => x.number === n,
+    );
+    expect(view.checks).toMatchObject({ verdict: 'red', shots: 0 });
+  });
+
+  it('waits in « Vérification » on a project with a sandbox, then follows the verdict', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const server = await call(t, w.cookie, `/v1/projects/${p.id}/server`, {
+      method: 'POST',
+      body: { agent: 'claude-code' },
+    });
+    expect(server.status).toBeLessThan(300);
+    const client = await agent(w.token);
+    const n = await addWithCriteria(client, p.id);
+    const issue = t.world.issues.get(p.repo)!.find((i) => i.number === n)!;
+    issue.body = issue.body.replaceAll('- [ ]', '- [x]');
+    const org = (await (await call(t, w.cookie, '/v1/me')).json()).organization.id as string;
+    const actor = systemActor(org);
+
+    // Reported without a verdict: it waits, and the agent is told to verify.
+    await tool(client, 'next_task');
+    const waiting = (
+      await tool(client, 'report_attempt', {
+        projectId: p.id,
+        number: n,
+        outcome: 'done',
+        note: 'Fait.',
+      })
+    ).body;
+    expect(waiting).toMatchObject({ state: 'verifying', checks: null });
+    expect(waiting.next).toContain('verify');
+
+    // A red verdict sends it back to the routine, with what failed.
+    const red = await recordVerify(t.deps, actor, p.id, {
+      verdict: 'red',
+      steps: [{ step: 'typecheck', status: 'failed', summary: 'tsc failed: TS2322 in page.tsx' }],
+    });
+    expect(red.settled).toEqual([{ number: n, state: 'ready' }]);
+
+    // Next attempt: verified green while it runs, with the two captures; it reaches the person.
+    await withOrganization(t.pool, org, (c) =>
+      c.query('UPDATE task_runs SET claimed_at = NULL WHERE project_id = $1', [p.id]),
+    );
+    await tool(client, 'next_task');
+    await recordVerify(t.deps, actor, p.id, {
+      verdict: 'green',
+      steps: [{ step: 'build', status: 'passed', summary: 'npm run build passed' }],
+      shots: [
+        { device: 'desktop', image: 'data:image/png;base64,AAAA' },
+        { device: 'mobile', image: 'data:image/png;base64,BBBB' },
+      ],
+    });
+    const green = (
+      await tool(client, 'report_attempt', {
+        projectId: p.id,
+        number: n,
+        outcome: 'done',
+        note: 'Corrigé.',
+      })
+    ).body;
+    expect(green).toMatchObject({ state: 'to_decide', checks: { verdict: 'green' } });
+    const { shots } = await (
+      await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/shots`)
+    ).json();
+    expect(shots.map((s: { device: string }) => s.device)).toEqual(['desktop', 'mobile']);
+    const { events } = await (
+      await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/history`)
+    ).json();
+    expect(events.map((e: { move: string }) => e.move)).toEqual([
+      'claim',
+      'start',
+      'report_done',
+      'checks_red',
+      'claim',
+      'start',
+      'report_done',
+      'checks_green',
+    ]);
+  });
+
+  it('judges a verdict and the criteria together', () => {
+    const at = new Date('2026-12-07T20:00:00Z');
+    const criteria = [
+      { text: 'A', done: true },
+      { text: 'B', done: false },
+    ];
+    expect(judge({ verify: null, criteria, hasServer: true, at })).toBeNull();
+    expect(judge({ verify: null, criteria: [criteria[0]!], hasServer: false, at })).toMatchObject({
+      verdict: 'green',
+      steps: [
+        { step: 'verify', status: 'skipped' },
+        { step: 'criteria', status: 'passed' },
+      ],
+    });
+    expect(judge({ verify: null, criteria, hasServer: false, at })!.verdict).toBe('red');
+    const verify = keepVerify({
+      verdict: 'red',
+      steps: [{ step: 'test', status: 'failed', summary: 'x' }],
+      at,
+    });
+    expect(judge({ verify, criteria: [], hasServer: true, at })!.verdict).toBe('red');
   });
 });

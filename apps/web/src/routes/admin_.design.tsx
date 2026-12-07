@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { Shell } from '@/features/shell/Shell';
+import { TaskChecksView } from '@/features/tasks/DecideTask';
 import { Icon, PageHead } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 import {
@@ -204,6 +205,26 @@ function DesignSystem() {
               <p className="mute">{m.ds_tab_three()}</p>
             </TabsPanel>
           </Tabs>
+        </Row>
+
+        <Row title={m.task_checks()}>
+          <div className="ds-checks">
+            <TaskChecksView
+              checks={{
+                verdict: 'red',
+                shots: 2,
+                at: '2026-12-07T20:00:00Z',
+                steps: [
+                  { step: 'typecheck', status: 'failed', summary: m.ds_check_example_type() },
+                  { step: 'build', status: 'passed', summary: '' },
+                  { step: 'test', status: 'skipped', summary: '' },
+                  { step: 'secrets', status: 'passed', summary: '' },
+                  { step: 'design', status: 'warning', summary: m.ds_check_example_design() },
+                  { step: 'criteria', status: 'passed', summary: '' },
+                ],
+              }}
+            />
+          </div>
         </Row>
 
         <Row title={m.ds_layers()}>

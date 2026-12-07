@@ -1132,7 +1132,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'report_attempt',
     {
       description:
-        "How the attempt on a task went: done (pushed and proposed, waiting for the person's decision), failed (tried and did not succeed: the routine tries again another night, up to the person's limit), or blocked (it needs the person: a decision, a key, an access). The note, short and in the person's words, is written on the issue. A blocked task, or one out of attempts, goes back to the person. Tick the task's « Critères » checkboxes on the issue as you meet them, and fill done, doubts and notDone: the person decides from them.",
+        "How the attempt on a task went: done (pushed and proposed; Pono then checks it, with the project's latest verify verdict and the ticked criteria, and only a green check reaches the person), failed (tried and did not succeed: the routine tries again another night, up to the person's limit), or blocked (it needs the person: a decision, a key, an access). The note, short and in the person's words, is written on the issue. A blocked task, or one out of attempts, goes back to the person. Tick the task's « Critères » checkboxes on the issue as you meet them, and fill done, doubts and notDone: the person decides from them.",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
@@ -1173,11 +1173,10 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           commit,
           agentLogUrl,
         });
+        // Verifying: the agent verifies before moving on; otherwise the night goes on.
         return {
           ...r,
-          next: r.handedBack
-            ? 'Handed back to the person: tell them why in your summary. Call next_task.'
-            : 'Call next_task.',
+          next: r.state === 'verifying' ? r.next : `${r.next} Then call next_task.`,
         };
       }),
   );
@@ -1669,7 +1668,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-07T19:00:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-07T19:45:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

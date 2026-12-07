@@ -3,7 +3,8 @@ import { useToast } from '@/features/shell/toast';
 import { api } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
-import { Button } from '@/ui/kit';
+import { Button, StateDot, StateText } from '@/ui/kit';
+import type { TaskChecks } from './Tasks';
 
 type Verdict = 'accept' | 'return' | 'later';
 
@@ -131,5 +132,53 @@ export function TaskReport({
         </section>
       )}
     </>
+  );
+}
+
+const STEP: Record<string, () => string> = {
+  install: m.task_step_install,
+  typecheck: m.task_step_typecheck,
+  lint: m.task_step_lint,
+  build: m.task_step_build,
+  test: m.task_step_test,
+  audit: m.task_step_audit,
+  secrets: m.task_step_secrets,
+  design: m.task_step_design,
+  criteria: m.task_step_criteria,
+  verify: m.task_step_verify,
+  malware: m.task_step_malware,
+  runner: m.task_step_runner,
+  project: m.task_step_project,
+};
+const STATUS = {
+  passed: { tone: 'healthy', say: m.task_check_passed },
+  failed: { tone: 'failing', say: m.task_check_failed },
+  warning: { tone: 'warning', say: m.task_check_warning },
+  skipped: { tone: 'idle', say: m.task_check_skipped },
+} as const;
+
+/** Pono's checks on the last attempt (069): one line per step, what failed in full. */
+export function TaskChecksView({ checks }: Readonly<{ checks: TaskChecks }>) {
+  return (
+    <section className="drawer-note checks">
+      <h3>
+        {m.task_checks()} ·{' '}
+        <StateText tone={checks.verdict === 'green' ? 'healthy' : 'failing'}>
+          {checks.verdict === 'green' ? m.task_checks_green() : m.task_checks_red()}
+        </StateText>
+      </h3>
+      <ul>
+        {checks.steps.map((s) => (
+          <li key={s.step}>
+            <StateDot tone={STATUS[s.status].tone} />
+            <span className="check-step">{STEP[s.step]?.() ?? s.step}</span>
+            <span className="mute small">{STATUS[s.status].say()}</span>
+            {(s.status === 'failed' || s.status === 'warning') && (
+              <span className="check-why small">{s.summary}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
