@@ -54,7 +54,7 @@ Une phase est finie quand sa preuve est écrite dans `docs/VERITE_ET_PREUVES.md`
 
 ## Workflow
 
-- Branches : `main` (geste humain), `dev` (CI verte), `NNN-slug` par phase (D-010).
+- Branches : `main` (geste humain), `staging` (CI verte, ex-`dev`, renommée le 2026-12-07), `NNN-slug` par phase tirée de `staging` (D-010).
 - Avant chaque tâche, les cinq questions : la seule chose à livrer ; la version la plus simple ;
   pour l'utilisateur ou pour nous ; que garderait-on si on livrait dans trois heures ; la personne
   qui attend est-elle aidée aujourd'hui.

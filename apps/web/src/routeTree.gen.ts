@@ -23,6 +23,7 @@ import { Route as RulesRouteImport } from './routes/rules'
 import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as UsageRouteImport } from './routes/usage'
+import { Route as AdminDesignRouteImport } from './routes/admin_.design'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
 import { Route as ProjectsProjectIdHandoverRouteImport } from './routes/projects.$projectId_.handover'
@@ -97,6 +98,11 @@ const UsageRoute = UsageRouteImport.update({
   path: '/usage',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminDesignRoute = AdminDesignRouteImport.update({
+  id: '/admin_/design',
+  path: '/admin/design',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/usage': typeof UsageRoute
+  '/admin/design': typeof AdminDesignRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/handover': typeof ProjectsProjectIdHandoverRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/usage': typeof UsageRoute
+  '/admin/design': typeof AdminDesignRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$projectId/handover': typeof ProjectsProjectIdHandoverRoute
@@ -168,6 +176,7 @@ export interface FileRoutesById {
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/usage': typeof UsageRoute
+  '/admin_/design': typeof AdminDesignRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId_/handover': typeof ProjectsProjectIdHandoverRoute
@@ -189,6 +198,7 @@ export interface FileRouteTypes {
     | '/servers'
     | '/settings'
     | '/usage'
+    | '/admin/design'
     | '/projects/$projectId'
     | '/projects/'
     | '/projects/$projectId/handover'
@@ -208,6 +218,7 @@ export interface FileRouteTypes {
     | '/servers'
     | '/settings'
     | '/usage'
+    | '/admin/design'
     | '/projects/$projectId'
     | '/projects'
     | '/projects/$projectId/handover'
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | '/servers'
     | '/settings'
     | '/usage'
+    | '/admin_/design'
     | '/projects/$projectId'
     | '/projects/'
     | '/projects/$projectId_/handover'
@@ -247,6 +259,7 @@ export interface RootRouteChildren {
   ServersRoute: typeof ServersRoute
   SettingsRoute: typeof SettingsRoute
   UsageRoute: typeof UsageRoute
+  AdminDesignRoute: typeof AdminDesignRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   ProjectsProjectIdHandoverRoute: typeof ProjectsProjectIdHandoverRoute
@@ -352,6 +365,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UsageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin_/design': {
+      id: '/admin_/design'
+      path: '/admin/design'
+      fullPath: '/admin/design'
+      preLoaderRoute: typeof AdminDesignRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/': {
       id: '/projects/'
       path: '/projects'
@@ -391,6 +411,7 @@ const rootRouteChildren: RootRouteChildren = {
   ServersRoute: ServersRoute,
   SettingsRoute: SettingsRoute,
   UsageRoute: UsageRoute,
+  AdminDesignRoute: AdminDesignRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   ProjectsProjectIdHandoverRoute: ProjectsProjectIdHandoverRoute,
