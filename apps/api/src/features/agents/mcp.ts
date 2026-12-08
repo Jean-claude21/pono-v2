@@ -63,6 +63,8 @@ import {
   requestRollback,
   verifyLive,
   PREVIEW_WAIT_MS,
+  chatReleaseOn,
+  decideReleaseByNumber,
 } from '../releases/index.js';
 import {
   backupServer,
@@ -1116,7 +1118,11 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           items: items.map((i) => ({ ...i, say: sayItem(i), href: `${deps.publicUrl}${i.href}` })),
           alerts,
           calm: count === 0,
-          card: decisionsCard(items, deps.publicUrl),
+          card: decisionsCard(
+            items,
+            deps.publicUrl,
+            await chatReleaseOn(deps.pool, actor.organizationId),
+          ),
         };
       }),
   );
@@ -1830,7 +1836,9 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             : current?.status === 'merged'
               ? 'Shipped by the project rule. Call list_releases in a minute or two: live tells whether production serves it.'
               : current?.status === 'waiting'
-                ? 'Waiting for the person: tell them to validate it in the console (Mise en production). You never validate.'
+                ? (await chatReleaseOn(deps.pool, actor.organizationId))
+                  ? 'Waiting for the person: show them the summary and ask. Only if they say yes in this chat, call decide_release; otherwise they validate in the console.'
+                  : 'Waiting for the person: tell them to validate it in the console (Mise en production). You never validate.'
                 : failed.length === 1 && failed[0] === 'preview'
                   ? 'The preview is still building at the hosting: call propose_release again in a minute.'
                   : failed.length
@@ -1838,6 +1846,22 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
                     : 'Read the releases.',
         };
       }),
+  );
+
+  server.registerTool(
+    'decide_release',
+    {
+      description:
+        "The person's verdict on a release waiting for them (whats_waiting lists it, with its proposal number): approve puts exactly the evaluated version in production, decline refuses it. Only on the person's own words in this conversation (« mets-la en ligne », « refuse »), never on your own initiative, and never for a version you just proposed without asking them. Refused unless the person opened « releasing from a chat » in the console (Assistants); then tell them where. The guards stay the same: a version that changed since its evaluation is refused.",
+      inputSchema: {
+        projectId: z.string(),
+        number: z.number().int().positive(),
+        verdict: z.enum(['approve', 'decline']),
+      },
+      annotations: { ...act, destructiveHint: true },
+    },
+    async ({ projectId, number, verdict }) =>
+      acting(() => decideReleaseByNumber(deps, actor, projectId, number, verdict)),
   );
 
   server.registerTool(
@@ -1915,7 +1939,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           away: d.away,
           projects: d.projects,
           autonomy: d.autonomy,
-          card: deskCard(d, deps.publicUrl),
+          card: deskCard(d, deps.publicUrl, await chatReleaseOn(deps.pool, actor.organizationId)),
         };
       }),
   );
@@ -2033,7 +2057,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-08T02:50:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-08T03:05:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

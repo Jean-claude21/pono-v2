@@ -6,6 +6,7 @@ import { withOrganization, type Pool } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { newToken } from '../../platform/secrets.js';
 import { record } from '../journal/index.js';
+import { chatReleaseOn } from '../releases/index.js';
 
 export { recognize, repositoryOf, type Candidate, type Recognition } from './recognize.js';
 export { mcpHandler, type McpDeps } from './mcp.js';
@@ -48,7 +49,32 @@ export function agentRoutes(deps: { pool: Pool }): Hono<AppEnv> {
           staleTools: !!r.tools_listed_at && r.tools_listed_at < TOOLS_CHANGED_AT,
         })),
         toolsChangedAt: TOOLS_CHANGED_AT.toISOString(),
+        // 087: whether a connected chat may validate or decline a release.
+        chatRelease: await chatReleaseOn(deps.pool, c.var.actor.organizationId),
       });
+    })
+    .put('/chat-release', async (c) => {
+      const actor = c.var.actor;
+      // A chat never opens this for itself: the person does, in the console (D-093).
+      if (actor.channel !== 'console')
+        throw new AppError('agents.person_only', 403, 'Only a person opens releasing from a chat.');
+      const body = z.object({ on: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected on: true or false.');
+      await withOrganization(deps.pool, actor.organizationId, async (client) => {
+        await client.query(
+          `INSERT INTO org_settings (organization_id, chat_release) VALUES ($1, $2)
+           ON CONFLICT (organization_id) DO UPDATE SET chat_release = $2, updated_at = now()`,
+          [actor.organizationId, body.data.on],
+        );
+        await record(client, {
+          organizationId: actor.organizationId,
+          action: body.data.on ? 'chat_release.opened' : 'chat_release.closed',
+          actorPerson: actor.personId,
+          channel: actor.channel,
+          detail: {},
+        });
+      });
+      return c.body(null, 204);
     })
     .post('/', async (c) => {
       const actor = c.var.actor;

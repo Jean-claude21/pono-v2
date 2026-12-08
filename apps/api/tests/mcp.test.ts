@@ -143,8 +143,9 @@ describe('Pono over MCP (phase 3)', () => {
     // decide_task, the person's verdict on a finished task; 070 show_task, the task in full; 071
     // set_window and pause, when the agent may work alone; 075 plan_task, when a task may start;
     // 078 list_outside_tools and use_outside_tool, the person's own MCP servers through Pono; 086
-    // show_desk and show_planning, the desk and the week as cards in the chat.
-    expect(names.length).toBeLessThanOrEqual(63);
+    // show_desk and show_planning, the desk and the week as cards in the chat; 087 decide_release,
+    // once the person opens releasing from a chat.
+    expect(names.length).toBeLessThanOrEqual(64);
     for (const gone of [
       'list_projects',
       'preview_screenshot',

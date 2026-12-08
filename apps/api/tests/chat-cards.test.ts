@@ -148,5 +148,31 @@ describe('cards in the chat (086)', () => {
     // A release is validated in the console only (087 opens it to the chat on the person's word).
     expect(release!.actions).toBeUndefined();
     expect(release!.href).toBe('http://console.test/decide');
+    // 087: once the person opens releasing from a chat, the release gets its two buttons.
+    const opened = decisionsCard(
+      [
+        {
+          kind: 'release_waiting',
+          projectId: 'p-1',
+          projectName: 'mihoney',
+          detail: { number: 4 },
+          href: '/decide',
+        },
+      ],
+      'http://console.test',
+      true,
+    );
+    expect(opened.sections[0]!.items[0]!.actions).toEqual([
+      {
+        label: 'Mettre en ligne',
+        tool: 'decide_release',
+        args: { projectId: 'p-1', number: 4, verdict: 'approve' },
+      },
+      {
+        label: 'Refuser',
+        tool: 'decide_release',
+        args: { projectId: 'p-1', number: 4, verdict: 'decline' },
+      },
+    ]);
   });
 });

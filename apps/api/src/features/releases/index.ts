@@ -2,7 +2,7 @@ import { policyOf } from '../policy/index.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
-import { withOrganization, type Client } from '../../platform/db.js';
+import { withOrganization, type Client, type Pool } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
@@ -110,6 +110,30 @@ export function modeInForce(
 function personOnly(actor: Actor): void {
   if (actor.channel !== 'console')
     throw new AppError('release.person_only', 403, 'Only a person, in the console, decides this.');
+}
+
+/** Whether the person lets a connected chat validate or decline a release (087, D-093). */
+export async function chatReleaseOn(pool: Pool, organizationId: string): Promise<boolean> {
+  return withOrganization(
+    pool,
+    organizationId,
+    async (client) =>
+      (await client.query<{ chat_release: boolean }>('SELECT chat_release FROM org_settings'))
+        .rows[0]?.chat_release ?? false,
+  );
+}
+
+/** The console decides a release; a chat too, once the person has opened it (087). */
+async function releaseDecider(deps: ProjectsDeps, actor: Actor): Promise<void> {
+  if (actor.channel === 'console') return;
+  if (actor.channel === 'mcp' && (await chatReleaseOn(deps.pool, actor.organizationId))) return;
+  if (actor.channel === 'mcp')
+    throw new AppError(
+      'release.chat_closed',
+      403,
+      'Releasing from a chat is off: the person opens it in the console (Assistants).',
+    );
+  personOnly(actor);
 }
 
 async function project(client: Client, id: string): Promise<ProjectRow> {
@@ -502,7 +526,7 @@ export async function approveRelease(
   actor: Actor,
   releaseId: string,
 ): Promise<void> {
-  personOnly(actor);
+  await releaseDecider(deps, actor);
   const { release, p } = await waitingRelease(deps, actor, releaseId);
   const { host, code } = await tools(deps, actor, p);
   const current = (await host.listProposals(code, p.repository, p.default_branch)).find(
@@ -528,7 +552,7 @@ export async function declineRelease(
   actor: Actor,
   releaseId: string,
 ): Promise<void> {
-  personOnly(actor);
+  await releaseDecider(deps, actor);
   const { release, p } = await waitingRelease(deps, actor, releaseId);
   const { host, code } = await tools(deps, actor, p);
   await host.setReleaseStatus(
@@ -555,6 +579,34 @@ export async function declineRelease(
 }
 
 /** Changes the project's mode; `bypass` always has an end (D-006). */
+/** A chat's verdict on the waiting release of proposal `number` (087). */
+export async function decideReleaseByNumber(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  verdict: 'approve' | 'decline',
+): Promise<{ releaseId: string; status: 'merged' | 'declined' }> {
+  await releaseDecider(deps, actor);
+  if (!z.uuid().safeParse(projectId).success)
+    throw new AppError('project.not_found', 404, 'No such project.');
+  const id = await withOrganization(
+    deps.pool,
+    actor.organizationId,
+    async (client) =>
+      (
+        await client.query<{ id: string }>(
+          "SELECT id FROM releases WHERE project_id = $1 AND number = $2 AND status = 'waiting' ORDER BY created_at DESC LIMIT 1",
+          [projectId, number],
+        )
+      ).rows[0]?.id,
+  );
+  if (!id) throw new AppError('release.not_waiting', 409, 'No release waits for this proposal.');
+  if (verdict === 'approve') await approveRelease(deps, actor, id);
+  else await declineRelease(deps, actor, id);
+  return { releaseId: id, status: verdict === 'approve' ? 'merged' : 'declined' };
+}
+
 export async function setReleaseMode(
   deps: ProjectsDeps,
   actor: Actor,
