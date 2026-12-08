@@ -267,11 +267,12 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 > Décidé le 2026-12-08 après le vrai test de la console (D-097). Même cycle : une spec, une
 > branche, une PR vers `staging`.
 
-| Spec | But                                                           | État         |
-| ---- | ------------------------------------------------------------- | ------------ |
-| 091  | Corriger ce que le vrai test a cassé                          | fait (D-097) |
-| 092  | Outils et usages libres, avec consigne ; vrais logos          | fait (D-098) |
-| 093  | Planche-contact : système visuel, captures, Bureau en images  | fait (D-099) |
-| 094  | À décider sur deux colonnes, remarque à l'agent, zone changée | fait (D-100) |
-| 095  | Chargement en ébauche ; minutes seules ; entrée Assistants    | fait (D-101) |
-| 096  | Projet en versions, revenir, Premier jour, Planning, quota    | à faire      |
+| Spec | But                                                            | État         |
+| ---- | -------------------------------------------------------------- | ------------ |
+| 091  | Corriger ce que le vrai test a cassé                           | fait (D-097) |
+| 092  | Outils et usages libres, avec consigne ; vrais logos           | fait (D-098) |
+| 093  | Planche-contact : système visuel, captures, Bureau en images   | fait (D-099) |
+| 094  | À décider sur deux colonnes, remarque à l'agent, zone changée  | fait (D-100) |
+| 095  | Chargement en ébauche ; minutes seules ; entrée Assistants     | fait (D-101) |
+| 096  | Coûts dans Administration ; relier en un clic ; outils par MCP | fait (D-102) |
+| 097  | Projet en versions, revenir, Premier jour, Planning, quota     | à faire      |

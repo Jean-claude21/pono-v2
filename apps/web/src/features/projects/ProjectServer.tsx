@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { LimitChooser, type LimitDetail } from '@/features/servers/LimitChooser';
 import { api, useApi } from '@/lib/api';
-import { label, money } from '@/lib/labels';
+import { label } from '@/lib/labels';
 import { Card } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
@@ -12,7 +12,6 @@ interface ServerView {
   size: string;
   url: string | null;
   agent: string;
-  monthlyMicros: number;
 }
 
 /** The project's dev server: give one, wake it, put it to sleep (phase 4). */
@@ -79,7 +78,7 @@ export function ProjectServer({ projectId }: Readonly<{ projectId: string }>) {
               </span>
             </h4>
             <p>
-              {label('agent', server.agent)} · {server.size} · {money(server.monthlyMicros)}
+              {label('agent', server.agent)} · {server.size}
             </p>
           </div>
           <div className="row">

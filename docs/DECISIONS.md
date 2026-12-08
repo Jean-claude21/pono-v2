@@ -1916,3 +1916,24 @@ ligne qui l'attend.
   mouvement est réduit ; un lecteur d'écran entend « Chargement ».
 - **Relier un assistant a sa propre entrée** dans le menu, « Assistants », séparée des outils ;
   sans assistant relié, le Bureau le dit en première ligne avec le bouton pour le faire.
+
+## D-102 — Les coûts vivent dans Administration ; relier se fait en un clic (096)
+
+**Tranché le 2026-12-08.**
+
+- **Aucun montant hors d'Administration**, pour personne : ni sur le Bureau, ni dans
+  Consommation, ni sur la page des sandboxes, ni sur un projet, ni dans les créneaux (le plafond
+  en dollars d'un créneau disparaît, le plafond en minutes reste). L'API n'envoie plus le prix
+  d'un sandbox. Consommation montre les minutes à tous, administrateur compris.
+- **Administration → « Coûts du compte »** : le mois en trois lignes, le montant mesuré et
+  estimé, les compteurs de chaque fournisseur, relevés à la demande.
+- **Relier un assistant commence par un bouton** : « Ajouter à Cursor » et « Ajouter à VS Code »
+  ouvrent l'application avec Pono prêt à installer ; « Connecter Claude » et « Connecter ChatGPT »
+  copient l'adresse et ouvrent la page des connecteurs de l'assistant. Tant que Pono n'est pas
+  publié dans leurs annuaires, Claude et ChatGPT demandent l'adresse une fois : le bouton la met
+  dans le presse-papiers.
+- **Un outil se relie d'abord par son propre serveur MCP**, quand le fournisseur en a un avec
+  connexion chez lui : Netlify, Vercel, Cloudflare, Neon, Supabase, Resend, Sentry, PostHog,
+  Stripe, Linear, Notion. Chaque adresse a été vérifiée (réponse MCP, serveur d'autorisation,
+  inscription de Pono). La clé API reste le secours, et ce dont Pono a besoin pour publier ou
+  relever lui-même ; la carte le dit.

@@ -9,7 +9,7 @@ import { useToast } from '@/features/shell/toast';
 import { Start } from '@/features/start/Start';
 import { PageHead, Loading } from '@/features/shell/ui';
 import { api, useApi, type ConnectionView } from '@/lib/api';
-import { ago, hour, label, money } from '@/lib/labels';
+import { ago, hour, label } from '@/lib/labels';
 import { say, toolOf, TONE, type TodoItem } from '@/lib/todo';
 import * as m from '@/paraglide/messages.js';
 import { ProjectMark, StateDot, StateText, type Tone } from '@/ui/kit';
@@ -50,8 +50,6 @@ interface DeskView {
     createdAt: string;
   }[];
   away: { done: AwayTask[]; tried: AwayTask[]; handedBack: AwayTask[] };
-  /** Null for a person: the month in money is the administrator's (095). */
-  monthMicros: number | null;
   minutes: {
     used: number;
     limit: number | null;
@@ -197,13 +195,6 @@ function Desk() {
         <div className="desk-row">
           <span className="desk-row-label">{m.desk_month()}</span>
           <span className="desk-row-body">
-            {d.monthMicros !== null && (
-              <>
-                <span className="figures">{money(d.monthMicros)}</span>
-                <span className="src">{m.source_measured()}</span>
-                <span className="mute">·</span>
-              </>
-            )}
             <span>{m.desk_month_sandbox({ count: String(d.minutes.used) })}</span>
             <span className="src">{m.source_measured()}</span>
             {d.minutes.level !== 'ok' && (

@@ -62,8 +62,9 @@ describe('project servers (D-004)', () => {
     expect(server).toMatchObject({
       status: 'running',
       agent: 'claude-code',
-      monthlyMicros: 4_760_000,
     });
+    // 095, D-101: a person never receives a price.
+    expect(server).not.toHaveProperty('monthlyMicros');
     const hosted = [...t.world.servers.values()].at(-1)!;
     expect(Object.keys(hosted.env)).toEqual(['PONO_PROJECT']);
     const list = await (await call(t, cookie, '/v1/servers')).json();

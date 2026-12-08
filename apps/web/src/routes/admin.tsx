@@ -4,6 +4,7 @@ import { AdminOffers } from '@/features/admin/AdminOffers';
 import { AdminPolicy } from '@/features/rules/Rules';
 import { Shell } from '@/features/shell/Shell';
 import { Card, PageHead, StateDot, Stats, Thin, Loading } from '@/features/shell/ui';
+import { AccountCosts } from '@/features/admin/AccountCosts';
 import { api, useApi } from '@/lib/api';
 import { ago, label, money } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -219,6 +220,8 @@ function Admin() {
           />
         </Card>
       </div>
+
+      <AccountCosts />
 
       <Card title={m.admin_organizations()} icon="shield" foot={m.admin_privacy()}>
         <div className="table-wrap">
