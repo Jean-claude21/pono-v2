@@ -6,7 +6,7 @@ import { label } from '@/lib/labels';
 import { getLocale } from '@/paraglide/runtime.js';
 import * as m from '@/paraglide/messages.js';
 import pathShot from './captures/console-chemin.webp';
-import homeShot from './captures/console-accueil.webp';
+import homeShot from './captures/console-bureau.webp';
 import { Logo, type LogoName } from '@/features/shell/logos';
 
 const SIGN_IN = '/auth/sign-in/github';
@@ -333,7 +333,7 @@ export function Home() {
                 <h3>{m.home_p1_title()}</h3>
                 <p>{m.home_p1_body()}</p>
               </div>
-              <Shot src={pathShot} width={868} height={477} alt={m.home_p1_alt()} />
+              <Shot src={pathShot} width={968} height={520} alt={m.home_p1_alt()} />
             </div>
             <div className="home-pillar flip">
               <div>
@@ -356,7 +356,7 @@ export function Home() {
                 <h3>{m.home_p3_title()}</h3>
                 <p>{m.home_p3_body()}</p>
               </div>
-              <Shot src={homeShot} width={892} height={348} alt={m.home_p3_alt()} />
+              <Shot src={homeShot} width={1034} height={522} alt={m.home_p3_alt()} />
             </div>
             <p className="home-more">{m.home_pillars_more()}</p>
           </div>
