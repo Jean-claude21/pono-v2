@@ -7,25 +7,25 @@
 
 ## 1. Ce que Pono a déjà, vérifié dans le code
 
-| Exigence courante | État | Où |
-|---|---|---|
-| Serveur MCP distant, en HTTPS | Oui, sur l'adresse de production `/mcp` | `apps/api/src/features/agents/mcp.ts` |
-| Connexion par OAuth, avec inscription dynamique du client | Oui (`/oauth/register`, métadonnées publiées) | `apps/api/src/features/agents/oauth.ts` |
-| Chaque outil annoté (lecture seule, destructif) | Oui, 64 outils, 64 annotations | `mcp.ts` |
-| Cartes dans le chat (MCP Apps, et format ChatGPT) | Oui (086) | `apps/api/src/features/agents/app-view.ts`, `cards.ts` |
-| Aucun jeton d'IA de la personne gardé par Pono | Oui (D-073) | `docs/MENACES.md` |
-| Texte d'un ticket traité comme une donnée, jamais une consigne | Oui (089) | `docs/MENACES.md` |
+| Exigence courante                                              | État                                          | Où                                                     |
+| -------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------ |
+| Serveur MCP distant, en HTTPS                                  | Oui, sur l'adresse de production `/mcp`       | `apps/api/src/features/agents/mcp.ts`                  |
+| Connexion par OAuth, avec inscription dynamique du client      | Oui (`/oauth/register`, métadonnées publiées) | `apps/api/src/features/agents/oauth.ts`                |
+| Chaque outil annoté (lecture seule, destructif)                | Oui, 64 outils, 64 annotations                | `mcp.ts`                                               |
+| Cartes dans le chat (MCP Apps, et format ChatGPT)              | Oui (086)                                     | `apps/api/src/features/agents/app-view.ts`, `cards.ts` |
+| Aucun jeton d'IA de la personne gardé par Pono                 | Oui (D-073)                                   | `docs/MENACES.md`                                      |
+| Texte d'un ticket traité comme une donnée, jamais une consigne | Oui (089)                                     | `docs/MENACES.md`                                      |
 
 ## 2. Ce qui manque, à faire par l'auteur
 
-| Manque | Pourquoi c'est bloquant |
-|---|---|
-| Mise en production de 064 à 098 | Les annuaires testent l'adresse publique |
-| Une page de confidentialité publique | Demandée par les deux annuaires ; Pono n'en a pas encore |
-| Une adresse de contact du support | Demandée au dépôt |
-| Un compte d'essai pour les relecteurs, avec un projet de démonstration | Les relecteurs se connectent et essaient les outils |
-| Le logo et trois captures | Fiche de l'annuaire |
-| Pour ChatGPT : l'organisation vérifiée chez OpenAI | Condition du dépôt d'une application |
+| Manque                                                                 | Pourquoi c'est bloquant                                  |
+| ---------------------------------------------------------------------- | -------------------------------------------------------- |
+| Mise en production de 064 à 098                                        | Les annuaires testent l'adresse publique                 |
+| Une page de confidentialité publique                                   | Demandée par les deux annuaires ; Pono n'en a pas encore |
+| Une adresse de contact du support                                      | Demandée au dépôt                                        |
+| Un compte d'essai pour les relecteurs, avec un projet de démonstration | Les relecteurs se connectent et essaient les outils      |
+| Le logo et trois captures                                              | Fiche de l'annuaire                                      |
+| Pour ChatGPT : l'organisation vérifiée chez OpenAI                     | Condition du dépôt d'une application                     |
 
 ## 3. Le texte de la fiche (à relire avant dépôt)
 

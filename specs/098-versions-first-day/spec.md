@@ -10,12 +10,12 @@ les alertes de palier gratuit (Neon à plus de 80 %) existaient en base sans jam
 
 ## Analyse par écran
 
-| Écran | Question de la personne | Avant | Après |
-|---|---|---|---|
-| Projet, Aperçu | Qu'est-ce qui est en ligne, et puis-je revenir ? | Carte du chemin seule ; retour à la précédente caché | Bande des versions en images, la choisie en grand, « Revenir à cette version » |
-| Bureau, compte neuf | Par où je commence ? | « Tout tourne, rien ne t'attend » et un guide en trois étapes | Premier jour : cadre du site à venir, un seul geste, quatre faits |
-| Planning | Quand mon agent travaille-t-il seul ? | Titre « Planning », bloc de réglage en tête | Phrase, trois chiffres, heures des créneaux |
-| À décider, Bureau | Un outil va-t-il me coûter ou couper ? | Rien | Ligne par palier à 80 %, barre, date de plein, deux choix |
+| Écran               | Question de la personne                          | Avant                                                         | Après                                                                          |
+| ------------------- | ------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Projet, Aperçu      | Qu'est-ce qui est en ligne, et puis-je revenir ? | Carte du chemin seule ; retour à la précédente caché          | Bande des versions en images, la choisie en grand, « Revenir à cette version » |
+| Bureau, compte neuf | Par où je commence ?                             | « Tout tourne, rien ne t'attend » et un guide en trois étapes | Premier jour : cadre du site à venir, un seul geste, quatre faits              |
+| Planning            | Quand mon agent travaille-t-il seul ?            | Titre « Planning », bloc de réglage en tête                   | Phrase, trois chiffres, heures des créneaux                                    |
+| À décider, Bureau   | Un outil va-t-il me coûter ou couper ?           | Rien                                                          | Ligne par palier à 80 %, barre, date de plein, deux choix                      |
 
 ## Ce que livre 098
 
