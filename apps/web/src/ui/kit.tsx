@@ -20,7 +20,7 @@ export function Button({
   children,
   ...rest
 }: Readonly<{
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md';
   children: ReactNode;
   onClick?: () => void;

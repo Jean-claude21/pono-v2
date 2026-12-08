@@ -124,7 +124,7 @@ function PlanRing({ slots, job }: Readonly<{ slots: Slots; job: RunningJob | nul
         </text>
       </svg>
       <div className="rail-text">
-        <strong>{job || slots.active > 0 ? m.rail_agent_working() : m.rail_agent_idle()}</strong>
+        <strong>{job ? m.rail_agent_working() : m.rail_plan_title()}</strong>
         <span>
           {m.rail_plan_body({ active: String(slots.active), limit: String(slots.limit) })}
         </span>
@@ -227,6 +227,8 @@ function Frame({
   const { person, organization, isAdmin } = me.result.data;
   const slots = servers.result?.ok ? servers.result.data : null;
   const projects = projectsData.result?.ok ? projectsData.result.data.projects : [];
+  // The rail shows the projects worked on last (091): today's project is never below the fold.
+  const recent = [...projects].sort((a, b) => lastMove(b) - lastMove(a));
   const waiting = todo.result?.ok ? todo.result.data.items.length : undefined;
 
   const main: Item[] = [
@@ -318,7 +320,7 @@ function Frame({
         {projects.length > 0 && (
           <nav className="rail-projects" aria-label={m.rail_projects()}>
             <span className="rail-label rail-text">{m.rail_projects()}</span>
-            {projects.slice(0, PROJECTS_SHOWN).map((p) => (
+            {recent.slice(0, PROJECTS_SHOWN).map((p) => (
               <a
                 key={p.id}
                 href={`/projects/${p.id}`}
@@ -497,4 +499,9 @@ function Frame({
       <TaskDrawer projects={projects} />
     </div>
   );
+}
+
+/** When a project last moved: its last commit, or its last reading. */
+function lastMove(p: ProjectView): number {
+  return Math.max(Date.parse(p.lastCommitAt ?? '') || 0, Date.parse(p.refreshedAt ?? '') || 0);
 }

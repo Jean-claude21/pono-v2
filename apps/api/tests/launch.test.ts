@@ -139,4 +139,22 @@ describe('launching a project (phases 4 and 6)', () => {
     });
     expect((await taken.json()).error.code).toBe('launch.name_taken');
   });
+
+  it('answers the same project when a chat that gave up calls again with the same name (091)', async () => {
+    const cookie = await workshop();
+    const name = `f-${randomUUID().slice(0, 6)}`;
+    const launch = () =>
+      call(t, cookie, '/v1/launch', { method: 'POST', body: { template: 'blank', name } });
+    const first = await (await launch()).json();
+    const repositories = t.world.repositories.length;
+    const servers = t.world.servers.size;
+    const res = await launch();
+    expect(res.status).toBe(201);
+    const second = await res.json();
+    expect(second.projectId).toBe(first.projectId);
+    expect(second.server.id).toBe(first.server.id);
+    expect(second.next.length).toBeGreaterThan(0);
+    expect(t.world.repositories.length).toBe(repositories);
+    expect(t.world.servers.size).toBe(servers);
+  });
 });

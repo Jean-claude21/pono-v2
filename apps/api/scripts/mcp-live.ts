@@ -71,7 +71,9 @@ await client.connect(
 );
 type Content = { type: string; text?: string; data?: string; mimeType?: string };
 const tool = async (name: string, args: Record<string, unknown> = {}) => {
-  const res = (await client.callTool({ name, arguments: args })) as {
+  const res = (await client.callTool({ name, arguments: args }, undefined, {
+    timeout: 600_000,
+  })) as {
     content: Content[];
     isError?: boolean;
   };

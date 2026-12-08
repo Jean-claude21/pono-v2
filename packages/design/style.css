@@ -388,6 +388,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 /* ── Guarded release (002): attempts, guards, protection ─────────── */
 
 .topline-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.topline-actions { min-width: 0; max-width: 100%; }
 .topline:has(.topline-actions) { flex-wrap: wrap; }
 .topline:has(.topline-actions) > div:first-child { flex: 1 1 540px; min-width: 0; }
 .console .verdict[role="alertdialog"] { flex-wrap: wrap; }
