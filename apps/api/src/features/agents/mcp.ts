@@ -1738,7 +1738,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'launch_project',
     {
       description:
-        'Launches a project: a repository in the person’s account, its manifest, its brief (PRODUCT.md) and its server with the template’s skills. Always pass brief: a summary of the WHOLE conversation so far (who it is for, what it must do, tone and style, the content the person gave, what to avoid), not only the last message. The answer lists the next steps: follow them in order, the template is never left as it is. When the plan is full, the answer names the servers: ask which one to put to sleep, then call again with sleepServerId.',
+        'Launches a project: a repository in the person’s account, its manifest, its brief (PRODUCT.md) and its server with the template’s skills. Always pass brief: a summary of the WHOLE conversation so far (who it is for, what it must do, tone and style, the content the person gave, what to avoid), not only the last message. The answer lists the next steps: follow them in order, the template is never left as it is. When the plan is full, the answer names the servers: ask which one to put to sleep, then call again with sleepServerId. If the call times out, call it again with the same name: Pono answers the project it already launched, never a second one.',
       inputSchema: {
         template: z.string(),
         name: z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}$/),

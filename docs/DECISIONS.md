@@ -1836,3 +1836,18 @@ ligne qui l'attend.
   réel ; les assistants nommés restent ceux déjà essayés.
 - **`/health` ne touche pas la base**, `/health/db` oui.
 - **Le tour réel** suit la mise en production, sur l'accord de l'auteur.
+
+## D-097 — Ce que le vrai test a cassé (091)
+
+**Tranché le 2026-12-08.**
+
+- **Un vrai test précède chaque refonte d'écran** : un projet réel mené par un assistant avec les
+  vraies clés, puis chaque écran parcouru sur ordinateur et téléphone avec ce projet.
+- **Relancer ne crée jamais de doublon** : un lancement au même nom dans l'heure répond le projet
+  déjà lancé. Un client qui abandonne après 60 s peut réessayer sans risque.
+- **Aucun code interne à l'écran** : chaque erreur montrée a sa phrase ; sinon « le service ne
+  répond pas ».
+- **Un projet peut quitter Pono** : sandboxes rendus, projet retiré, dépôt et site intacts chez
+  leur propriétaire, geste au journal. Réservé à la personne, dans la console.
+- **Un état non lu n'est pas un état sain** : le chemin lit la production avant de dire
+  « Tout va bien ».

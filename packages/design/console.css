@@ -1326,6 +1326,7 @@ svg.path { display: block; width: 100%; min-width: 760px; height: auto; font-fam
 .more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 200px; display: grid; padding: 6px; background: var(--paper); border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); box-shadow: var(--shadow-float); }
 .more-menu a, .more-menu button { all: unset; cursor: pointer; padding: 8px 10px; border-radius: 4px; font-size: 14px; color: var(--ink); }
 .more-menu a:hover, .more-menu button:hover { background: var(--canvas-alt); }
+.more-menu button.danger { color: var(--failing); }
 .more-menu a:focus-visible, .more-menu button:focus-visible { outline: 2px solid var(--active); }
 @media (prefers-reduced-motion: reduce) { .fold > summary .icon, .project-tile { transition: none; } }
 
@@ -1990,7 +1991,10 @@ select.rule-number { width: auto; text-align: left; }
 .loop-row:first-child { border-top: 0; }
 .loop-sentence { margin: 0; max-width: 72ch; }
 .loop-sentence strong { font-weight: 500; }
-.loop-controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.loop-controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; min-width: 0; }
+.loop-controls > * { max-width: 100%; }
+.loop-row > * { min-width: 0; }
+.loop-controls > div { overflow-x: auto; scrollbar-width: none; }
 .loop-threshold { display: inline-flex; gap: 8px; align-items: center; color: var(--ink-soft); }
 .loop-threshold input { width: 76px; }
 
@@ -2007,6 +2011,8 @@ select.rule-number { width: auto; text-align: left; }
 .autonomy h2 { font-size: 16px; margin: 0 0 4px; }
 .autonomy ul { list-style: none; margin: 12px 0 0; padding: 0; }
 .autonomy li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hairline); }
+.autonomy li > :first-child { min-width: 0; flex: 1 1 auto; }
+.autonomy li > .btn, .autonomy li > a.btn { flex: none; }
 
 /* Import (085): what Pono understood under each repository; the bar to import the ones picked. */
 .import-understood { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 2px; }
@@ -2018,7 +2024,7 @@ select.rule-number { width: auto; text-align: left; }
 .signin-guide .how li::before { margin: 0; flex: none; }
 
 /* 088: the journal's filters, origin first, then the project. */
-.journal-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.journal-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .journal-filters select { font: inherit; font-size: 13px; height: 32px; padding: 0 10px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); }
 .three-lines li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .three-lines .three-value { font-variant-numeric: tabular-nums; font-weight: 500; }

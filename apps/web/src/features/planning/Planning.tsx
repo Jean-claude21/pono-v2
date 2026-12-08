@@ -264,9 +264,18 @@ export function Planning({ summaryHour }: Readonly<{ summaryHour: number | null 
           </a>
         </p>
       )}
-      {broken?.map((p) => (
-        <p key={p.id} className="notice">
-          {m.planning_project_error({ project: p.name, error: label('error', p.error!) })}
+      {groupByError(broken ?? []).map(([code, names]) => (
+        <p key={code} className="notice">
+          {m.planning_project_error({
+            project:
+              names.length > 3
+                ? m.names_and_more({
+                    names: names.slice(0, 3).join(', '),
+                    count: String(names.length - 3),
+                  })
+                : names.join(', '),
+            error: label('error', code),
+          })}
         </p>
       ))}
       {plan && plan.projects.length === 0 && <p className="notice">{m.planning_empty()}</p>}
@@ -715,4 +724,11 @@ function Milestones({
       )}
     </section>
   );
+}
+
+/** One notice per reason, naming its projects (091): sixteen lost repositories make one line. */
+function groupByError(projects: { name: string; error: string | null }[]): [string, string[]][] {
+  const by = new Map<string, string[]>();
+  for (const p of projects) if (p.error) by.set(p.error, [...(by.get(p.error) ?? []), p.name]);
+  return [...by];
 }

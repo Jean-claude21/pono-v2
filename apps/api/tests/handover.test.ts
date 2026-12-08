@@ -183,6 +183,16 @@ describe('handing the project to the client (036)', () => {
     });
     expect(bad.status).toBe(400);
   });
+
+  it('takes a project out of Pono: servers released, project gone, the gesture journaled (091)', async () => {
+    const p = await project();
+    const res = await call(t, p.cookie, `/v1/projects/${p.id}/remove`, { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect((await call(t, p.cookie, `/v1/projects/${p.id}`)).status).toBe(404);
+    const journal = await (await call(t, p.cookie, '/v1/journal')).json();
+    const removed = journal.lines.find((l: { action: string }) => l.action === 'project.removed');
+    expect(removed).toBeTruthy();
+  });
 });
 
 describe('the zip format (036)', () => {

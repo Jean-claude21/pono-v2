@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useApi } from '@/lib/api';
-import { ago, label } from '@/lib/labels';
+import { ago, label, money } from '@/lib/labels';
 import { Card } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
@@ -18,7 +18,13 @@ interface Step {
 interface PathView {
   steps: Step[];
   canRollBack: boolean;
-  verdict: 'release_waiting' | 'production_down' | 'release_not_live' | 'not_online' | 'all_good';
+  verdict:
+    | 'release_waiting'
+    | 'production_down'
+    | 'release_not_live'
+    | 'not_online'
+    | 'not_checked'
+    | 'all_good';
 }
 
 /** Where each step sits: its column, and its lane (the person's accounts above, Pono's below). */
@@ -64,6 +70,7 @@ const VERDICT: Record<PathView['verdict'], () => string> = {
   production_down: m.path_verdict_production_down,
   release_not_live: m.path_verdict_release_not_live,
   not_online: m.path_verdict_not_online,
+  not_checked: m.path_verdict_not_checked,
   all_good: m.path_verdict_all_good,
 };
 
@@ -78,9 +85,7 @@ function lines(s: Step): string[] {
     case 'sandbox':
       return [
         s.state === 'none' ? m.path_sandbox_none() : label('serverStatus', s.state),
-        typeof f.budgetMicros === 'number'
-          ? m.path_budget({ amount: (f.budgetMicros / 1_000_000).toFixed(2) })
-          : '',
+        typeof f.budgetMicros === 'number' ? m.path_budget({ amount: money(f.budgetMicros) }) : '',
       ].filter(Boolean);
     case 'code':
       return [m.path_branch({ branch: String(f.branch ?? 'dev') })];
@@ -99,6 +104,14 @@ function lines(s: Step): string[] {
       if (s.state !== 'none') return [label('found', s.state)];
       return f.connected === false ? [m.path_database_not_connected()] : [m.path_no_database()];
   }
+}
+
+const ELLIPSIS = '…';
+
+/** A line cut to its box with an ellipsis (091): SVG text does not wrap nor clip by itself. */
+function fit(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return text.slice(0, max - 1).trimEnd() + ELLIPSIS;
 }
 
 /** One step: its box, its icon, its name, its service and its facts. */
@@ -144,13 +157,13 @@ function Node({
         {TITLE[step.id]()}
       </text>
       <text className="path-service" x={12} y={56}>
-        {(step.service ?? '').slice(0, 22)}
+        {fit((step.service ?? '').split('/').at(-1) ?? '', 20)}
       </text>
       {lines(step)
         .slice(0, 2)
         .map((t, i) => (
           <text key={i} className="path-fact" x={12} y={78 + i * 17}>
-            {t.slice(0, 24)}
+            {fit(t, 21)}
           </text>
         ))}
     </g>

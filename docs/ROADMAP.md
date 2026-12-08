@@ -261,3 +261,14 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | F · Les boucles           | 081 à 084 | 081 fait : moteur de boucles, cinq boucles, quatre niveaux, Réglages → Règles → Boucles (D-087) ; 082 fait : workflow et déploiement en échec, erreurs, en tâches par les boucles (D-088 ; preuve réelle en attente) ; 083 fait : la mise en ligne surveillée une heure, retour arrière proposé ou fait seul (D-089 ; preuve réelle en attente) ; 084 fait : ventes de la semaine (Stripe, Chariow) et au plus trois propositions, notes de l'agent pour les consignes (D-090 ; preuve réelle en attente). Phase F terminée |
 | G · Entrée et chats       | 085 à 087 | 085 fait : dépôts compris, import multiple, choix des dépôts sur GitHub, « Pour que ça avance sans toi » (D-091 ; preuve chronométrée en attente) ; 086 fait (cartes, D-092 ; tours réels en attente) ; 087 fait : mise en ligne depuis un chat, coupée par défaut (D-093). Phase G terminée                                                                                                                                                                                                                                |
 | H · Finition et preuve    | 088 à 090 | 088 fait : journal avec l’origine et filtres, réglages en sections, consommation en trois lignes (D-094) ; 089 fait : menaces écrites avec leurs preuves, injection par ticket corrigée, architecture expliquée (D-095) ; 090 fait : mesures de la semaine, page publique à jour, /health sans base (D-096 ; tour réel après la mise en production)                                                                                                                                                                         |
+
+## Après le vrai test (091 à 093)
+
+> Décidé le 2026-12-08 après le vrai test de la console (D-097). Même cycle : une spec, une
+> branche, une PR vers `staging`.
+
+| Spec | But                                                          | État         |
+| ---- | ------------------------------------------------------------ | ------------ |
+| 091  | Corriger ce que le vrai test a cassé                         | fait (D-097) |
+| 092  | Outils et usages libres, avec consigne ; vrais logos         | à faire      |
+| 093  | Design system : composants forts, images, Réglages regroupés | à faire      |

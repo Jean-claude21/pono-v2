@@ -6,6 +6,7 @@ import { ProjectServices, SignalsCard } from '@/features/capabilities/Uses';
 import { ErrorsLink } from '@/features/capabilities/ErrorsLink';
 import { InstructionsCard } from '@/features/rules/Rules';
 import { ProjectPath } from '@/features/projects/ProjectPath';
+import { RemoveProject } from '@/features/projects/RemoveProject';
 import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
@@ -73,6 +74,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
   const [busy, setBusy] = useState(false);
   const [keysMade, setKeysMade] = useState(0);
   const [onlineNote, setOnlineNote] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [tab, setTab] = useState<Tab>(() =>
     typeof window === 'undefined'
       ? 'overview'
@@ -189,8 +191,17 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
                   {m.project_refresh()}
                 </button>
                 <a href={`/projects/${id}/handover`}>{m.handover_open()}</a>
+                <button type="button" className="danger" onClick={() => setRemoving(true)}>
+                  {m.project_remove()}
+                </button>
               </div>
             </details>
+            <RemoveProject
+              projectId={id}
+              name={project.name}
+              open={removing}
+              onOpenChange={setRemoving}
+            />
           </>
         }
       />

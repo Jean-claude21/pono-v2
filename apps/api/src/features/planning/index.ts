@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
+import { ProviderError } from '../../platform/http.js';
 import type { ProjectsDeps } from '../projects/index.js';
 import { codeHost, listTasks, todayOf, type TaskView } from '../tasks/index.js';
 import { listWindows, type PauseView, type WindowView } from '../windows/index.js';
@@ -69,7 +70,7 @@ export async function planningView(deps: ProjectsDeps, actor: Actor): Promise<Pl
   try {
     host = await codeHost(deps, actor);
   } catch (e) {
-    hostError = e instanceof AppError ? e.code : 'internal';
+    hostError = planningError(e);
   }
   const per = await Promise.all(
     base.projects.map(async (p) => {
@@ -81,7 +82,7 @@ export async function planningView(deps: ProjectsDeps, actor: Actor): Promise<Pl
         ]);
         return { p, tasks, milestones, error: null };
       } catch (e) {
-        return { p, tasks: [], milestones: [], error: e instanceof AppError ? e.code : 'internal' };
+        return { p, tasks: [], milestones: [], error: planningError(e) };
       }
     }),
   );
@@ -116,4 +117,13 @@ export function planningRoutes(deps: ProjectsDeps): Hono<AppEnv> {
   return new Hono<AppEnv>().get('/planning', async (c) =>
     c.json(await planningView(deps, c.var.actor)),
   );
+}
+
+/** Why one project's plan could not be read, in a code the console words (091): never « internal ». */
+export function planningError(e: unknown): string {
+  if (e instanceof AppError) return e.code;
+  if (e instanceof ProviderError)
+    return e.status === 404 ? 'repository.missing' : 'provider.unavailable';
+  console.error('planning', e);
+  return 'provider.unavailable';
 }
