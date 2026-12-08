@@ -1832,5 +1832,15 @@
   "autonomy_window_todo": "Choose a window: the night, the weekend, or now",
   "autonomy_tools": "{count} tool(s) connected besides GitHub",
   "autonomy_tools_todo": "Connect your tools: hosting, database, errors",
-  "autonomy_set": "Set"
+  "autonomy_set": "Set",
+  "connect_other": "Other",
+  "connect_vscode_1": "With GitHub Copilot in VS Code: add this to .vscode/mcp.json (or « MCP: Add Server » → HTTP):",
+  "connect_vscode_2": "VS Code opens the sign-in to Pono: accept, it is your account.",
+  "connect_vscode_3": "In Copilot's Agent mode, ask « What is waiting for me in Pono? ».",
+  "connect_cursor_1": "In Cursor: Settings → MCP → Add, or in ~/.cursor/mcp.json:",
+  "connect_cursor_2": "Cursor opens the sign-in to Pono: accept, it is your account.",
+  "connect_cursor_3": "In Cursor's chat, ask « Show me my Pono desk ».",
+  "connect_other_1": "In your assistant's MCP settings, add a remote (HTTP) server at this address:",
+  "connect_other_2": "If it can sign in (OAuth), it sends you to Pono to accept. Otherwise create a key as for Codex and send it in the « Authorization: Bearer » header.",
+  "connect_other_3": "Ask it « What is waiting for me in Pono? »: without cards, it reads the same text."
 }

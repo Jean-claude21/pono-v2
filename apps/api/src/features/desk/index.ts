@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import type { AppEnv } from '../../platform/context.js';
+import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization, type Pool } from '../../platform/db.js';
 import type { Catalog } from '../catalog/index.js';
 import { readJournal } from '../journal/index.js';
@@ -13,48 +13,54 @@ import { usageView } from '../usage/index.js';
  * whats_waiting), what happened while the person was away, the projects, the people's recent
  * gestures and the month. Read from the database only: no provider is asked.
  */
-export function deskRoutes(deps: { pool: Pool; catalog: Catalog; now: () => Date }): Hono<AppEnv> {
-  return new Hono<AppEnv>().get('/desk', async (c) => {
-    const actor = c.var.actor;
-    const waiting = await decisions(deps, actor);
-    const rest = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-      const projects = (
-        await client.query<{
-          id: string;
-          name: string;
-          state: string;
-          production_url: string | null;
-          last_commit_at: Date | null;
-        }>(
-          'SELECT id, name, state, production_url, last_commit_at FROM projects ORDER BY last_commit_at DESC NULLS LAST',
-        )
-      ).rows.map((p) => ({
-        id: p.id,
-        name: p.name,
-        state: p.state,
-        productionUrl: p.production_url,
-        lastCommitAt: p.last_commit_at?.toISOString() ?? null,
-      }));
-      const names = new Map(projects.map((p) => [p.id, p.name]));
-      const activity = (await readJournal(client, { limit: 60 }))
-        .filter((l) => l.channel !== 'system')
-        .slice(0, 8)
-        .map((l) => ({ ...l, project: l.projectId ? (names.get(l.projectId) ?? null) : null }));
-      const away = await nightReport(client, new Date(deps.now().getTime() - 24 * 3_600_000));
-      const usage = await usageView(client);
-      // 074: the month's sandbox minutes, for the « Ce mois » tile.
-      const minutes = (await minutesView(client, deps.now())).minutes;
-      // 085: « Pour que ça avance sans toi » — a sandbox to work in, a window, the tools.
-      const autonomy = (
-        await client.query<{ sandbox: boolean; window: boolean; tools: number }>(
-          `SELECT EXISTS (SELECT 1 FROM project_servers WHERE status <> 'released') AS sandbox,
+type DeskDeps = { pool: Pool; catalog: Catalog; now: () => Date };
+
+export type DeskView = Awaited<ReturnType<typeof deskView>>;
+
+/** The desk's facts, for the console and for the chat's show_desk (086). */
+export async function deskView(deps: DeskDeps, actor: Actor) {
+  const waiting = await decisions(deps, actor);
+  const rest = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const projects = (
+      await client.query<{
+        id: string;
+        name: string;
+        state: string;
+        production_url: string | null;
+        last_commit_at: Date | null;
+      }>(
+        'SELECT id, name, state, production_url, last_commit_at FROM projects ORDER BY last_commit_at DESC NULLS LAST',
+      )
+    ).rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      state: p.state,
+      productionUrl: p.production_url,
+      lastCommitAt: p.last_commit_at?.toISOString() ?? null,
+    }));
+    const names = new Map(projects.map((p) => [p.id, p.name]));
+    const activity = (await readJournal(client, { limit: 60 }))
+      .filter((l) => l.channel !== 'system')
+      .slice(0, 8)
+      .map((l) => ({ ...l, project: l.projectId ? (names.get(l.projectId) ?? null) : null }));
+    const away = await nightReport(client, new Date(deps.now().getTime() - 24 * 3_600_000));
+    const usage = await usageView(client);
+    // 074: the month's sandbox minutes, for the « Ce mois » tile.
+    const minutes = (await minutesView(client, deps.now())).minutes;
+    // 085: « Pour que ça avance sans toi » — a sandbox to work in, a window, the tools.
+    const autonomy = (
+      await client.query<{ sandbox: boolean; window: boolean; tools: number }>(
+        `SELECT EXISTS (SELECT 1 FROM project_servers WHERE status <> 'released') AS sandbox,
                   EXISTS (SELECT 1 FROM windows WHERE enabled) AS window,
                   (SELECT count(*)::int FROM connections
                      WHERE status = 'active' AND kind <> 'code_host') AS tools`,
-        )
-      ).rows[0]!;
-      return { projects, activity, away, monthMicros: usage.total.totalMicros, minutes, autonomy };
-    });
-    return c.json({ decisions: waiting, ...rest });
+      )
+    ).rows[0]!;
+    return { projects, activity, away, monthMicros: usage.total.totalMicros, minutes, autonomy };
   });
+  return { decisions: waiting, ...rest };
+}
+
+export function deskRoutes(deps: DeskDeps): Hono<AppEnv> {
+  return new Hono<AppEnv>().get('/desk', async (c) => c.json(await deskView(deps, c.var.actor)));
 }

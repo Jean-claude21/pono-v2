@@ -75,6 +75,18 @@ import {
 } from '../servers/index.js';
 import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
+import { deskView } from '../desk/index.js';
+import { planningView } from '../planning/index.js';
+import {
+  CARD_VIEW_HTML,
+  CARD_VIEW_URI,
+  CARD_VIEW_URI_OPENAI,
+  decisionsCard,
+  deskCard,
+  planningCard,
+  taskCard,
+  type Card,
+} from './cards.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { toolLines, toolsFor } from '../tools/index.js';
 import {
@@ -217,6 +229,25 @@ type Text = { content: { type: 'text'; text: string }[]; isError?: boolean };
 function json(value: unknown): Text {
   return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
 }
+
+/**
+ * A tool's answer with its card (086): the card for hosts that draw apps, the same facts as text for
+ * every other assistant.
+ */
+async function carded(work: () => Promise<Record<string, unknown> & { card: Card }>) {
+  try {
+    const value = await work();
+    return { structuredContent: value, ...json(value) };
+  } catch (error) {
+    return guard(() => Promise.reject(error));
+  }
+}
+/** A fresh object per tool: the SDK may adjust a tool's `_meta` in place. */
+const cardMeta = () => ({
+  ui: { resourceUri: CARD_VIEW_URI },
+  'ui/resourceUri': CARD_VIEW_URI,
+  'openai/outputTemplate': CARD_VIEW_URI_OPENAI,
+});
 
 /** The console's address, for the links an agent gives the person (set once, at start). */
 let publicBase = '';
@@ -1068,9 +1099,10 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       description:
         "What waits for the person now, as the console shows it on Home: a release to approve, a production that does not serve its release, a rollback, a missing key, an outdated connector, a usage alert. Call it when the person asks « where am I? » or « what's waiting? », then relay every item, its say sentence and its link: a missing key or an outdated connector waits for the person as much as a decision. Nothing waiting: say so in one sentence.",
       annotations: read,
+      _meta: cardMeta(),
     },
     async () =>
-      guard(async () => {
+      carded(async () => {
         const items = await todo({ pool: deps.pool, catalog: deps.catalog, now: deps.now }, actor);
         const alerts = (
           await withOrganization(deps.pool, actor.organizationId, usageView)
@@ -1084,6 +1116,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           items: items.map((i) => ({ ...i, say: sayItem(i), href: `${deps.publicUrl}${i.href}` })),
           alerts,
           calm: count === 0,
+          card: decisionsCard(items, deps.publicUrl),
         };
       }),
   );
@@ -1446,9 +1479,10 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         "One task in full, for the person to decide without opening the code host: its state, criteria, the agent's report (done, doubts, not done), Pono's checks, the files its last commit changed with their diff, its history, and while an agent Pono launched works on it, its last steps (live). Show it when they ask about a task or before they decide; then decide_task with their words.",
       inputSchema: { projectId: z.string(), number: z.number().int().positive() },
       annotations: read,
+      _meta: cardMeta(),
     },
     async ({ projectId, number }) =>
-      guard(async () => {
+      carded(async () => {
         const { task, events, changes, usage } = await taskDetail(deps, actor, projectId, number);
         // 073: while Pono's launch runs, what the agent does now, read from the sandbox.
         const live =
@@ -1491,6 +1525,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             task.state === 'to_decide'
               ? 'Summarise for the person: what was done, the doubts, the checks; then ask: accept, send back with a word, or later.'
               : 'Tell the person where the task stands.',
+          card: taskCard(task, deps.publicUrl),
         };
       }),
   );
@@ -1845,6 +1880,74 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         ],
       }),
     );
+  // 086: one card view for the desk, what waits, a task and the plan.
+  for (const [name, uri] of [
+    ['card', CARD_VIEW_URI],
+    ['card-openai', CARD_VIEW_URI_OPENAI],
+  ] as const)
+    server.registerResource(
+      name,
+      uri,
+      { mimeType: uri.includes('skybridge') ? SKYBRIDGE_MIME : APP_MIME },
+      async () => ({
+        contents: [
+          {
+            uri,
+            mimeType: uri.includes('skybridge') ? SKYBRIDGE_MIME : APP_MIME,
+            text: CARD_VIEW_HTML,
+          },
+        ],
+      }),
+    );
+  server.registerTool(
+    'show_desk',
+    {
+      description:
+        "The person's desk, as the console's home shows it (086): what waits for their decision (with Accept and Later on a task done), what the agent did while they were away, each project's state, and what is missing for the work to go on without them. Use it when they open the conversation or ask « how is it going? ». Relay the lines; the card's buttons act only for them.",
+      annotations: read,
+      _meta: cardMeta(),
+    },
+    async () =>
+      carded(async () => {
+        const d = await deskView({ pool: deps.pool, catalog: deps.catalog, now: deps.now }, actor);
+        return {
+          decisions: d.decisions.map((i) => ({ ...i, say: sayItem(i) })),
+          away: d.away,
+          projects: d.projects,
+          autonomy: d.autonomy,
+          card: deskCard(d, deps.publicUrl),
+        };
+      }),
+  );
+  server.registerTool(
+    'show_planning',
+    {
+      description:
+        "The plan (086): the tasks dated in the next seven days, what the agent takes next, the work windows and the pauses, in the person's time zone. Use it when they ask what is planned; to move a task use plan_task, to change a window set_window, with their words.",
+      annotations: read,
+      _meta: cardMeta(),
+    },
+    async () =>
+      carded(async () => {
+        const p = await planningView(deps, actor);
+        return {
+          today: p.today,
+          timezone: p.timezone,
+          tasks: p.tasks.map((t) => ({
+            projectId: t.projectId,
+            project: t.project,
+            number: t.number,
+            ref: t.ref,
+            title: t.title,
+            state: t.state,
+            plan: t.plan,
+          })),
+          windows: p.windows,
+          pauses: p.pauses,
+          card: planningCard(p, deps.publicUrl),
+        };
+      }),
+  );
   server.registerTool(
     'show_site',
     {
@@ -1930,7 +2033,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-07T22:20:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-08T02:50:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

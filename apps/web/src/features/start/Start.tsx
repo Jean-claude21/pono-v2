@@ -39,12 +39,16 @@ export function CopyField({ value, label }: Readonly<{ value: string; label?: st
   );
 }
 
-type Client = 'claude' | 'chatgpt' | 'claude-code' | 'codex';
+type Client = 'claude' | 'chatgpt' | 'claude-code' | 'codex' | 'vscode' | 'cursor' | 'other';
 const CLIENTS: readonly { id: Client; name: string }[] = [
   { id: 'claude', name: 'Claude' },
   { id: 'chatgpt', name: 'ChatGPT' },
   { id: 'claude-code', name: nameOf('claude-code') },
   { id: 'codex', name: nameOf('codex') },
+  // 086: GitHub Copilot in VS Code, Cursor, and any assistant that speaks MCP.
+  { id: 'vscode', name: nameOf('vscode') },
+  { id: 'cursor', name: nameOf('cursor') },
+  { id: 'other', name: m.connect_other() },
 ];
 
 /**
@@ -113,6 +117,48 @@ export function ConnectAgent() {
             value={`[mcp_servers.pono]\nurl = "${url}"\nbearer_token_env_var = "PONO_TOKEN"`}
           />
         </li>
+      </ol>
+    ),
+    vscode: (
+      <ol className="how">
+        <li>
+          {m.connect_vscode_1()}
+          <CopyField
+            value={`{
+  "servers": {
+    "pono": { "type": "http", "url": "${url}" }
+  }
+}`}
+          />
+        </li>
+        <li>{m.connect_vscode_2()}</li>
+        <li>{m.connect_vscode_3()}</li>
+      </ol>
+    ),
+    cursor: (
+      <ol className="how">
+        <li>
+          {m.connect_cursor_1()}
+          <CopyField
+            value={`{
+  "mcpServers": {
+    "pono": { "url": "${url}" }
+  }
+}`}
+          />
+        </li>
+        <li>{m.connect_cursor_2()}</li>
+        <li>{m.connect_cursor_3()}</li>
+      </ol>
+    ),
+    other: (
+      <ol className="how">
+        <li>
+          {m.connect_other_1()}
+          <CopyField value={url} label={m.connect_address()} />
+        </li>
+        <li>{m.connect_other_2()}</li>
+        <li>{m.connect_other_3()}</li>
       </ol>
     ),
   };

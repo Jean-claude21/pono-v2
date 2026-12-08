@@ -1770,3 +1770,16 @@ outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
 - **« Pour que ça avance sans toi »** au Bureau : un sandbox pour l'agent, un créneau, des outils ;
   chacun dit où le régler, la carte part quand tout y est.
 - **Preuve réelle en attente** : un compte GitHub neuf, chronométré jusqu'au Bureau.
+
+## D-092 — Chaque geste dans chaque chat (086)
+
+**Tranché le 2026-12-08.** Le Bureau, À décider, la tâche et le planning se voient et se décident
+dans le chat.
+
+- **Texte et carte ensemble** : chaque outil rend tout en texte ; la carte (MCP Apps, ou le modèle
+  de ChatGPT) s'ajoute quand l'hôte sait l'afficher. Rien ne dépend d'elle.
+- **Une seule vue**, autonome, sans réseau propre : ses boutons appellent les outils MCP existants
+  par l'hôte, avec les droits du jeton de l'assistant.
+- **Un seul calcul** : les cartes lisent les mêmes fonctions que la console.
+- **Deux outils de plus** (`show_desk`, `show_planning`) ; le budget passe à 63.
+- **Preuve réelle en attente** : le parcours dans quatre assistants.

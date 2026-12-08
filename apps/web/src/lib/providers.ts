@@ -21,6 +21,7 @@ const NAMES: Record<string, string> = {
   moneroo: 'Moneroo',
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  vscode: 'VS Code',
   cursor: 'Cursor',
 };
 
