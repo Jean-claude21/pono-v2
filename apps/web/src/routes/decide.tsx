@@ -98,12 +98,19 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
     onChanged();
   };
   // 081: a loop proposes a task from a signal; the person makes it, or lets it go this time.
-  const loop = async (gesture: 'task' | 'dismiss') => {
+  // 083: the « after » loop proposes going back to the previous version instead.
+  const loop = async (gesture: 'task' | 'rollback' | 'dismiss') => {
     setBusy(true);
     const r = await api(`/v1/loops/signals/${d.signal}/${gesture}`, { method: 'POST' });
     setBusy(false);
     if (!r.ok) return toast(label('error', r.error.code));
-    toast(gesture === 'task' ? m.decide_loop_made() : m.decide_loop_dismissed());
+    toast(
+      gesture === 'task'
+        ? m.decide_loop_made()
+        : gesture === 'rollback'
+          ? m.decide_loop_rolled_back()
+          : m.decide_loop_dismissed(),
+    );
     onChanged();
   };
   return (
@@ -116,7 +123,11 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
           {item.projectName}
         </a>
       )}
-      <p className="soft">{WHY[item.kind]()}</p>
+      <p className="soft">
+        {item.kind === 'loop_proposal' && d.action === 'rollback'
+          ? m.decide_why_loop_rollback()
+          : WHY[item.kind]()}
+      </p>
       {item.kind === 'outside_proposal' && (
         <section className="drawer-note">
           <h3>{m.decide_outside_arguments()}</h3>
@@ -172,7 +183,11 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
             </>
           ) : item.kind === 'loop_proposal' ? (
             <>
-              <Button variant="primary" onClick={() => void loop('task')} disabled={busy}>
+              <Button
+                variant="primary"
+                onClick={() => void loop(d.action === 'rollback' ? 'rollback' : 'task')}
+                disabled={busy}
+              >
                 {action}
               </Button>
               <Button onClick={() => void loop('dismiss')} disabled={busy}>

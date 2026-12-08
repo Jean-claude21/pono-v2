@@ -79,6 +79,7 @@ describe('loop engine (081)', () => {
       'visits_drop',
       'error',
       'ci_failed',
+      'post_release',
     ]);
     expect(loops.every((l) => l.level === 'observe')).toBe(true);
     expect(loops.find((l) => l.id === 'visits_drop')!.threshold).toMatchObject({

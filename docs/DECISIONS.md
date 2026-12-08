@@ -1709,3 +1709,26 @@ outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
 - **Preuve réelle en attente** : une erreur plantée dans un projet de test, faite dans le créneau
   suivant et acceptée, demande un agent avec crédit et un suivi d'erreurs réel. Les tests suivent
   toute la chaîne avec les vrais formats de GitHub et de GlitchTip.
+
+## D-089 — Après la mise en ligne (083)
+
+**Tranché le 2026-12-08.** La mise en ligne est surveillée une heure, par le moteur de boucles.
+
+- **Une boucle de plus, « Après la mise en ligne »**, la première dont l'action n'est pas une tâche
+  mais un retour arrière. C'est la seule où « Agir seul » est offert : la mise en ligne suivante
+  défait le retour arrière (D-087).
+- **Ce qui est regardé** : la dernière mise en ligne fusionnée de chaque projet, pendant une heure ;
+  la production qui ne répond plus, ou une erreur ouverte vue pour la première fois après la
+  fusion. Lu au cycle horaire existant, après la relecture des projets : aucune lecture de plus.
+- **Les niveaux** : Observer ne fait rien de plus qu'avant (pas de signal en double) ; Proposer
+  ouvre un signal `release_broken` qui arrive dans À décider avec « Revenir à la version
+  précédente » ; Agir dans un créneau revient en arrière si un créneau est ouvert ; Agir seul
+  revient en arrière tout de suite.
+- **D-006 mode 2 gardé** : une mise en ligne fusionnée par Pono seul en mode automatique revient
+  en arrière seule quand la production ne répond plus, quel que soit le niveau.
+- **Une fois** : un retour arrière (de Pono ou de la personne) dans l'heure arrête la surveillance
+  de cette mise en ligne et ferme son signal. Le journal dit la raison (`production_down` ou
+  `new_errors`).
+- **Preuve réelle en attente** : une version cassée exprès sur un vrai hébergeur touche une
+  production ; elle se fera sur un projet de test avec l'accord de l'auteur. Les tests suivent la
+  chaîne entière avec le faux hébergeur.

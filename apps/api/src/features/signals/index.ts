@@ -20,7 +20,8 @@ export type SignalKind =
   | 'dependency'
   | 'task'
   | 'external'
-  | 'ci_failed';
+  | 'ci_failed'
+  | 'release_broken';
 export type SignalLevel = 'info' | 'warn' | 'bad';
 
 export interface NewSignal {

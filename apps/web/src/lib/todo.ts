@@ -119,6 +119,12 @@ export function say(item: TodoItem): { what: string; action: string } {
         action: m.todo_action_approve(),
       };
     case 'loop_proposal':
+      // 083: the « after » loop proposes a rollback, not a task.
+      if (item.detail.action === 'rollback')
+        return {
+          what: m.todo_loop_rollback({ project, number: String(item.detail.release ?? '') }),
+          action: m.todo_action_roll_back(),
+        };
       return {
         what: m.todo_loop_proposal({ project, title: String(item.detail.title ?? '') }),
         action: m.todo_action_make_task(),

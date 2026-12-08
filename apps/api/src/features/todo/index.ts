@@ -250,7 +250,14 @@ export async function todo(
         kind: 'loop_proposal',
         projectId: x.projectId,
         projectName: x.projectName,
-        detail: { signal: x.signal, loop: x.loop, title: x.title, occurrences: x.occurrences },
+        detail: {
+          signal: x.signal,
+          loop: x.loop,
+          action: x.action,
+          release: x.release,
+          title: x.title,
+          occurrences: x.occurrences,
+        },
         href: '/decide',
       });
 

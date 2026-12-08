@@ -6,6 +6,9 @@ import { withOrganization, type Client } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
+import { loopSettings } from '../loops/index.js';
+import { raiseSignal, resolveSignal } from '../signals/index.js';
+import { windowGate } from '../windows/index.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import type { CodeHost, Hosting } from '../projects/ports.js';
 import {
@@ -637,16 +640,22 @@ export async function rollbackProduction(
     throw error;
   }
   const commit = back?.commitSha?.slice(0, 7) ?? null;
-  await withOrganization(deps.pool, actor.organizationId, (client) =>
-    record(client, {
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    await record(client, {
       organizationId: actor.organizationId,
       projectId,
       action: 'release.rolled_back',
       actorPerson: actor.personId,
       channel: actor.channel,
       detail: commit ? { commit } : {},
-    }),
-  );
+    });
+    // The « after » loop's signal (083) is answered: the broken release is no longer online.
+    await client.query(
+      `UPDATE signals SET resolved_at = now()
+       WHERE project_id = $1 AND kind = 'release_broken' AND resolved_at IS NULL`,
+      [projectId],
+    );
+  });
   return { commit };
 }
 
@@ -741,33 +750,79 @@ export async function requestRollback(
 /** How long a proposal asked by a person or an agent waits for its preview before refusing. */
 export const PREVIEW_WAIT_MS = 45_000;
 
-/** How long after an automatic merge Pono watches production and rolls back by itself. */
+/** How long after a merge Pono watches production, and may roll back (083: the « after » loop). */
 export const AUTO_ROLLBACK_WINDOW_MS = 60 * 60 * 1000;
 
+/** Why a release looks broken in the hour after its merge. */
+type BrokenReason = 'production_down' | 'new_errors';
+
 /**
- * D-006, mode 2: after Pono merged a change by itself, if production stops answering, Pono puts the
- * previous deployment back, once, and says so. Never after a person's own merge, never in `ask`.
- * Run by Pono's periodic task, after the projects are read again.
+ * The « after going live » loop (083, D-089; D-006 mode 2 before it). In the hour after a merge,
+ * Pono watches production: it stops answering, or errors appear that were not there before. That
+ * opens one signal per release. Then the loop's level decides: « observe » shows it, « propose »
+ * asks the person to roll back, « act in a window » rolls back while a work window is open, « act
+ * alone » rolls back at once. A merge Pono made by itself in the `auto` mode keeps rolling back
+ * alone, as before the loop. At « observe » nothing more than before. Once per release, never a person's own merge unless the person chose
+ * to let the loop act. Run by Pono's hourly task, after the projects are read again.
  */
 export async function autoRollback(deps: ProjectsDeps, actor: Actor): Promise<string[]> {
   if (actor.channel !== 'system') throw new AppError('release.person_only', 403, 'Pono only.');
-  const candidates = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    const { rows } = await client.query<ProjectRow & { release_id: string; number: number }>(
-      `SELECT p.id, p.repository, p.default_branch, p.hosting_provider, p.hosting_ref, p.release_mode,
-         p.release_mode_until, r.id AS release_id, r.number
+  const now = deps.now();
+  const plan = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rows } = await client.query<
+      ProjectRow & {
+        name: string;
+        release_id: string;
+        number: number;
+        by_pono: boolean;
+        down: boolean;
+        errors: number;
+      }
+    >(
+      `SELECT DISTINCT ON (p.id) p.id, p.name, p.repository, p.default_branch, p.hosting_provider,
+         p.hosting_ref, p.release_mode, p.release_mode_until, r.id AS release_id, r.number,
+         (r.decided_by IS NULL) AS by_pono, (p.link_status = 'down') AS down,
+         (SELECT count(*)::int FROM signals s WHERE s.project_id = p.id AND s.kind = 'error'
+            AND s.resolved_at IS NULL AND s.first_seen >= r.decided_at) AS errors
        FROM projects p JOIN releases r ON r.project_id = p.id
-       WHERE p.link_status = 'down' AND r.status = 'merged' AND r.decided_by IS NULL
-         AND r.decided_at >= now() - make_interval(secs => $1)
+       WHERE r.status = 'merged' AND r.decided_at >= $1::timestamptz - make_interval(secs => $2)
          AND NOT EXISTS (SELECT 1 FROM journal j WHERE j.project_id = p.id
-           AND j.action = 'release.auto_rolled_back' AND j.created_at >= r.decided_at)
-       ORDER BY r.decided_at DESC`,
-      [AUTO_ROLLBACK_WINDOW_MS / 1000],
+           AND j.action IN ('release.auto_rolled_back', 'release.rolled_back')
+           AND j.created_at >= r.decided_at)
+       ORDER BY p.id, r.decided_at DESC`,
+      [now, AUTO_ROLLBACK_WINDOW_MS / 1000],
     );
-    return rows;
+    const level = (await loopSettings(client)).get('post_release')?.level ?? 'observe';
+    const gate = level === 'act_window' ? await windowGate(client, now) : null;
+    const broken: ((typeof rows)[number] & { reason: BrokenReason; act: boolean })[] = [];
+    for (const r of rows) {
+      if (!r.down && r.errors === 0) continue;
+      const reason: BrokenReason = r.down ? 'production_down' : 'new_errors';
+      // At « observe » the loop adds nothing: production down and errors are already signals
+      // where the person lets them signal (D-063, D-069).
+      if (level !== 'observe')
+        await raiseSignal(client, {
+          organizationId: actor.organizationId,
+          projectId: r.id,
+          source: 'pono',
+          kind: 'release_broken',
+          fingerprint: `release_broken:${r.release_id}`,
+          title: `${r.name}: release #${r.number} broke production`,
+          level: 'bad',
+          detail: { release: r.number, reason, errors: r.errors },
+        });
+      const legacy = r.by_pono && reason === 'production_down' && modeInForce(r, now) === 'auto';
+      const act =
+        legacy ||
+        level === 'act_alone' ||
+        (level === 'act_window' && gate !== null && !gate.free && Boolean(gate.window));
+      broken.push({ ...r, reason, act });
+    }
+    return broken;
   });
   const done: string[] = [];
-  for (const p of candidates) {
-    if (done.includes(p.id) || modeInForce(p, deps.now()) !== 'auto') continue;
+  for (const p of plan) {
+    if (!p.act) continue;
     const { hosting, hostingCred } = await tools(deps, actor, p).catch(() => ({
       hosting: null,
       hostingCred: null,
@@ -781,15 +836,16 @@ export async function autoRollback(deps: ProjectsDeps, actor: Actor): Promise<st
         action: 'release.auto_rolled_back',
         actorPerson: null,
         channel: 'system',
-        detail: { number: p.number, reason: 'production_down' },
+        detail: { number: p.number, reason: p.reason },
       });
+      await resolveSignal(client, `release_broken:${p.release_id}`);
       await client.query(
         `INSERT INTO alerts (organization_id, key, kind, level, detail) VALUES ($1, $2, 'release', 'bad', $3)
          ON CONFLICT (organization_id, key) WHERE resolved_at IS NULL DO UPDATE SET detail = excluded.detail`,
         [
           actor.organizationId,
           `rolled-back:${p.id}`,
-          { projectId: p.id, number: p.number, reason: 'production_down' },
+          { projectId: p.id, number: p.number, reason: p.reason },
         ],
       );
     });
