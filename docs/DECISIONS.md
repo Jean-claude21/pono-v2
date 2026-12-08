@@ -1851,3 +1851,14 @@ ligne qui l'attend.
   leur propriétaire, geste au journal. Réservé à la personne, dans la console.
 - **Un état non lu n'est pas un état sain** : le chemin lit la production avant de dire
   « Tout va bien ».
+
+## D-098 — Outils et usages libres, vrais logos (092)
+
+**Tranché le 2026-12-08.**
+
+- **L'usage est libre** : la personne nomme le sien ; les huit usages connus deviennent des
+  suggestions. Un usage se range sous un nom court, son libellé est celui de la personne.
+- **Une consigne par outil**, écrite par la personne, lue par l'agent avec l'outil, dans la fiche
+  de tâche et `get_capabilities`. Elle tient sur une ligne et n'ouvre jamais de section.
+- **Un outil se reconnaît à son logo** : marques de Simple Icons (CC0) et celles déjà en place ;
+  sinon l'initiale sur sa teinte. Le nom s'écrit comme la marque l'écrit.

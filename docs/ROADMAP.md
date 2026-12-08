@@ -270,5 +270,5 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | Spec | But                                                          | État         |
 | ---- | ------------------------------------------------------------ | ------------ |
 | 091  | Corriger ce que le vrai test a cassé                         | fait (D-097) |
-| 092  | Outils et usages libres, avec consigne ; vrais logos         | à faire      |
+| 092  | Outils et usages libres, avec consigne ; vrais logos         | fait (D-098) |
 | 093  | Design system : composants forts, images, Réglages regroupés | à faire      |

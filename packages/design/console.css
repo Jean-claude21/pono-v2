@@ -1243,6 +1243,7 @@ svg.path { display: block; width: 100%; min-width: 760px; height: auto; font-fam
 .path-icon path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .path-title { font-size: 15px; font-weight: 600; fill: var(--ink); }
 .path-service { font-family: var(--mono); font-size: 11px; fill: var(--ink-soft); }
+.path-brand { font-family: var(--sans); font-size: 12.5px; font-weight: 500; fill: var(--ink); }
 .path-fact { font-size: 12px; fill: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .path-dot { fill: var(--idle); }
 .tone-healthy .path-dot { fill: var(--healthy); }
@@ -1918,18 +1919,34 @@ select.rule-number { width: auto; text-align: left; }
 .uses { list-style: none; margin: 0; padding: 0; }
 .use-row { padding: 10px 0; border-top: 1px solid var(--hairline); display: grid; gap: 6px; }
 .use-row:first-child { border-top: 0; }
-.use-main { display: grid; grid-template-columns: 200px minmax(0, 260px) 1fr auto; gap: 12px; align-items: center; }
-.use-main label { font-size: 14px; font-weight: 500; }
-.use-main input, .use-add input, .use-add select { height: 32px; padding: 0 10px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: 13.5px var(--sans); }
-.use-main input:focus-visible, .use-add input:focus-visible, .use-add select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
-.use-main input::placeholder, .use-add input::placeholder { color: var(--ink-mute); }
-.use-exceptions { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 212px; }
-.use-exception { display: inline-flex; align-items: center; gap: 6px; padding: 2px 2px 2px 9px; border: 1px solid var(--hairline); border-radius: var(--r-full); font-size: 12.5px; color: var(--ink-soft); background: var(--paper-2); }
+.use-row { grid-template-columns: 200px minmax(0, 1fr); column-gap: 12px; align-items: start; }
+.use-name { font-size: 14px; font-weight: 500; padding-top: 3px; }
+.use-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.use-note { order: 3; flex-basis: 100%; margin: 0; padding-left: 10px; border-left: 2px solid var(--hairline-strong); font-size: 13px; color: var(--ink-soft); max-width: 70ch; }
+.use-edit-btn { background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink-mute); }
+.use-edit-btn:hover { color: var(--accent); }
+.use-edit { display: grid; gap: 10px; min-width: 0; }
+.use-edit input, .use-add select, .use-edit textarea { height: 34px; padding: 0 10px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: 13.5px var(--sans); min-width: 0; }
+.use-edit textarea { height: auto; padding: 8px 10px; resize: vertical; width: 100%; }
+.use-edit input:focus-visible, .use-edit select:focus-visible, .use-edit textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.use-exceptions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; }
+.use-exception { display: inline-flex; align-items: center; gap: 8px; padding: 2px 2px 2px 8px; border: 1px solid var(--hairline); border-radius: var(--r-full); font-size: 12.5px; color: var(--ink-soft); background: var(--paper-2); }
+.use-exception .tool-chip { font-weight: 400; color: var(--ink); }
 .use-exception .ibtn { width: 22px; height: 22px; }
 .use-exception .ibtn svg { width: 12px; height: 12px; }
-.use-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.use-more { justify-self: start; margin-left: 212px; background: none; border: 0; padding: 0; color: var(--ink-mute); cursor: pointer; font-size: 12.5px; }
+.use-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.use-more { grid-column: 2; justify-self: start; background: none; border: 0; padding: 0; color: var(--ink-mute); cursor: pointer; font-size: 12.5px; }
 .use-more:hover { color: var(--accent); }
+.use-add-block { display: grid; gap: 12px; justify-items: start; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hairline); }
+.use-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.use-chip { font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: var(--r-full); border: 1px dashed var(--hairline-strong); background: transparent; color: var(--ink-soft); cursor: pointer; }
+.use-chip:hover { border-style: solid; color: var(--ink); }
+.use-new { width: 100%; }
+.tool-head h3 { margin: 0; font-size: 15px; }
+@media (max-width: 640px) {
+  .use-row { grid-template-columns: minmax(0, 1fr); }
+  .use-exceptions, .use-more { grid-column: 1; }
+}
 .tool-card { display: grid; gap: 10px; align-content: start; }
 .tool-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .tool-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
@@ -1938,13 +1955,6 @@ select.rule-number { width: auto; text-align: left; }
 .tool-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .tool-cut { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tool-cut .small { color: var(--ink-soft); }
-@media (max-width: 760px) {
-  .use-main { grid-template-columns: 1fr auto; }
-  .use-main label { grid-column: 1 / -1; }
-  .use-source { display: none; }
-  .use-exceptions { padding-left: 0; }
-  .use-more { margin-left: 0; }
-}
 
 /* ── The person's MCP servers (078) ────────────────────────────── */
 .outside-add { display: grid; gap: 10px; margin-top: 14px; }
@@ -2030,3 +2040,10 @@ select.rule-number { width: auto; text-align: left; }
 .three-lines .three-value { font-variant-numeric: tabular-nums; font-weight: 500; }
 .three-lines + .tiny { margin-top: 12px; }
 .journal-filters > :first-child { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+
+/* Tool marks (092): any tool the person names, by its own mark or its initial on its own hue. */
+.tool-mark { display: inline-grid; place-items: center; flex: none; color: var(--ink); }
+.tool-mark svg { width: 100%; height: 100%; display: block; }
+.tool-initial { border-radius: 50%; font: 600 10px/1 var(--sans, inherit); color: #fff; background: oklch(0.58 0.12 var(--tool-hue)); }
+.tool-chip { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; }
+.tool-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
