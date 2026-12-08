@@ -1796,3 +1796,18 @@ ligne qui l'attend.
 - **Sur les mots de la personne** : l'outil le dit à l'assistant. Pono ne peut pas savoir qui
   tape dans le chat ; c'est pourquoi c'est coupé tant que la personne ne l'ouvre pas.
 - L'agent lancé par Pono dans le sandbox ne le peut jamais : il n'a qu'un jeton de travail.
+
+## D-094 — Journal, réglages, consommation (088)
+
+**Tranché le 2026-12-08.**
+
+- **L'origine de chaque geste** est écrite au journal : le nom de l'assistant connecté, l'agent
+  lancé par Pono, la boucle. Elle suit la requête ou le cycle, pas chaque appel ; une ligne sans
+  origine vient de la console ou de Pono.
+- **Filtres en base** : Gestes (tout sauf les relevés de Pono, par défaut), Console, Chats, Agent,
+  Boucles, Relevés de Pono, et un projet ; 50 lignes par page.
+- **Réglages en sections** : Créneaux, Règles et boucles, Permissions, Compte rendu, Apparence,
+  Consommation, Forfait, Sandboxes. « Mise en ligne depuis un chat » (D-093) passe dans
+  Permissions.
+- **Le mois en trois lignes** : Pono, Sandbox, Agent. Les jetons de l'agent sont comptés, jamais
+  facturés par Pono (D-073).

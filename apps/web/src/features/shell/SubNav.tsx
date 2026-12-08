@@ -11,6 +11,9 @@ export type SubPage =
   | 'settings'
   | 'rules'
   | 'windows'
+  | 'permissions'
+  | 'summary'
+  | 'appearance'
   | 'usage'
   | 'servers'
   | 'new'
@@ -22,11 +25,15 @@ const GROUPS: Record<'connections' | 'account' | 'new', [SubPage, string, () => 
     ['agents', '/agents', m.sub_agents],
     ['connections', '/connections', m.sub_accounts],
   ],
+  // 088: the settings in the order a person looks for them.
   account: [
-    ['settings', '/settings', m.sub_plan],
-    ['rules', '/rules', m.sub_rules],
     ['windows', '/windows', m.sub_windows],
+    ['rules', '/rules', m.sub_rules],
+    ['permissions', '/permissions', m.sub_permissions],
+    ['summary', '/summary', m.sub_summary],
+    ['appearance', '/appearance', m.sub_appearance],
     ['usage', '/usage', m.sub_usage],
+    ['settings', '/settings', m.sub_plan],
     ['servers', '/servers', m.sub_sandboxes],
   ],
   new: [

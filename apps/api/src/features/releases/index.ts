@@ -131,7 +131,7 @@ async function releaseDecider(deps: ProjectsDeps, actor: Actor): Promise<void> {
     throw new AppError(
       'release.chat_closed',
       403,
-      'Releasing from a chat is off: the person opens it in the console (Assistants).',
+      'Releasing from a chat is off: the person opens it in the console (Settings → Permissions).',
     );
   personOnly(actor);
 }
@@ -889,6 +889,8 @@ export async function autoRollback(deps: ProjectsDeps, actor: Actor): Promise<st
         actorPerson: null,
         channel: 'system',
         detail: { number: p.number, reason: p.reason },
+        // 088: the « after the release » loop did it (D-089).
+        origin: 'loop:post_release',
       });
       await resolveSignal(client, `release_broken:${p.release_id}`);
       await client.query(

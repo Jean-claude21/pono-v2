@@ -176,3 +176,29 @@ describe('cards in the chat (086)', () => {
     ]);
   });
 });
+
+describe('the journal says which chat (088)', () => {
+  it('names the assistant on what it does, and filters by origin and project', async () => {
+    const w = await workshop();
+    const added = (await w.client.callTool({
+      name: 'add_task',
+      arguments: { projectId: w.id, title: 'Page Tarifs' },
+    })) as unknown as Result;
+    expect(added.isError).toBeFalsy();
+    const chat = await (await call(t, w.cookie, `/v1/journal?from=chat&project=${w.id}`)).json();
+    const line = chat.lines.find((l: { action: string }) => l.action === 'task.added');
+    expect(line).toMatchObject({ channel: 'mcp', origin: 'chat:Cursor', from: 'chat' });
+    // The console's own gestures are not in the chat filter, and are in the console one.
+    const console = await (await call(t, w.cookie, '/v1/journal?from=console')).json();
+    expect(console.lines.length).toBeGreaterThan(0);
+    expect(console.lines.every((l: { from: string }) => l.from === 'console')).toBe(true);
+    expect(chat.lines.every((l: { from: string }) => l.from === 'chat')).toBe(true);
+    // Paging: the lines before the last one shown.
+    const all = await (await call(t, w.cookie, '/v1/journal?limit=2')).json();
+    const next = await (
+      await call(t, w.cookie, `/v1/journal?limit=2&before=${all.lines[1].id as string}`)
+    ).json();
+    expect(Number(next.lines[0].id)).toBeLessThan(Number(all.lines[1].id));
+    await w.client.close();
+  });
+});

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { withOrigin } from '../../platform/origin.js';
 import { z } from 'zod';
 import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
 import { withOrganization, type Client } from '../../platform/db.js';
@@ -618,7 +619,11 @@ export function jobHook(deps: JobsDeps): Hono<AppEnv> {
     const token = c.req.header('authorization')?.match(/^Bearer (\S+)$/)?.[1];
     if (!token) throw new AppError('job.gone', 410, 'No such job.');
     const body = hookBody.safeParse(await c.req.json().catch(() => ({})));
-    return c.json(await jobEnded(deps, c.req.param('id'), token, body.success ? body.data : {}));
+    // 088: the agent's report is journaled as the agent.
+    const ended = await withOrigin('agent', () =>
+      jobEnded(deps, c.req.param('id'), token, body.success ? body.data : {}),
+    );
+    return c.json(ended);
   });
 }
 
