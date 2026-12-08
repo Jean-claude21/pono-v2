@@ -6,14 +6,14 @@ import { readJournal } from '../journal/index.js';
 import { minutesView } from '../minutes/index.js';
 import { nightReport } from '../night/index.js';
 import { decisions } from '../todo/index.js';
-import { usageView } from '../usage/index.js';
+import { seesCosts, usageView } from '../usage/index.js';
 
 /**
  * The desk (066), in one call: what waits (the decisions, in the same order as the chat's
  * whats_waiting), what happened while the person was away, the projects, the people's recent
  * gestures and the month. Read from the database only: no provider is asked.
  */
-type DeskDeps = { pool: Pool; catalog: Catalog; now: () => Date };
+type DeskDeps = { pool: Pool; catalog: Catalog; now: () => Date; admins?: string[] };
 
 export type DeskView = Awaited<ReturnType<typeof deskView>>;
 
@@ -52,11 +52,13 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
     const minutes = (await minutesView(client, deps.now())).minutes;
     // 085: « Pour que ça avance sans toi » — a sandbox to work in, a window, the tools.
     const autonomy = (
-      await client.query<{ sandbox: boolean; window: boolean; tools: number }>(
+      await client.query<{ sandbox: boolean; window: boolean; tools: number; assistants: number }>(
+        // 095: the connected assistants too; with none, the desk says where to connect one.
         `SELECT EXISTS (SELECT 1 FROM project_servers WHERE status <> 'released') AS sandbox,
                   EXISTS (SELECT 1 FROM windows WHERE enabled) AS window,
                   (SELECT count(*)::int FROM connections
-                     WHERE status = 'active' AND kind <> 'code_host') AS tools`,
+                     WHERE status = 'active' AND kind <> 'code_host') AS tools,
+                  (SELECT count(*)::int FROM agent_tokens WHERE revoked_at IS NULL) AS assistants`,
       )
     ).rows[0]!;
     // 093: the work running now, with its task's title, for « En cours ».
@@ -82,7 +84,8 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
       projects,
       activity,
       away,
-      monthMicros: usage.total.totalMicros,
+      // 095: the month in money is the administrator's; a person reads minutes.
+      monthMicros: seesCosts(deps, actor) ? usage.total.totalMicros : null,
       minutes,
       autonomy,
       running,

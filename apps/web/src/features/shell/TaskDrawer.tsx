@@ -22,7 +22,7 @@ import {
   TabsPanel,
   TabsTab,
 } from '@/ui/parts';
-import { Icon } from './ui';
+import { Icon, Loading } from './ui';
 import { useToast } from './toast';
 
 /** `?tache=<project id>-<number>`: the task the address points to, if any. */
@@ -176,7 +176,7 @@ function Live({
     }, LIVE_EVERY_MS);
     return () => window.clearInterval(tick);
   }, [reload]);
-  if (!data.result) return <p className="mute small">{m.loading()}</p>;
+  if (!data.result) return <Loading shape="lines" />;
   if (!data.result.ok) return <p className="error">{label('error', data.result.error.code)}</p>;
   const live = data.result.data;
   if (!live.running) return <p className="mute small">{m.live_none()}</p>;
@@ -259,7 +259,7 @@ function Body({
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<DrawerTab | null>(null);
-  if (!data.result) return <p className="mute">{m.loading()}</p>;
+  if (!data.result) return <Loading shape="lines" />;
   if (!data.result.ok)
     return data.result.error.code === 'task.not_found' ? (
       <p className="mute">{m.drawer_missing({ number: String(number) })}</p>

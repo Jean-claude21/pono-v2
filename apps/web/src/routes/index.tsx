@@ -7,7 +7,7 @@ import { Shell } from '@/features/shell/Shell';
 import { ToolMark } from '@/features/shell/ToolMark';
 import { useToast } from '@/features/shell/toast';
 import { Start } from '@/features/start/Start';
-import { PageHead } from '@/features/shell/ui';
+import { PageHead, Loading } from '@/features/shell/ui';
 import { api, useApi, type ConnectionView } from '@/lib/api';
 import { ago, hour, label, money } from '@/lib/labels';
 import { say, toolOf, TONE, type TodoItem } from '@/lib/todo';
@@ -50,7 +50,8 @@ interface DeskView {
     createdAt: string;
   }[];
   away: { done: AwayTask[]; tried: AwayTask[]; handedBack: AwayTask[] };
-  monthMicros: number;
+  /** Null for a person: the month in money is the administrator's (095). */
+  monthMicros: number | null;
   minutes: {
     used: number;
     limit: number | null;
@@ -58,7 +59,7 @@ interface DeskView {
     level: 'ok' | 'warning' | 'reached';
   };
   /** 085: what the work needs to go on without the person. */
-  autonomy?: { sandbox: boolean; window: boolean; tools: number };
+  autonomy?: { sandbox: boolean; window: boolean; tools: number; assistants?: number };
   /** 093: the work running now. */
   running?: {
     projectId: string;
@@ -112,7 +113,7 @@ function Desk() {
     }
   };
 
-  if (!desk.result) return <p className="mute">{m.loading()}</p>;
+  if (!desk.result) return <Loading />;
   if (!desk.result.ok) return <p className="error">{label('error', desk.result.error.code)}</p>;
   const d = desk.result.data;
   const failing = d.projects.filter((p) => p.state === 'failing');
@@ -160,6 +161,19 @@ function Desk() {
       )}
 
       <div className="desk-rows">
+        {d.autonomy?.assistants === 0 && (
+          // 095: no assistant connected, so nothing gives Pono work: say where to connect one.
+          <div className="desk-row">
+            <span className="desk-row-label">{m.nav_assistants()}</span>
+            <span className="desk-row-body">
+              <StateDot tone="warning" />
+              <span>{m.desk_no_assistant()}</span>
+            </span>
+            <a className="btn btn-primary btn-xs" href="/agents">
+              {m.desk_connect_assistant()}
+            </a>
+          </div>
+        )}
         {(d.running ?? []).map((r) => (
           <div className="desk-row" key={`${r.projectId}-${r.number}`}>
             <span className="desk-row-label">{m.desk_now()}</span>
@@ -183,9 +197,13 @@ function Desk() {
         <div className="desk-row">
           <span className="desk-row-label">{m.desk_month()}</span>
           <span className="desk-row-body">
-            <span className="figures">{money(d.monthMicros)}</span>
-            <span className="src">{m.source_measured()}</span>
-            <span className="mute">·</span>
+            {d.monthMicros !== null && (
+              <>
+                <span className="figures">{money(d.monthMicros)}</span>
+                <span className="src">{m.source_measured()}</span>
+                <span className="mute">·</span>
+              </>
+            )}
             <span>{m.desk_month_sandbox({ count: String(d.minutes.used) })}</span>
             <span className="src">{m.source_measured()}</span>
             {d.minutes.level !== 'ok' && (

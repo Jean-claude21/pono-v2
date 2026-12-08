@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApi } from '@/lib/api';
 import { label, when } from '@/lib/labels';
+import { Loading } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 import { Segments, StateText, type Tone } from '@/ui/kit';
 import { DOT, STATE, TasksCard, type TaskView } from './Tasks';
@@ -96,7 +97,7 @@ export function TaskViews({ projectId }: Readonly<{ projectId: string }>) {
         />
       </div>
       {view === 'list' && <TasksCard projectId={projectId} />}
-      {view !== 'list' && !data.result && <p className="mute">{m.loading()}</p>}
+      {view !== 'list' && !data.result && <Loading shape="rows" />}
       {view !== 'list' && data.result && !data.result.ok && (
         <p className="notice">{label('error', data.result.error.code)}</p>
       )}

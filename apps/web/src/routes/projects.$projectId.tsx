@@ -20,7 +20,7 @@ import { Releases } from '@/features/releases/Releases';
 import { TaskViews } from '@/features/tasks/TaskViews';
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@/ui/parts';
 import { Shell } from '@/features/shell/Shell';
-import { Icon, PageHead, StateDot } from '@/features/shell/ui';
+import { Icon, PageHead, StateDot, Loading } from '@/features/shell/ui';
 import { api, useApi, type DeploymentView, type JournalLine, type ProjectView } from '@/lib/api';
 import { ago, label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -98,7 +98,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
     setTab(next);
     window.history.replaceState(null, '', `#${next}`);
   };
-  if (!detail.result) return <p className="mute">{m.loading()}</p>;
+  if (!detail.result) return <Loading />;
   if (!detail.result.ok)
     return <p className="notice">{label('error', detail.result.error.code)}</p>;
   const { project, deployments, journal } = detail.result.data;

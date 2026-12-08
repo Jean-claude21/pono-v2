@@ -23,14 +23,22 @@ import { useShortcuts } from './shortcuts';
 import { SignIn } from './SignIn';
 import { TaskDrawer } from './TaskDrawer';
 import { ToastProvider } from './toast';
-import { Icon, type IconName } from './ui';
+import { Icon, type IconName, Loading } from './ui';
 
 /**
  * Where a page belongs (065): the four entries (desk, decide, planning, journal), then tools and
  * settings, the new-project flow and the operator's page.
  */
 export type Section =
-  'home' | 'decide' | 'planning' | 'journal' | 'new' | 'connections' | 'account' | 'admin';
+  | 'home'
+  | 'decide'
+  | 'planning'
+  | 'journal'
+  | 'new'
+  | 'assistants'
+  | 'connections'
+  | 'account'
+  | 'admin';
 
 interface Item {
   label: string;
@@ -218,7 +226,29 @@ function Frame({
     !anyOpen,
   );
 
-  if (!me.result) return <p className="page mute">{m.loading()}</p>;
+  // 095: while the account loads, the console's frame is already there, in outline.
+  if (!me.result)
+    return (
+      <div className="console">
+        <aside className="rail" aria-hidden="true">
+          <span className="monogram">
+            <b>P</b>
+            <span className="rail-text">Pono</span>
+          </span>
+          <span className="skel skel-rail">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="skel-bar" />
+            ))}
+          </span>
+        </aside>
+        <main className="main">
+          <header className="topbar" />
+          <div className="content">
+            <Loading />
+          </div>
+        </main>
+      </div>
+    );
   if (!me.result.ok) {
     // Signed out: the public page on the home address, the sign-in everywhere else.
     if (me.result.error.status === 401) return section === 'home' ? <Home /> : <SignIn />;
@@ -251,6 +281,8 @@ function Frame({
     { label: m.nav_journal(), href: '/journal', section: 'journal', icon: 'book', keys: 'g j' },
   ];
   const lower: Item[] = [
+    // 095: connecting an assistant is the first gesture; it has its own entry, apart from tools.
+    { label: m.nav_assistants(), href: '/agents', section: 'assistants', icon: 'bot' },
     { label: m.nav_tools(), href: '/connections', section: 'connections', icon: 'plug' },
     { label: m.nav_settings(), href: '/settings', section: 'account', icon: 'settings' },
     ...(isAdmin

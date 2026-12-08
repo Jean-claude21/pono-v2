@@ -300,6 +300,8 @@ export interface World {
   sales: Map<string, StoreSale>;
   proposalFiles: Map<string, ChangedFile[]>;
   statuses: { fullName: string; sha: string; state: string; description?: string }[];
+  /** Pono's administrators; a test adds a login to read amounts (095). */
+  admins: string[];
   merged: string[];
   /** Commands sent to project servers, and how the fake shell answers them. */
   commands: { id: string; command: string; background: boolean }[];
@@ -376,6 +378,7 @@ export function world(): World {
     branchBuilds: [],
     proposalFiles: new Map(),
     statuses: [],
+    admins: ['operator'],
     merged: [],
     commands: [],
     idle: new Map(),
@@ -706,7 +709,7 @@ export function testApp(): TestApp {
     licences: fakeLicences(w),
     settingsEnv: {},
     wait: async () => undefined,
-    admins: ['operator'],
+    admins: w.admins,
     rateLimits: { auth: 100_000, v1: 100_000, mcp: 100_000 },
     now: () => now.value,
     previewWaitMs: 0,

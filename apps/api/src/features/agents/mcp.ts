@@ -75,7 +75,7 @@ import {
   syncServers,
   wakeServer,
 } from '../servers/index.js';
-import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
+import { forPerson, readUsage, seesCosts, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { deskView } from '../desk/index.js';
 import { withOrigin } from '../../platform/origin.js';
@@ -1084,13 +1084,13 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'read_usage',
     {
       description:
-        "What the connected services cost this month, every figure with its source, and the open alerts; and the month's sandbox minutes (minutes: used, the plan's, the person's budget, left; by project, by origin window / chat / console, by day) with the tokens of the agents Pono launched. Answers « Pono, where am I? ». Pono counts only the tokens of the agents it launches: not the rest of the person's Claude or ChatGPT subscription, nor their chat. To read the providers again first, call refresh.",
+        "The month's sandbox minutes and the open alerts (for Pono's administrator only, also what the connected services cost, every figure with its source): the minutes (minutes: used, the plan's, the person's budget, left; by project, by origin window / chat / console, by day) with the tokens of the agents Pono launched. Answers « Pono, where am I? ». Pono counts only the tokens of the agents it launches: not the rest of the person's Claude or ChatGPT subscription, nor their chat. To read the providers again first, call refresh.",
       annotations: read,
     },
     async () =>
       guard(() =>
         withOrganization(deps.pool, actor.organizationId, async (client) => ({
-          ...(await usageView(client)),
+          ...forPerson(await usageView(client), seesCosts(deps, actor)),
           minutes: await minutesView(client, deps.now()),
         })),
       ),

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { SignIn } from '@/features/shell/SignIn';
 import { api, useApi, type Me } from '@/lib/api';
 import { label } from '@/lib/labels';
+import { Loading } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/authorize')({
@@ -23,7 +24,7 @@ function Authorize() {
     (query.scope ?? '').split(' ').includes('act') ? 'act' : 'read',
   );
   const [error, setError] = useState<string | null>(null);
-  if (!me.result || !client.result) return <p className="page mute">{m.loading()}</p>;
+  if (!me.result || !client.result) return <Loading />;
   if (!me.result.ok) return <SignIn />;
   if (!client.result.ok)
     return <p className="page notice">{label('error', client.result.error.code)}</p>;

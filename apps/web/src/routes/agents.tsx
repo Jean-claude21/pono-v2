@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { SubNav } from '@/features/shell/SubNav';
 import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { Card, Icon, PageHead, StateDot } from '@/features/shell/ui';
@@ -11,8 +10,7 @@ import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/agents')({
   component: () => (
-    <Shell section="connections">
-      <SubNav group="connections" current="agents" />
+    <Shell section="assistants">
       <Agents />
     </Shell>
   ),

@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { SubNav } from '@/features/shell/SubNav';
-import { Icon, PageHead } from '@/features/shell/ui';
+import { Icon, PageHead, Loading } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { api, useApi, type ProjectView } from '@/lib/api';
 import { label, money, when } from '@/lib/labels';
@@ -352,7 +352,7 @@ function Windows() {
   const projects = useApi<{ projects: ProjectView[] }>('/v1/projects');
   const toast = useToast();
   const [custom, setCustom] = useState(false);
-  if (!data.result) return <p className="mute">{m.loading()}</p>;
+  if (!data.result) return <Loading />;
   if (!data.result.ok) return <p className="error">{label('error', data.result.error.code)}</p>;
   const { windows, pauses, timezone } = data.result.data;
   const list = projects.result?.ok ? projects.result.data.projects : [];

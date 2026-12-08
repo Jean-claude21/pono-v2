@@ -1898,3 +1898,21 @@ ligne qui l'attend.
   `decide_release` accepte la même remarque depuis un chat. Sans remarque, le refus reste possible.
 - **À décider montre la mise en ligne en images** comme le Bureau ; chaque ligne commence par la
   capture du brouillon, ou par la marque de l'outil en cause, sinon son état.
+
+## D-101 — Une personne lit des minutes ; les montants sont à l'administrateur (095)
+
+**Tranché le 2026-12-08.**
+
+- **Une personne ne voit que ses minutes de sandbox** : le total du mois, par origine, par jour,
+  par projet, ses plafonds. Aucun montant, aucun compteur de fournisseur.
+- **Les montants et les compteurs sont à l'administrateur de Pono** (logins déclarés par
+  `PONO_ADMIN_LOGINS`), pour voir quoi optimiser et quand ajouter du crédit. Le filtre est dans
+  l'API (`/v1/usage`, `/v1/desk`, `read_usage`), pas seulement à l'écran : rien ne part vers un
+  autre compte.
+- **Les alertes restent visibles** de tous : un quota de fournisseur proche de sa limite peut
+  arrêter une production, la personne doit le savoir.
+- **Le chargement se montre en ébauche** : le cadre de la console est là tout de suite, la forme
+  de la page en gris clair apparaît après 300 ms, un balayage lent la parcourt sauf si le
+  mouvement est réduit ; un lecteur d'écran entend « Chargement ».
+- **Relier un assistant a sa propre entrée** dans le menu, « Assistants », séparée des outils ;
+  sans assistant relié, le Bureau le dit en première ligne avec le bouton pour le faire.

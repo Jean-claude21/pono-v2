@@ -16,7 +16,9 @@ async function workshop(
   count: number,
   plan: 'free' | 'solo' | 'pro' = 'free',
 ): Promise<{ cookie: string; projects: string[]; org: string }> {
-  const cookie = await signIn(t, `s${randomUUID().slice(0, 8)}`);
+  const login = `s${randomUUID().slice(0, 8)}`;
+  t.world.admins.push(login);
+  const cookie = await signIn(t, login);
   await call(t, cookie, '/v1/connections', {
     method: 'POST',
     body: { provider: 'code', fields: { token: 'good' } },

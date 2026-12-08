@@ -1,10 +1,9 @@
 import { OutsideServers } from '@/features/tools/OutsideServers';
 import { ToolsByUse } from '@/features/tools/ToolsByUse';
 import { createFileRoute } from '@tanstack/react-router';
-import { SubNav } from '@/features/shell/SubNav';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
-import { Icon, PageHead, StateDot, type IconName } from '@/features/shell/ui';
+import { Icon, PageHead, StateDot, type IconName, Loading } from '@/features/shell/ui';
 import { hasMark, ToolMark } from '@/features/shell/ToolMark';
 import { ConnectionUses } from '@/features/capabilities/Uses';
 import { api, useApi, type ConnectionView } from '@/lib/api';
@@ -15,7 +14,6 @@ import * as m from '@/paraglide/messages.js';
 export const Route = createFileRoute('/connections')({
   component: () => (
     <Shell section="connections">
-      <SubNav group="connections" current="connections" />
       <Connections />
     </Shell>
   ),
@@ -98,7 +96,7 @@ function Connections() {
     if (data.result?.ok && window.location.hash.startsWith('#kind-'))
       document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start' });
   }, [data.result]);
-  if (!data.result) return <p className="mute">{m.loading()}</p>;
+  if (!data.result) return <Loading />;
   if (!data.result.ok) return <p className="notice">{label('error', data.result.error.code)}</p>;
   const { connections, available } = data.result.data;
   const has = (kind: string) => connections.some((c) => c.kind === kind);

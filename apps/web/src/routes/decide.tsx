@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { Shell } from '@/features/shell/Shell';
-import { PageHead } from '@/features/shell/ui';
+import { PageHead, Loading } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { ReleaseCompare } from '@/features/home/ReleaseCompare';
 import { SitePicture } from '@/features/home/SitePicture';
@@ -331,7 +331,7 @@ function Decide() {
   return (
     <>
       <PageHead title={m.nav_decide()} intro={m.decide_intro()} />
-      {!data.result && <p className="mute">{m.loading()}</p>}
+      {!data.result && <Loading shape="rows" />}
       {data.result && !data.result.ok && (
         <p className="error">{label('error', data.result.error.code)}</p>
       )}

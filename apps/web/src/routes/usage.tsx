@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { SubNav } from '@/features/shell/SubNav';
 import { useState } from 'react';
 import { Shell } from '@/features/shell/Shell';
-import { Card, PageHead, StateDot, Stats, Thin, toneOf } from '@/features/shell/ui';
+import { Card, PageHead, StateDot, Stats, Thin, toneOf, Loading } from '@/features/shell/ui';
 import { api, useApi } from '@/lib/api';
 import { ago, figure, label, money } from '@/lib/labels';
 import { alertText, type Reading, type UsageView } from '@/lib/usage';
@@ -31,9 +31,17 @@ function percentOf(r: Reading): number | null {
 function Usage() {
   const usage = useApi<UsageView>('/v1/usage');
   const [busy, setBusy] = useState(false);
-  if (!usage.result) return <p className="mute">{m.loading()}</p>;
+  if (!usage.result) return <Loading />;
   if (!usage.result.ok) return <p className="notice">{label('error', usage.result.error.code)}</p>;
   const { total, readings, alerts } = usage.result.data;
+  // 095: a person reads their minutes; amounts and meters are Pono's administrator's.
+  if (!total)
+    return (
+      <>
+        <PageHead title={m.usage_title()} intro={m.usage_intro_minutes()} />
+        <Minutes />
+      </>
+    );
 
   const refresh = async () => {
     setBusy(true);

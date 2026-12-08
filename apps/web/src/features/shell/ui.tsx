@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import * as m from '@/paraglide/messages.js';
 
 /** Line icons, 24×24 strokes (D-022). Decorative: the text next to them says what they mean. */
 const PATHS = {
@@ -67,6 +68,44 @@ export function Icon({ name }: Readonly<{ name: IconName }>) {
 }
 
 /** The head of every page: its title, what it is for, its gestures. */
+/**
+ * What a page shows while it loads (095): its outline in light grey, at the places the content
+ * will take, so nothing jumps when it arrives. It appears only after 300 ms (a quick answer shows
+ * no flash), a slow light sweeps it unless motion is reduced, and a screen reader hears one word.
+ */
+export function Loading({ shape = 'page' }: Readonly<{ shape?: 'page' | 'rows' | 'lines' }>) {
+  return (
+    <div className={`skel skel-${shape}`} role="status">
+      <span className="sr-only">{m.loading()}</span>
+      {shape === 'page' && (
+        <>
+          <span className="skel-bar skel-title" />
+          <span className="skel-bar skel-intro" />
+        </>
+      )}
+      {shape !== 'lines' && (
+        <span className="skel-rows">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="skel-row">
+              <span className="skel-bar skel-mark" />
+              <span className="skel-bar" />
+              <span className="skel-bar skel-end" />
+            </span>
+          ))}
+        </span>
+      )}
+      {shape === 'page' && (
+        <span className="skel-frames">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="skel-bar skel-frame" />
+          ))}
+        </span>
+      )}
+      {shape === 'lines' && [0, 1, 2].map((i) => <span key={i} className="skel-bar skel-line" />)}
+    </div>
+  );
+}
+
 export function PageHead({
   title,
   intro,
