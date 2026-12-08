@@ -5,7 +5,7 @@ import { SubNav } from '@/features/shell/SubNav';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { Icon, PageHead, StateDot, type IconName } from '@/features/shell/ui';
-import { Logo, LOGO_OF } from '@/features/shell/logos';
+import { hasMark, ToolMark } from '@/features/shell/ToolMark';
 import { ConnectionUses } from '@/features/capabilities/Uses';
 import { api, useApi, type ConnectionView } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
@@ -270,8 +270,8 @@ function Provider({
     <section className={`card${asked && !connection ? ' asked' : ''}`} id={id}>
       <header className="card-head" style={{ marginBottom: 10 }}>
         <span className="provider-logo" aria-hidden="true">
-          {LOGO_OF[available.provider] ? (
-            <Logo name={LOGO_OF[available.provider]!} />
+          {hasMark(available.provider) ? (
+            <ToolMark name={available.provider} />
           ) : (
             <Icon name={KIND_ICON[available.kind] ?? 'plug'} />
           )}

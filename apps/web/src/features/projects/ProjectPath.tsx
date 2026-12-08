@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useApi } from '@/lib/api';
+import { ToolMark, toolName } from '@/features/shell/ToolMark';
 import { ago, label, money } from '@/lib/labels';
 import { Card } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
@@ -121,6 +122,8 @@ function Node({
   onSelect,
 }: Readonly<{ step: Step; selected: boolean; onSelect: () => void }>) {
   const { col, lane } = LAYOUT[step.id];
+  // The hosting and the database show their brand's mark (092).
+  const branded = (step.id === 'hosting' || step.id === 'database') && !!step.service;
   const x = colX(col);
   const y = laneY(lane);
   const keys = (e: KeyboardEvent<SVGGElement>) => {
@@ -156,9 +159,20 @@ function Node({
       <text className="path-title" x={42} y={29}>
         {TITLE[step.id]()}
       </text>
-      <text className="path-service" x={12} y={56}>
-        {fit((step.service ?? '').split('/').at(-1) ?? '', 20)}
-      </text>
+      {branded ? (
+        <>
+          <foreignObject x={12} y={44} width={16} height={16}>
+            <ToolMark name={step.service!} size={16} />
+          </foreignObject>
+          <text className="path-service path-brand" x={34} y={56}>
+            {fit(toolName(step.service!), 17)}
+          </text>
+        </>
+      ) : (
+        <text className="path-service" x={12} y={56}>
+          {fit((step.service ?? '').split('/').at(-1) ?? '', 20)}
+        </text>
+      )}
       {lines(step)
         .slice(0, 2)
         .map((t, i) => (

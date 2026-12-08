@@ -21,10 +21,16 @@ export const USES = [
   'marketing',
   'database',
 ] as const;
-export type Use = (typeof USES)[number];
+export type KnownUse = (typeof USES)[number];
+/** A use: one Pono knows, or the person's own (092), as a slug. */
+export type Use = string;
+
+/** A use's slug: lowercase letters, digits and dashes (092). */
+export const USE_SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/u;
+const known = (usage: string): usage is KnownUse => (USES as readonly string[]).includes(usage);
 
 /** The kind of connection that answers a use when nothing is chosen. */
-const KIND_OF: Partial<Record<Use, string>> = {
+const KIND_OF: Partial<Record<KnownUse, string>> = {
   tasks: 'code_host',
   errors: 'errors',
   deploys: 'hosting',
@@ -37,14 +43,20 @@ export type ToolSource = 'project' | 'account' | 'connection';
 
 export interface ToolInForce {
   usage: Use;
+  /** The person's own wording for a use Pono does not know (092). */
+  label?: string;
   provider: string;
   source: ToolSource;
+  /** The person's instruction for this use, read by the agent with the tool (092). */
+  note?: string;
 }
 
 interface ChoiceRow {
   project_id: string | null;
   usage: Use;
+  label: string | null;
   provider: string;
+  note: string | null;
 }
 interface ConnectionRow {
   id: string;
@@ -58,7 +70,8 @@ interface ConnectionRow {
 async function choices(client: Client): Promise<ChoiceRow[]> {
   return (
     await client.query<ChoiceRow>(
-      'SELECT project_id, usage, provider FROM tool_choices ORDER BY usage, project_id NULLS FIRST',
+      `SELECT project_id, usage, label, provider, note FROM tool_choices
+       ORDER BY usage, project_id NULLS FIRST`,
     )
   ).rows;
 }
@@ -76,16 +89,27 @@ function resolve(
   projectId: string | null,
 ): ToolInForce[] {
   const out: ToolInForce[] = [];
-  for (const usage of USES) {
+  for (const usage of usesOf(rows)) {
     const own = projectId && rows.find((r) => r.usage === usage && r.project_id === projectId);
     const account = rows.find((r) => r.usage === usage && r.project_id === null);
-    const kind = KIND_OF[usage];
+    const kind = known(usage) ? KIND_OF[usage] : undefined;
     const conn = kind ? conns.find((c) => c.kind === kind) : undefined;
-    if (own) out.push({ usage, provider: own.provider, source: 'project' });
-    else if (account) out.push({ usage, provider: account.provider, source: 'account' });
+    const label = rows.find((r) => r.usage === usage && r.label)?.label;
+    const extra = (row: ChoiceRow) => ({
+      ...(label ? { label } : {}),
+      ...(row.note ? { note: row.note } : {}),
+    });
+    if (own) out.push({ usage, provider: own.provider, source: 'project', ...extra(own) });
+    else if (account)
+      out.push({ usage, provider: account.provider, source: 'account', ...extra(account) });
     else if (conn) out.push({ usage, provider: conn.provider, source: 'connection' });
   }
   return out;
+}
+
+/** The uses Pono knows, then the person's own, in the order they were named. */
+function usesOf(rows: ChoiceRow[]): Use[] {
+  return [...new Set<Use>([...USES, ...rows.map((r) => r.usage)])];
 }
 
 /** The tools in force for a project (or the account when null). */
@@ -93,7 +117,7 @@ export async function toolsFor(client: Client, projectId: string | null): Promis
   return resolve(await choices(client), await connections(client), projectId);
 }
 
-const USE_FR: Record<Use, string> = {
+const USE_FR: Record<KnownUse, string> = {
   tasks: 'Tâches',
   errors: 'Erreurs',
   deploys: 'Déploiements',
@@ -110,17 +134,32 @@ export function toolLines(tools: ToolInForce[]): string {
   return [
     '## Outils de la personne',
     '',
-    'Pour chaque usage, l’outil à employer ; aucun autre, même s’il est déjà dans le code.',
+    'Pour chaque usage, l’outil à employer ; aucun autre, même s’il est déjà dans le code. La consigne qui suit un outil vient de la personne : suis-la.',
     '',
-    ...tools.map((t) => `- ${USE_FR[t.usage]} : ${t.provider}`),
+    ...tools.map(
+      (t) =>
+        `- ${known(t.usage) ? USE_FR[t.usage] : oneLine(t.label ?? t.usage)} : ${oneLine(t.provider)}` +
+        (t.note ? ` (consigne : ${oneLine(t.note)})` : ''),
+    ),
   ].join('\n');
+}
+
+/** A person's text on one line: it never opens a new section in the agent's sheet. */
+function oneLine(text: string): string {
+  return text
+    .replace(/\s+/gu, ' ')
+    .replace(/^#+\s*/u, '')
+    .trim();
 }
 
 export interface ToolsView {
   uses: {
     usage: Use;
-    account: { provider: string; source: 'account' | 'connection' } | null;
-    projects: { projectId: string; provider: string }[];
+    /** The person's own wording, for a use Pono does not know (092). */
+    label?: string;
+    custom: boolean;
+    account: { provider: string; source: 'account' | 'connection'; note?: string } | null;
+    projects: { projectId: string; provider: string; note?: string }[];
   }[];
   tools: {
     provider: string;
@@ -147,14 +186,27 @@ export async function toolsView(client: Client): Promise<ToolsView> {
   ).rows;
   const account = resolve(rows, conns, null);
   const perProject = new Map(projects.map((p) => [p.id, resolve(rows, conns, p.id)]));
-  const uses = USES.map((usage) => {
+  const uses = usesOf(rows).map((usage) => {
     const a = account.find((t) => t.usage === usage);
+    const label = rows.find((r) => r.usage === usage && r.label)?.label;
     return {
       usage,
-      account: a ? { provider: a.provider, source: a.source as 'account' | 'connection' } : null,
+      ...(label ? { label } : {}),
+      custom: !known(usage),
+      account: a
+        ? {
+            provider: a.provider,
+            source: a.source as 'account' | 'connection',
+            ...(a.note ? { note: a.note } : {}),
+          }
+        : null,
       projects: rows
         .filter((r) => r.usage === usage && r.project_id)
-        .map((r) => ({ projectId: r.project_id!, provider: r.provider })),
+        .map((r) => ({
+          projectId: r.project_id!,
+          provider: r.provider,
+          ...(r.note ? { note: r.note } : {}),
+        })),
     };
   });
   const names = new Set<string>([
@@ -180,7 +232,7 @@ export async function toolsView(client: Client): Promise<ToolsView> {
       connectedAt: c?.created_at.toISOString() ?? null,
       guide: c?.guide ?? null,
       signal: c?.signal ?? null,
-      uses: USES.filter(
+      uses: usesOf(rows).filter(
         (u) =>
           account.some((t) => t.usage === u && t.provider === provider) ||
           [...perProject.values()].some((l) =>
@@ -200,6 +252,10 @@ export const toolInput = z.object({
   /** null clears the choice: the project follows the account, the account its connections. */
   provider: z.string().trim().min(1).max(60).nullable(),
   projectId: z.uuid().nullable().optional(),
+  /** The person's wording for their own use (092); ignored for a use Pono knows. */
+  label: z.string().trim().min(1).max(60).optional(),
+  /** One instruction the agent reads with this tool (092). */
+  note: z.string().trim().max(600).nullable().optional(),
 });
 
 /** Sets « for this use, I use … » for the account or one project (console only), journaled. */
@@ -211,8 +267,10 @@ export async function setTool(
 ): Promise<ToolsView> {
   if (actor.channel !== 'console')
     throw new AppError('tool.console_only', 403, 'The person chooses their tools in the console.');
-  if (!(USES as readonly string[]).includes(usage))
-    throw new AppError('tool.unknown_use', 404, 'No such use.');
+  if (!USE_SLUG.test(usage))
+    throw new AppError('tool.unknown_use', 404, 'A use is a short name in lowercase.');
+  const label = known(usage) ? null : (input.label ?? usage);
+  const note = input.note?.trim() ? input.note.trim() : null;
   const projectId = input.projectId ?? null;
   return withOrganization(pool, actor.organizationId, async (client) => {
     if (projectId) {
@@ -225,9 +283,9 @@ export async function setTool(
     );
     if (input.provider)
       await client.query(
-        `INSERT INTO tool_choices (organization_id, project_id, usage, provider)
-         VALUES ($1, $2, $3, $4)`,
-        [actor.organizationId, projectId, usage, input.provider],
+        `INSERT INTO tool_choices (organization_id, project_id, usage, provider, label, note)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [actor.organizationId, projectId, usage, input.provider, label, note],
       );
     await record(client, {
       organizationId: actor.organizationId,
@@ -235,7 +293,7 @@ export async function setTool(
       action: 'tool.chosen',
       actorPerson: actor.personId,
       channel: actor.channel,
-      detail: { usage, provider: input.provider },
+      detail: { usage, provider: input.provider, ...(note ? { note: true } : {}) },
     });
     return toolsView(client);
   });

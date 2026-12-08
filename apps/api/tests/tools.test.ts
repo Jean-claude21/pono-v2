@@ -132,13 +132,68 @@ describe('tools by use (077)', () => {
     expect(got.tools).toContainEqual({ usage: 'mail', provider: 'brevo', source: 'project' });
   });
 
-  it('refuses an unknown use, and the chat cannot choose', async () => {
+  it('refuses a use that is not a short name, and an empty tool', async () => {
     const cookie = await signIn(t, `v${randomUUID().slice(0, 8)}`);
     expect(
-      (await call(t, cookie, '/v1/tools/fax', { method: 'PUT', body: { provider: 'x' } })).status,
+      (await call(t, cookie, '/v1/tools/Not%20A%20Use', { method: 'PUT', body: { provider: 'x' } }))
+        .status,
     ).toBe(404);
     expect(
       (await call(t, cookie, '/v1/tools/mail', { method: 'PUT', body: { provider: '' } })).status,
     ).toBe(400);
+  });
+
+  it('takes the person’s own use and instruction to the agent, on one line (092)', async () => {
+    const cookie = await signIn(t, `w${randomUUID().slice(0, 8)}`);
+    await call(t, cookie, '/v1/connections', {
+      method: 'POST',
+      body: { provider: 'code', fields: { token: 'good' } },
+    });
+    const p = await project(cookie);
+    const r = await call(t, cookie, '/v1/tools/suivi-du-temps', {
+      method: 'PUT',
+      body: {
+        provider: 'toggl',
+        label: 'Suivi du temps',
+        note: 'Note chaque tâche finie dans Toggl,\n## avec le nom du projet.',
+      },
+    });
+    expect(r.status).toBe(200);
+    const view = await r.json();
+    expect(view.uses.find((u: { usage: string }) => u.usage === 'suivi-du-temps')).toMatchObject({
+      label: 'Suivi du temps',
+      custom: true,
+      account: { provider: 'toggl', source: 'account' },
+    });
+    const org = (await (await call(t, cookie, '/v1/me')).json()).organization.id as string;
+    const lines = await withOrganization(t.pool, org, async (client) =>
+      toolLines(await toolsFor(client, p)),
+    );
+    expect(lines).toContain(
+      '- Suivi du temps : toggl (consigne : Note chaque tâche finie dans Toggl, ## avec le nom du projet.)',
+    );
+    // A note never opens a heading of its own in the agent's sheet.
+    expect(lines).not.toMatch(/^## avec/mu);
+
+    // Its own wording for a project too, and cleared with the tool.
+    await call(t, cookie, '/v1/tools/suivi-du-temps', {
+      method: 'PUT',
+      body: { provider: 'clockify', projectId: p, note: 'Projet facturé à l’heure.' },
+    });
+    const forP = await withOrganization(t.pool, org, (client) => toolsFor(client, p));
+    expect(forP.find((x) => x.usage === 'suivi-du-temps')).toEqual({
+      usage: 'suivi-du-temps',
+      label: 'Suivi du temps',
+      provider: 'clockify',
+      source: 'project',
+      note: 'Projet facturé à l’heure.',
+    });
+    await call(t, cookie, '/v1/tools/suivi-du-temps', { method: 'PUT', body: { provider: null } });
+    await call(t, cookie, '/v1/tools/suivi-du-temps', {
+      method: 'PUT',
+      body: { provider: null, projectId: p },
+    });
+    const gone = await (await call(t, cookie, '/v1/tools')).json();
+    expect(gone.uses.some((u: { usage: string }) => u.usage === 'suivi-du-temps')).toBe(false);
   });
 });
