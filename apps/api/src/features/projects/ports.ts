@@ -262,6 +262,8 @@ export interface Hosting {
    * which commit is live again. A 409 ProviderError when there is no previous one.
    */
   rollback(credential: string, ref: string): Promise<{ commitSha: string | null } | void>;
+  /** 098: puts this production deployment back online, whichever it is. */
+  restore?(credential: string, ref: string, deployment: string): Promise<void>;
   /**
    * Creates the site that builds this repository (D-037), in three steps the application chains
    * with the code host: a deploy key, the site linked to the repository, its first build.

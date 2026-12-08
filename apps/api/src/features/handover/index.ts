@@ -165,11 +165,8 @@ export async function projectPath(
       tone: serverTone,
       service: null,
       state: facts.server?.status ?? 'none',
-      facts: {
-        budgetMicros: facts.server?.budget_micros
-          ? Number(facts.server.budget_micros)
-          : deps.serverBudgetMicros,
-      },
+      // 098: no amount for a person (D-101); the sandbox's money budget stays in Administration.
+      facts: {},
     },
     {
       id: 'code',

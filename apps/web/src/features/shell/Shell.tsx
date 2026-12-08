@@ -183,6 +183,9 @@ function Help({
  * The workshop's frame (065): the rail with its four entries and the projects, the top bar, the
  * palette, quick add, the task drawer, shortcuts and, on a phone, the bottom bar.
  */
+/** 098: dispatched on window to open the quick add from a page. */
+export const ADD_EVENT = 'pono:add';
+
 export function Shell(
   props: Readonly<{ section: Section; crumb?: string | undefined; children: ReactNode }>,
 ) {
@@ -214,6 +217,12 @@ function Frame({
   useEffect(() => {
     setCollapsed(readStored('pono-rail') === 'collapsed');
     setPath(window.location.pathname);
+  }, []);
+  // 098: a page's own « Ask for a change » opens the same quick add as « C ».
+  useEffect(() => {
+    const open = () => setAdding(true);
+    window.addEventListener(ADD_EVENT, open);
+    return () => window.removeEventListener(ADD_EVENT, open);
   }, []);
   const anyOpen = palette || adding || help;
   useShortcuts(

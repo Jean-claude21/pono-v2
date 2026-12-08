@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import { SignalsCard } from '@/features/capabilities/Uses';
 import { ReleaseCompare } from '@/features/home/ReleaseCompare';
 import { SitePicture } from '@/features/home/SitePicture';
+import { QuotaBar, quotaFacts } from '@/features/home/Quota';
 import { Shell } from '@/features/shell/Shell';
 import { ToolMark } from '@/features/shell/ToolMark';
 import { useToast } from '@/features/shell/toast';
-import { Start } from '@/features/start/Start';
+import { FirstDay } from '@/features/start/Start';
 import { PageHead, Loading } from '@/features/shell/ui';
 import { api, useApi, type ConnectionView } from '@/lib/api';
 import { ago, hour, label } from '@/lib/labels';
@@ -93,6 +94,7 @@ function host(url: string | null): string {
 function Desk() {
   const desk = useApi<DeskView>('/v1/desk');
   const connections = useApi<{ connections: ConnectionView[] }>('/v1/connections');
+  const me = useApi<{ person: { login: string } }>('/v1/me');
   const toast = useToast();
   const [view, setView] = useState<'sheet' | 'list'>('sheet');
   useEffect(() => {
@@ -114,6 +116,20 @@ function Desk() {
   if (!desk.result) return <Loading />;
   if (!desk.result.ok) return <p className="error">{label('error', desk.result.error.code)}</p>;
   const d = desk.result.data;
+  // 098: no project yet, the Bureau is the first day: the site to come, and the next gesture.
+  if (d.projects.length === 0) {
+    if (!connections.result || !me.result) return <Loading />;
+    return (
+      <FirstDay
+        login={me.result.ok ? me.result.data.person.login : ''}
+        hasCodeHost={
+          connections.result.ok &&
+          connections.result.data.connections.some((c) => c.kind === 'code_host')
+        }
+        minutes={d.minutes.limit}
+      />
+    );
+  }
   const failing = d.projects.filter((p) => p.state === 'failing');
   const verdict =
     failing.length > 0
@@ -150,13 +166,6 @@ function Desk() {
   return (
     <>
       <PageHead title={verdict} />
-
-      {connections.result?.ok && (
-        <Start
-          hasCodeHost={connections.result.data.connections.some((c) => c.kind === 'code_host')}
-          projects={d.projects.length}
-        />
-      )}
 
       <div className="desk-rows">
         {d.autonomy?.assistants === 0 && (
@@ -245,10 +254,19 @@ function Desk() {
                       <span className="ask-mark">
                         {tool ? <ToolMark name={tool} /> : <StateDot tone={TONE[item.kind]} />}
                       </span>
-                      <a href={`/decide?d=${encodeURIComponent(item.id)}`}>
-                        {!item.seen && <span className="ui-unseen" title={m.decide_unseen()} />}
-                        {say(item).what}
-                      </a>
+                      <span className="ask-body">
+                        <a href={`/decide?d=${encodeURIComponent(item.id)}`}>
+                          {!item.seen && <span className="ui-unseen" title={m.decide_unseen()} />}
+                          {say(item).what}
+                        </a>
+                        {item.kind === 'quota_warning' && (
+                          // 098: a tool near its free allowance, with its pace.
+                          <span className="ask-quota">
+                            <span className="small mute">{quotaFacts(item)}</span>
+                            <QuotaBar item={item} />
+                          </span>
+                        )}
+                      </span>
                       <a
                         className="btn btn-ghost btn-xs"
                         href={`/decide?d=${encodeURIComponent(item.id)}`}

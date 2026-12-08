@@ -17,10 +17,5 @@ function PlanningPage() {
   const summary = useApi<{ summary: boolean; summaryHour: number }>('/v1/summary');
   const hour =
     summary.result?.ok && summary.result.data.summary ? summary.result.data.summaryHour : null;
-  return (
-    <>
-      <Autonomy />
-      <Planning summaryHour={hour} />
-    </>
-  );
+  return <Planning summaryHour={hour} setup={<Autonomy />} />;
 }

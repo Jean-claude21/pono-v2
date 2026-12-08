@@ -19,7 +19,8 @@ import { ProjectVisits } from '@/features/projects/ProjectVisits';
 import { Releases } from '@/features/releases/Releases';
 import { TaskViews } from '@/features/tasks/TaskViews';
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@/ui/parts';
-import { Shell } from '@/features/shell/Shell';
+import { ADD_EVENT, Shell } from '@/features/shell/Shell';
+import { ProjectVersions } from '@/features/projects/ProjectVersions';
 import { Icon, PageHead, StateDot, Loading } from '@/features/shell/ui';
 import { api, useApi, type DeploymentView, type JournalLine, type ProjectView } from '@/lib/api';
 import { ago, label, when } from '@/lib/labels';
@@ -136,14 +137,10 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
     detail.reload();
   };
 
-  // The one gesture that matters now, in the head (045).
-  const primary = waiting ? (
-    <button type="button" className="btn btn-primary btn-sm" onClick={() => reveal('releases')}>
-      {m.todo_action_validate()}
-    </button>
-  ) : project.productionUrl ? (
+  // The one gesture that matters now, in the head (045); then a change to ask for (098).
+  const open = project.productionUrl ? (
     <a
-      className="btn btn-primary btn-sm"
+      className="btn btn-ghost btn-sm"
       href={project.productionUrl}
       target="_blank"
       rel="noreferrer"
@@ -151,6 +148,20 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
       <Icon name="external" />
       {m.project_open_production()}
     </a>
+  ) : null;
+  const primary = waiting ? (
+    <button type="button" className="btn btn-primary btn-sm" onClick={() => reveal('releases')}>
+      {m.todo_action_validate()}
+    </button>
+  ) : project.productionUrl ? (
+    <button
+      type="button"
+      className="btn btn-primary btn-sm"
+      onClick={() => window.dispatchEvent(new Event(ADD_EVENT))}
+    >
+      {m.project_ask_change()}
+      <kbd className="kbd">C</kbd>
+    </button>
   ) : project.hosting.status !== 'found' ? (
     <button type="button" className="btn btn-primary btn-sm" onClick={putOnline} disabled={busy}>
       <Icon name="rocket" />
@@ -177,6 +188,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
         }
         actions={
           <>
+            {open}
             {primary}
             <details className="more">
               <summary
@@ -220,6 +232,9 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
           <TabsIndicator />
         </TabsList>
         <TabsPanel value="overview" className="tab-panel">
+          {tab === 'overview' && (
+            <ProjectVersions projectId={id} onAll={() => reveal('releases')} />
+          )}
           <SignalsCard projectId={id} />
           <ProjectPath
             projectId={id}

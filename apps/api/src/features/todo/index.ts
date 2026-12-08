@@ -33,7 +33,8 @@ export type TodoKind =
   | 'outside_proposal'
   | 'loop_proposal'
   | 'business_proposal'
-  | 'note_proposal';
+  | 'note_proposal'
+  | 'quota_warning';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
@@ -52,6 +53,7 @@ const URGENCY: TodoKind[] = [
   'key_missing',
   'release_not_live',
   'minutes_warning',
+  'quota_warning',
   'agent_stale',
 ];
 
@@ -333,6 +335,35 @@ export async function todo(
         href: '/usage',
       });
 
+    // 098: a tool's free allowance at 80 % (the alerts of the usage readings, 005).
+    const quotas = (
+      await client.query<{ key: string; level: string; detail: Record<string, unknown> }>(
+        "SELECT key, level, detail FROM alerts WHERE resolved_at IS NULL AND kind = 'quota' ORDER BY key",
+      )
+    ).rows;
+    const text = (v: unknown) => (typeof v === 'string' ? v : null);
+    const num = (v: unknown) => (typeof v === 'number' ? v : null);
+    for (const q of quotas)
+      items.push({
+        kind: 'quota_warning',
+        projectId: null,
+        projectName: null,
+        detail: {
+          alert: q.key,
+          level: q.level,
+          provider: text(q.detail.provider),
+          meter: text(q.detail.meter),
+          subject: text(q.detail.subject),
+          used: num(q.detail.used),
+          quota: num(q.detail.quota),
+          unit: text(q.detail.unit),
+          ratio: num(q.detail.ratio),
+          fullBy: text(q.detail.fullBy),
+          resetAt: text(q.detail.resetAt),
+        },
+        href: '/decide',
+      });
+
     return items
       .map((item) => ({ ...item, id: todoId(item) }))
       .sort((a, b) => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind));
@@ -341,7 +372,7 @@ export async function todo(
 
 export function todoId(item: TodoItem): string {
   const d = item.detail;
-  const what = d.proposal ?? d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? '';
+  const what = d.proposal ?? d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? d.alert ?? '';
   return `${item.kind}:${item.projectId ?? ''}:${String(what)}`;
 }
 
@@ -427,6 +458,8 @@ export function sayItem(item: TodoItem): string {
       return `${p}: last week's figures suggest « ${String(d.kind)} »; the person makes it a task or lets it go in the console. Pono never launches it alone.`;
     case 'note_proposal':
       return `${p}: after task #${String(d.number)}, the agent proposes a note for the project's instructions: « ${String(d.text)} ». The person accepts it or lets it go in the console.`;
+    case 'quota_warning':
+      return `${String(d.provider)}${d.subject ? ` (${String(d.subject)})` : ''}: ${Math.round(Number(d.ratio) * 100)} % of the free allowance used (${String(d.used)} of ${String(d.quota)} ${String(d.unit)})${d.fullBy ? `; at this pace it is full around ${String(d.fullBy)}` : ''}. The person chooses: a paid plan at ${String(d.provider)}, or less use.`;
     case 'key_missing':
       return `${p}: the ${String(d.need)} key is missing (for example ${String(d.example)}); set it in the project's variables in the console.`;
   }

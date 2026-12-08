@@ -86,6 +86,8 @@ export function phrase(i: TodoItem): string {
       return `${p} : une proposition de la semaine`;
     case 'note_proposal':
       return `${p} : note proposée pour les consignes, « ${String(d.text ?? '')} »`;
+    case 'quota_warning':
+      return `${String(d.provider ?? '')} à ${Math.round(Number(d.ratio ?? 0) * 100)} % du palier gratuit${d.subject ? ` (${String(d.subject)})` : ''}`;
     default:
       return sayItem(i);
   }

@@ -4,6 +4,7 @@ import { Shell } from '@/features/shell/Shell';
 import { PageHead, Loading } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { ReleaseCompare } from '@/features/home/ReleaseCompare';
+import { QuotaBar, QuotaChoices, quotaFacts } from '@/features/home/Quota';
 import { SitePicture } from '@/features/home/SitePicture';
 import { ToolMark } from '@/features/shell/ToolMark';
 import { DecideTask } from '@/features/tasks/DecideTask';
@@ -39,6 +40,7 @@ const KIND: Record<TodoItem['kind'], () => string> = {
   loop_proposal: m.decide_kind_loop_proposal,
   business_proposal: m.decide_kind_business_proposal,
   note_proposal: m.decide_kind_note_proposal,
+  quota_warning: m.decide_kind_quota_warning,
 };
 const WHY: Record<TodoItem['kind'], () => string> = {
   release_waiting: m.decide_why_release_waiting,
@@ -57,7 +59,15 @@ const WHY: Record<TodoItem['kind'], () => string> = {
   loop_proposal: m.decide_why_loop_proposal,
   business_proposal: m.decide_why_business_proposal,
   note_proposal: m.decide_why_note_proposal,
+  quota_warning: m.decide_why_quota_warning,
 };
+
+/** 098: a free tier already past says so. */
+function kindOf(item: TodoItem): string {
+  return item.kind === 'quota_warning' && Number(item.detail.ratio ?? 0) >= 1
+    ? m.decide_kind_quota_over()
+    : KIND[item.kind]();
+}
 
 function typing(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -139,7 +149,7 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
   };
   return (
     <article className="decide-detail" aria-live="polite">
-      <StateText tone={TONE[item.kind]}>{KIND[item.kind]()}</StateText>
+      <StateText tone={TONE[item.kind]}>{kindOf(item)}</StateText>
       <h2>{what}</h2>
       {item.projectName && item.projectId && (
         <a className="decide-project" href={`/projects/${item.projectId}`}>
@@ -152,6 +162,12 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
           ? m.decide_why_loop_rollback()
           : WHY[item.kind]()}
       </p>
+      {item.kind === 'quota_warning' && (
+        <section className="drawer-note">
+          <QuotaBar item={item} />
+          <p className="small">{quotaFacts(item)}</p>
+        </section>
+      )}
       {item.kind === 'outside_proposal' && (
         <section className="drawer-note">
           <h3>{m.decide_outside_arguments()}</h3>
@@ -248,6 +264,8 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
                 {m.business_let_go()}
               </Button>
             </>
+          ) : item.kind === 'quota_warning' ? (
+            <QuotaChoices item={item} />
           ) : item.kind === 'launch_paused' ? (
             <>
               <Button variant="primary" onClick={resume} disabled={busy}>

@@ -162,6 +162,13 @@ export function vercelHosting(fetchImpl: Fetch): Hosting & Connectable {
       );
       return { commitSha: previous.meta?.githubCommitSha ?? null };
     },
+    async restore(credential, ref, deployment) {
+      await call(
+        credential,
+        `/v1/projects/${encodeURIComponent(ref)}/rollback/${encodeURIComponent(deployment)}`,
+        'POST',
+      );
+    },
     async createLinkedSite(credential, input) {
       const created = await call<ProjectAnswer>(credential, '/v11/projects', 'POST', {
         name: input.name,

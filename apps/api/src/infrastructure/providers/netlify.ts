@@ -237,5 +237,13 @@ export function netlifyHosting(
       });
       return { commitSha: previous.commit_ref };
     },
+    async restore(token, ref, deployment) {
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/sites/${ref}/deploys/${encodeURIComponent(deployment)}/restore`,
+        method: 'POST',
+        headers: headers(token),
+      });
+    },
   };
 }

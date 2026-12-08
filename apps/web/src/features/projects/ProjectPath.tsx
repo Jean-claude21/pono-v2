@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useApi } from '@/lib/api';
 import { ToolMark, toolName } from '@/features/shell/ToolMark';
-import { ago, label, money } from '@/lib/labels';
+import { ago, label } from '@/lib/labels';
 import { Card } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
@@ -84,10 +84,7 @@ function lines(s: Step): string[] {
         ? [m.path_ai_none()]
         : [f.lastAt ? m.path_last_gesture({ when: ago(String(f.lastAt)) }) : m.path_ai_never()];
     case 'sandbox':
-      return [
-        s.state === 'none' ? m.path_sandbox_none() : label('serverStatus', s.state),
-        typeof f.budgetMicros === 'number' ? m.path_budget({ amount: money(f.budgetMicros) }) : '',
-      ].filter(Boolean);
+      return [s.state === 'none' ? m.path_sandbox_none() : label('serverStatus', s.state)];
     case 'code':
       return [m.path_branch({ branch: String(f.branch ?? 'dev') })];
     case 'rule':

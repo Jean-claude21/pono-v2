@@ -1,5 +1,6 @@
-import { whenDay as when } from '@/lib/labels';
+import { label, whenDay as when } from '@/lib/labels';
 import { proposalText } from '@/features/projects/ProjectBusiness';
+import { toolName } from '@/features/shell/ToolMark';
 import * as m from '@/paraglide/messages.js';
 
 /** What waits for the person (042, 066): the same list as the chat's whats_waiting. */
@@ -22,7 +23,8 @@ export interface TodoItem {
     | 'outside_proposal'
     | 'loop_proposal'
     | 'business_proposal'
-    | 'note_proposal';
+    | 'note_proposal'
+    | 'quota_warning';
   projectId: string | null;
   projectName: string | null;
   detail: Record<string, string | number | null>;
@@ -46,6 +48,7 @@ export const TONE: Record<TodoItem['kind'], 'failing' | 'warning'> = {
   loop_proposal: 'warning',
   business_proposal: 'warning',
   note_proposal: 'warning',
+  quota_warning: 'warning',
 };
 
 /** One line per thing that waits for the person, in their words. */
@@ -142,6 +145,20 @@ export function say(item: TodoItem): { what: string; action: string } {
         }),
         action: m.todo_action_make_task(),
       };
+    case 'quota_warning': {
+      // 098: which tool, which of its projects, which meter; past 100 %, said as such.
+      const ratio = Number(item.detail.ratio ?? 0);
+      const values = {
+        tool: toolName(String(item.detail.provider ?? '')),
+        subject: String(item.detail.subject || item.detail.provider || ''),
+        meter: label('meter', String(item.detail.meter ?? '')).toLocaleLowerCase(),
+        percent: String(Math.round(ratio * 100)),
+      };
+      return {
+        what: ratio >= 1 ? m.todo_quota_over(values) : m.todo_quota_warning(values),
+        action: m.todo_action_choices(),
+      };
+    }
     case 'note_proposal':
       return {
         what: m.todo_note_proposal({ project, text: String(item.detail.text ?? '') }),
