@@ -3,7 +3,7 @@ import { AdminCatalog, type Entry } from '@/features/admin/AdminCatalog';
 import { AdminOffers } from '@/features/admin/AdminOffers';
 import { AdminPolicy } from '@/features/rules/Rules';
 import { Shell } from '@/features/shell/Shell';
-import { Card, PageHead, StateDot, Stats, Thin } from '@/features/shell/ui';
+import { Card, PageHead, StateDot, Stats, Thin, Loading } from '@/features/shell/ui';
 import { api, useApi } from '@/lib/api';
 import { ago, label, money } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -102,7 +102,7 @@ function Admin() {
   const orgs = useApi<{ organizations: Org[] }>('/v1/admin/organizations');
   const servers = useApi<{ servers: Server[] }>('/v1/admin/servers');
   const catalog = useApi<{ entries: Entry[] }>('/v1/admin/catalog');
-  if (!overview.result) return <p className="mute">{m.loading()}</p>;
+  if (!overview.result) return <Loading />;
   if (!overview.result.ok)
     return <p className="notice">{label('error', overview.result.error.code)}</p>;
   const o = overview.result.data;

@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { api, useApi } from '@/lib/api';
 import { label, money, when } from '@/lib/labels';
-import { Card, Icon, PageHead } from '@/features/shell/ui';
+import { Card, Icon, PageHead, Loading } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/settings')({
@@ -46,7 +46,7 @@ function Settings() {
   const [error, setError] = useState<string | null>(null);
   const [redeemed, setRedeemed] = useState<string | null>(null);
   const [buying, setBuying] = useState<string | null>(null);
-  if (!data.result) return <p className="mute">{m.loading()}</p>;
+  if (!data.result) return <Loading />;
   if (!data.result.ok) return <p className="notice">{label('error', data.result.error.code)}</p>;
   const { plan, plans, provider, licences, storeUrl, contactUrl } = data.result.data;
 

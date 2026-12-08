@@ -24,7 +24,8 @@ export interface Alert {
 }
 
 export interface UsageView {
-  total: { totalMicros: number; bySource: Record<string, number>; unavailable: number };
+  /** Null for a person: only Pono's administrator sees amounts and meters (095). */
+  total: { totalMicros: number; bySource: Record<string, number>; unavailable: number } | null;
   readings: Reading[];
   alerts: Alert[];
 }

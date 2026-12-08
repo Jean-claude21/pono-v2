@@ -49,7 +49,9 @@ describe('usage through the API', () => {
   let cookie: string;
   beforeAll(async () => {
     t = testApp();
-    cookie = await signIn(t, `u${randomUUID().slice(0, 8)}`);
+    const login = `u${randomUUID().slice(0, 8)}`;
+    t.world.admins.push(login);
+    cookie = await signIn(t, login);
     await call(t, cookie, '/v1/connections', {
       method: 'POST',
       body: { provider: 'host', fields: { token: 'good' } },
@@ -96,5 +98,17 @@ describe('usage through the API', () => {
     const usage = await (await call(t, cookie, '/v1/usage')).json();
     expect(usage.subscriptions).toBeUndefined();
     expect(usage.total.bySource).not.toHaveProperty('declared');
+  });
+
+  it('never shows a person an amount nor a meter, only alerts (095)', async () => {
+    t.world.usage = [base({ used: 90 })];
+    const person = await signIn(t, `v${randomUUID().slice(0, 8)}`);
+    await call(t, person, '/v1/usage/refresh', { method: 'POST' });
+    const usage = await (await call(t, person, '/v1/usage')).json();
+    expect(usage.total).toBeNull();
+    expect(usage.readings).toEqual([]);
+    expect(Array.isArray(usage.alerts)).toBe(true);
+    expect((await (await call(t, person, '/v1/desk')).json()).monthMicros).toBeNull();
+    expect(typeof (await (await call(t, cookie, '/v1/desk')).json()).monthMicros).toBe('number');
   });
 });

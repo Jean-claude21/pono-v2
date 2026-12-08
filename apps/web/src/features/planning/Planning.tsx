@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
-import { Icon, PageHead } from '@/features/shell/ui';
+import { Icon, PageHead, Loading } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { STATE, type TaskView } from '@/features/tasks/Tasks';
 import { api, useApi } from '@/lib/api';
@@ -252,7 +252,7 @@ export function Planning({ summaryHour }: Readonly<{ summaryHour: number | null 
       <p className="sr-only" aria-live="polite">
         {announce}
       </p>
-      {!data.result && <p className="mute">{m.loading()}</p>}
+      {!data.result && <Loading shape="rows" />}
       {data.result && !data.result.ok && (
         <p className="notice">{label('error', data.result.error.code)}</p>
       )}

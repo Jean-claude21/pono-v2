@@ -5,7 +5,7 @@ import { LimitChooser, type LimitDetail } from '@/features/servers/LimitChooser'
 import { Shell } from '@/features/shell/Shell';
 import { api, useApi } from '@/lib/api';
 import { ago, label, money } from '@/lib/labels';
-import { Card, PageHead, Stats } from '@/features/shell/ui';
+import { Card, PageHead, Stats, Loading } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/servers')({
@@ -40,7 +40,7 @@ function Servers() {
   const data = useApi<ServersView>('/v1/servers');
   const [limit, setLimit] = useState<{ detail: LimitDetail; serverId: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (!data.result) return <p className="mute">{m.loading()}</p>;
+  if (!data.result) return <Loading />;
   if (!data.result.ok) return <p className="notice">{label('error', data.result.error.code)}</p>;
   const { plan, active, servers, limit: slots } = data.result.data;
 

@@ -5,7 +5,7 @@ import { Shell } from '@/features/shell/Shell';
 import { api, useApi } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
 import { nameOf } from '@/lib/providers';
-import { Card, Icon, PageHead } from '@/features/shell/ui';
+import { Card, Icon, PageHead, Loading } from '@/features/shell/ui';
 import { Button, StateText } from '@/ui/kit';
 import * as m from '@/paraglide/messages.js';
 
@@ -92,7 +92,7 @@ function Import() {
   return (
     <>
       <PageHead title={m.import_title()} intro={m.import_intro()} />
-      {!repos.result && <p className="mute mt-lg">{m.loading()}</p>}
+      {!repos.result && <Loading shape="rows" />}
       {repos.result && !repos.result.ok && (
         <p className="notice">
           {label('error', repos.result.error.code)}{' '}

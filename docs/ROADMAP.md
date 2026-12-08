@@ -273,4 +273,5 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 092  | Outils et usages libres, avec consigne ; vrais logos          | fait (D-098) |
 | 093  | Planche-contact : système visuel, captures, Bureau en images  | fait (D-099) |
 | 094  | À décider sur deux colonnes, remarque à l'agent, zone changée | fait (D-100) |
-| 095  | Projet en versions, revenir, Premier jour, Planning, quota    | à faire      |
+| 095  | Chargement en ébauche ; minutes seules ; entrée Assistants    | fait (D-101) |
+| 096  | Projet en versions, revenir, Premier jour, Planning, quota    | à faire      |

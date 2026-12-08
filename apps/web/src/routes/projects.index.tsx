@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { Shell } from '@/features/shell/Shell';
-import { PageHead } from '@/features/shell/ui';
+import { PageHead, Loading } from '@/features/shell/ui';
 import { useApi, type ProjectView } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -30,7 +30,7 @@ function Projects() {
           </a>
         }
       />
-      {!data.result && <p className="mute">{m.loading()}</p>}
+      {!data.result && <Loading shape="rows" />}
       {data.result?.ok && list.length === 0 && <p className="notice">{m.home_no_project()}</p>}
       <ul className="project-cards">
         {list.map((p) => (

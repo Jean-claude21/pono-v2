@@ -6,8 +6,6 @@ import * as m from '@/paraglide/messages.js';
  * repository). One page per tab, one bar for the place, so the menu stays at three entries.
  */
 export type SubPage =
-  | 'agents'
-  | 'connections'
   | 'settings'
   | 'rules'
   | 'windows'
@@ -20,11 +18,7 @@ export type SubPage =
   | 'catalog'
   | 'import';
 
-const GROUPS: Record<'connections' | 'account' | 'new', [SubPage, string, () => string][]> = {
-  connections: [
-    ['agents', '/agents', m.sub_agents],
-    ['connections', '/connections', m.sub_accounts],
-  ],
+const GROUPS: Record<'account' | 'new', [SubPage, string, () => string][]> = {
   // 088: the settings in the order a person looks for them.
   account: [
     ['windows', '/windows', m.sub_windows],

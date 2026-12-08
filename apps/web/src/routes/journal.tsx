@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { Shell } from '@/features/shell/Shell';
-import { PageHead } from '@/features/shell/ui';
+import { PageHead, Loading } from '@/features/shell/ui';
 import { api, useApi } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -116,7 +116,7 @@ function Journal() {
           </div>
         }
       />
-      {!lines && !error && <p className="mute">{m.loading()}</p>}
+      {!lines && !error && <Loading shape="rows" />}
       {error && <p className="error">{error}</p>}
       {lines?.length === 0 && <p className="notice">{m.journal_empty()}</p>}
       {lines && lines.length > 0 && (
