@@ -335,6 +335,7 @@ const reportShape = z.object({
   done: z.string().max(2000).optional(),
   doubts: z.string().max(2000).optional(),
   notDone: z.string().max(2000).optional(),
+  lesson: z.string().max(500).optional(),
 });
 
 /** What the agent left in `.pono/report.json`, or nothing when it is missing or broken. */
@@ -427,6 +428,7 @@ export async function jobEnded(
     outcome,
     note,
     report: { done: report.done, doubts: report.doubts, notDone: report.notDone },
+    lesson: report.lesson,
     durationSeconds: Math.round((deps.now().getTime() - job.started_at.getTime()) / 1000),
     commit,
   });

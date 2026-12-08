@@ -2,6 +2,7 @@ import { systemActor } from '../../platform/context.js';
 import { withOrganization, type Pool } from '../../platform/db.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import { refreshProject } from '../projects/application.js';
+import { businessWeek, type SalesReader } from '../business/index.js';
 import { autoRollback, evaluateReleases, verifyLive } from '../releases/index.js';
 import { sleepSpent, syncServers, type ServersDeps } from '../servers/index.js';
 import { readUsage, type UsageDeps } from '../usage/index.js';
@@ -28,6 +29,8 @@ export interface OperationsDeps extends ProjectsDeps, ServersDeps, UsageDeps {
   publicUrl: string;
   /** Where visits are counted, to read a drop once a day (052). */
   analytics?: SiteAnalytics[];
+  /** Where the person's sales are read, once a week (084). */
+  sales?: SalesReader[];
 }
 
 export interface CycleReport {
@@ -185,6 +188,9 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
       await loopCycle(deps, id).catch(() => report.failures++);
       // Pono launches the work (072), inside an open window only.
       await launchCycle(deps, id).catch(() => report.failures++);
+      // The week's business summary (084): Monday at 6 UTC, once per project and week.
+      if (deps.now().getUTCDay() === 1 && deps.now().getUTCHours() === 6)
+        await businessWeek(deps, id).catch(() => report.failures++);
       // The morning summary (057), at the hour the person chose, in their time zone.
       if (await morningSummary(deps, id).catch(() => false)) report.notified++;
     } catch (error) {

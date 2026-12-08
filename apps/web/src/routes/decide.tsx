@@ -34,6 +34,8 @@ const KIND: Record<TodoItem['kind'], () => string> = {
   task_due_soon: m.decide_kind_task_due_soon,
   outside_proposal: m.decide_kind_outside_proposal,
   loop_proposal: m.decide_kind_loop_proposal,
+  business_proposal: m.decide_kind_business_proposal,
+  note_proposal: m.decide_kind_note_proposal,
 };
 const WHY: Record<TodoItem['kind'], () => string> = {
   release_waiting: m.decide_why_release_waiting,
@@ -50,6 +52,8 @@ const WHY: Record<TodoItem['kind'], () => string> = {
   task_due_soon: m.decide_why_task_due_soon,
   outside_proposal: m.decide_why_outside_proposal,
   loop_proposal: m.decide_why_loop_proposal,
+  business_proposal: m.decide_why_business_proposal,
+  note_proposal: m.decide_why_note_proposal,
 };
 
 function typing(target: EventTarget | null): boolean {
@@ -111,6 +115,23 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
           ? m.decide_loop_rolled_back()
           : m.decide_loop_dismissed(),
     );
+    onChanged();
+  };
+  // 084: a proposal of the week becomes a task; a note joins the project's instructions.
+  const business = async (gesture: 'task' | 'dismiss') => {
+    setBusy(true);
+    const r = await api(`/v1/business/proposals/${d.proposal}/${gesture}`, { method: 'POST' });
+    setBusy(false);
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(gesture === 'task' ? m.decide_loop_made() : m.business_let_go_done());
+    onChanged();
+  };
+  const note = async (gesture: 'accept' | 'dismiss') => {
+    setBusy(true);
+    const r = await api(`/v1/notes/${d.note}/${gesture}`, { method: 'POST' });
+    setBusy(false);
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(gesture === 'accept' ? m.decide_note_added() : m.business_let_go_done());
     onChanged();
   };
   return (
@@ -192,6 +213,24 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
               </Button>
               <Button onClick={() => void loop('dismiss')} disabled={busy}>
                 {m.decide_loop_dismiss()}
+              </Button>
+            </>
+          ) : item.kind === 'business_proposal' ? (
+            <>
+              <Button variant="primary" onClick={() => void business('task')} disabled={busy}>
+                {action}
+              </Button>
+              <Button onClick={() => void business('dismiss')} disabled={busy}>
+                {m.business_let_go()}
+              </Button>
+            </>
+          ) : item.kind === 'note_proposal' ? (
+            <>
+              <Button variant="primary" onClick={() => void note('accept')} disabled={busy}>
+                {action}
+              </Button>
+              <Button onClick={() => void note('dismiss')} disabled={busy}>
+                {m.business_let_go()}
               </Button>
             </>
           ) : item.kind === 'launch_paused' ? (

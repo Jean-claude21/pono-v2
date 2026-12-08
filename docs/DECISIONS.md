@@ -1732,3 +1732,25 @@ outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
 - **Preuve réelle en attente** : une version cassée exprès sur un vrai hébergeur touche une
   production ; elle se fera sur un projet de test avec l'accord de l'auteur. Les tests suivent la
   chaîne entière avec le faux hébergeur.
+
+## D-090 — Business et apprentissage (084)
+
+**Tranché le 2026-12-08.** Pono propose, il n'invente pas de travail et ne lance rien seul.
+
+- **Les ventes, une connexion de plus** (type `sales`) : Stripe (clé restreinte en lecture des
+  paiements) et la boutique Chariow de la personne. L'outil « Paiements » (D-083) dit quel service
+  sert chaque projet. **Moneroo n'est pas lu** : son API ne publie aucune liste des paiements.
+- **Chaque lundi à 6 h UTC**, au cycle horaire existant : les ventes de la semaine passée et d'avant
+  (remboursements déduits, un total par devise), et les visites. Un résumé par projet et par
+  semaine, écrit une fois.
+- **Au plus trois propositions**, tirées des chiffres par des règles (Pono ne tient pas le jeton
+  d'IA, D-073) : ventes en baisse, visites sans vente, visites en baisse, ventes en hausse ; à
+  partir de 30 % et de trois ventes ou cinquante visites. Une proposition devient une tâche par le
+  geste de la personne seulement.
+- **Un compte qui sert plusieurs projets** : ses ventes ne se répartissent pas ; Pono le dit plutôt
+  que de les compter deux fois.
+- **Le marketing par un outil MCP n'est pas lu** : rien de comparable d'une semaine à l'autre.
+- **Apprendre** : l'agent peut joindre à son rapport une note (`lesson`, par l'outil MCP ou
+  `.pono/report.json`). Une par tâche, elle attend dans À décider ; acceptée, elle s'ajoute aux
+  consignes du projet et la tâche suivante la lit.
+- **Preuve réelle en attente** : un résumé sur un projet qui vend.

@@ -45,6 +45,7 @@ import { gatewayRoutes } from './features/gateway/index.js';
 import { keyRoutes, type KeyMinter } from './features/keys/index.js';
 import { taskSourceRoutes } from './features/tasks/source.js';
 import { loopRoutes } from './features/loops/index.js';
+import { businessRoutes, type SalesReader } from './features/business/index.js';
 import { incidentRoutes } from './features/incidents/index.js';
 import { policyRoutes } from './features/policy/index.js';
 import { errorsHook, errorsRoutes, type ErrorTracker } from './features/errors/index.js';
@@ -82,6 +83,8 @@ export interface AppDeps {
   wait?: (ms: number) => Promise<void>;
   /** Where projects' visits are counted (D-017): Umami, PostHog. */
   analytics?: SiteAnalytics[];
+  /** Where the person's sales are read (084): Stripe, Chariow. */
+  sales?: SalesReader[];
   /** The person's error trackers (054): GlitchTip, Sentry. */
   errorTrackers?: ErrorTracker[];
   admins: string[];
@@ -156,6 +159,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', keyRoutes(deps));
   v1.route('/', taskSourceRoutes(deps));
   v1.route('/', loopRoutes(deps));
+  v1.route('/', businessRoutes(deps));
   v1.route('/', incidentRoutes(deps));
   v1.route('/', policyRoutes(deps));
   v1.route('/', errorsRoutes(deps));

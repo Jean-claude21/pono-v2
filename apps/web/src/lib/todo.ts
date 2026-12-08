@@ -1,4 +1,5 @@
 import { whenDay as when } from '@/lib/labels';
+import { proposalText } from '@/features/projects/ProjectBusiness';
 import * as m from '@/paraglide/messages.js';
 
 /** What waits for the person (042, 066): the same list as the chat's whats_waiting. */
@@ -19,7 +20,9 @@ export interface TodoItem {
     | 'minutes_reached'
     | 'task_due_soon'
     | 'outside_proposal'
-    | 'loop_proposal';
+    | 'loop_proposal'
+    | 'business_proposal'
+    | 'note_proposal';
   projectId: string | null;
   projectName: string | null;
   detail: Record<string, string | number | null>;
@@ -41,6 +44,8 @@ export const TONE: Record<TodoItem['kind'], 'failing' | 'warning'> = {
   task_due_soon: 'warning',
   outside_proposal: 'warning',
   loop_proposal: 'warning',
+  business_proposal: 'warning',
+  note_proposal: 'warning',
 };
 
 /** One line per thing that waits for the person, in their words. */
@@ -128,6 +133,19 @@ export function say(item: TodoItem): { what: string; action: string } {
       return {
         what: m.todo_loop_proposal({ project, title: String(item.detail.title ?? '') }),
         action: m.todo_action_make_task(),
+      };
+    case 'business_proposal':
+      return {
+        what: m.todo_business_proposal({
+          project,
+          text: proposalText(String(item.detail.kind ?? ''), item.detail),
+        }),
+        action: m.todo_action_make_task(),
+      };
+    case 'note_proposal':
+      return {
+        what: m.todo_note_proposal({ project, text: String(item.detail.text ?? '') }),
+        action: m.todo_action_add_note(),
       };
     case 'key_missing':
       return {

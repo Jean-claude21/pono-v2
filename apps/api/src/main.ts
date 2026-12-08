@@ -21,6 +21,7 @@ import {
   unavailableBilling,
 } from './infrastructure/providers/stripe.js';
 import { chariowLicences } from './infrastructure/providers/chariow.js';
+import { chariowSales, stripeSales } from './infrastructure/providers/sales.js';
 import { monerooBilling } from './infrastructure/providers/moneroo.js';
 import { unavailableServerHost } from './infrastructure/providers/no-server-host.js';
 import { cloudflareHosting, cloudflareKeys } from './infrastructure/providers/cloudflare.js';
@@ -90,6 +91,8 @@ const umamiSelf = umamiSelfHosted(fetch);
 const posthog = posthogAnalytics(fetch);
 const glitchtip = glitchtipErrors(fetch);
 const sentry = sentryErrors(fetch);
+const stripeSalesReader = stripeSales(fetch);
+const chariowSalesReader = chariowSales(fetch);
 
 const connectable = [
   github,
@@ -105,6 +108,8 @@ const connectable = [
   sentry,
   resend,
   linear,
+  stripeSalesReader,
+  chariowSalesReader,
 ];
 
 /**
@@ -146,6 +151,7 @@ const deps: AppDeps = {
     connectable.flatMap((p) => (p.serverDomains ? [[p.id, p.serverDomains]] : [])),
   ),
   analytics: [umami, umamiSelf, posthog],
+  sales: [stripeSalesReader, chariowSalesReader],
   errorTrackers: [glitchtip, sentry],
   usageSources: [githubUsage(fetch), netlifyUsage(fetch), cloudflareUsage(fetch), neonUsage(fetch)],
   adapters: {

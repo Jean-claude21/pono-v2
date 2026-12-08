@@ -8,6 +8,7 @@ import { record } from '../journal/index.js';
 import { isStopped, stoppedProjects } from '../minutes/index.js';
 import { policyOf } from '../policy/index.js';
 import type { CodeHost, Issue, ProjectsDeps } from '../projects/index.js';
+import { proposeNote } from '../business/index.js';
 import type { ChangedFile } from '../releases/guards.js';
 import {
   pausedProjects,
@@ -563,6 +564,8 @@ export async function reportAttempt(
     costMicros?: number | undefined;
     commit?: string | undefined;
     agentLogUrl?: string | undefined;
+    /** One thing the next agent on this project should know (084). */
+    lesson?: string | undefined;
   },
 ): Promise<{
   handedBack: boolean;
@@ -665,6 +668,11 @@ export async function reportAttempt(
       return { p, state, attempts, max, checks };
     },
   );
+  // 084: what the agent learnt, proposed for the project's instructions; the person accepts it.
+  if (input.lesson?.trim())
+    await withOrganization(deps.pool, actor.organizationId, (client) =>
+      proposeNote(client, actor.organizationId, p.id, input.number, input.lesson!),
+    ).catch(() => undefined);
   const failed = checks?.verdict === 'red' ? failedLine(checks) : '';
   const next =
     state === 'verifying'

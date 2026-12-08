@@ -28,6 +28,7 @@ const KIND_OF: Partial<Record<Use, string>> = {
   tasks: 'code_host',
   errors: 'errors',
   deploys: 'hosting',
+  payments: 'sales',
   visits: 'analytics',
   database: 'database',
 };
