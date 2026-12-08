@@ -1976,3 +1976,17 @@ ligne qui l'attend.
   date où il serait plein au rythme actuel. Au-delà de 100 % la ligne le dit. Deux choix : les
   offres de l'outil chez lui, ou une tâche pour consommer moins.
 - **Retiré** : le budget en argent du sandbox sur la carte du chemin d'un projet (oubli de 096).
+
+## D-105 — Choisir un outil avec son logo ; la semaine de 0 h à 23 h (099)
+
+**Tranché le 2026-12-08.**
+
+- **Un outil se choisit dans une liste de Pono, pas celle du navigateur** : la personne tape, la
+  liste se resserre, chaque outil avec son logo ; les outils déjà reliés d'abord (« Tes outils »),
+  puis les outils connus ; tout autre nom reste possible (« Utiliser « … » »). Le clavier suit le
+  modèle ARIA d'une liste déroulante : flèches, Entrée, Échap.
+- **La semaine du Planning montre toujours 0 h à 23 h**, chaque heure dans la colonne de son vrai
+  jour : une nuit ouverte lundi à 23 h finit mardi à 6 h. Chaque bloc porte le nom de son créneau.
+  098 ne montrait que les heures couvertes, ce qui sautait de 13 h à 21 h sans le dire.
+- La phrase du Planning cite un créneau sur mesure entre guillemets (« pendant « Pause
+  déjeuner » ») et les relie comme une phrase de la langue de la personne.

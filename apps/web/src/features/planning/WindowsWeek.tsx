@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useApi } from '@/lib/api';
 import { whenDay } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { addDays, range, weekday, type WindowLite } from './days';
 import { localOf, nextOpening, weekHours } from './hours';
 
@@ -21,7 +22,7 @@ function phrase(w: WindowLite, timezone: string | null): string {
         ? m.alone_night_every()
         : m.alone_night();
   if (w.kind === 'weekend') return m.alone_weekend();
-  return w.name;
+  return m.alone_custom({ name: w.name });
 }
 
 /** The page's sentence (098): when the agent works alone, from the windows that are on. */
@@ -29,7 +30,8 @@ export function aloneSentence(windows: WindowLite[], timezone: string | null): s
   const on = windows.filter((w) => w.enabled);
   if (on.length === 0) return m.alone_never();
   const parts = [...new Set(on.map((w) => phrase(w, timezone)))];
-  return m.alone_sentence({ when: parts.join(m.alone_and()) });
+  const list = new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(parts);
+  return m.alone_sentence({ when: list });
 }
 
 /** When the next window opens, said as a person says it: « ce soir 23:00 », « jeudi 09:00 ». */
@@ -105,8 +107,8 @@ const DAY_SHORT: (() => string)[] = [
 ];
 
 /**
- * The week by the hour (098): the hours the agent may work alone, a window per block, the open
- * hour marked. Only the hours some window covers are drawn; nothing when no window is on.
+ * The week by the hour (098, 099): every hour of 0 to 23, the hours a window covers filled, each
+ * stretch named, the open hour marked. Nothing when no window is on.
  */
 export function HoursWeek({
   monday,
@@ -118,14 +120,10 @@ export function HoursWeek({
     () => weekHours(monday, windows, timezone),
     [monday, windows, timezone],
   );
-  if (rows.length === 0) return null;
+  if (cells.size === 0) return null;
   const days = range(monday, 7);
   const now = localOf(new Date(), timezone);
-  const nowKey = cells.has(`${now.day}@${now.hour}`)
-    ? `${now.day}@${now.hour}`
-    : cells.has(`${addDays(now.day, -1)}@${now.hour}`)
-      ? `${addDays(now.day, -1)}@${now.hour}`
-      : null;
+  const nowKey = cells.has(`${now.day}@${now.hour}`) ? `${now.day}@${now.hour}` : null;
   return (
     <div className="hours-wrap">
       <table className="hours">

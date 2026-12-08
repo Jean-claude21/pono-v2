@@ -2048,7 +2048,6 @@
   "alone_weekend": "at the weekend",
   "alone_never": "Your agent does not work alone yet.",
   "alone_sentence": "Your agent works alone {when}.",
-  "alone_and": " and ",
   "alone_next_none": "no window",
   "alone_next_open": "open now",
   "alone_next_tonight": "tonight {hour}",
@@ -2068,5 +2067,11 @@
   "alone_no_limit": "no ceiling",
   "todo_quota_over": "{tool} · {subject}: {meter} past the free tier ({percent} %)",
   "decide_kind_quota_over": "Free tier exceeded",
-  "alone_open_body": "window open · {name}"
+  "alone_open_body": "window open · {name}",
+  "tools_picker_placeholder": "Search a tool, or type its name",
+  "tools_picker_yours": "Your tools",
+  "tools_picker_known": "Known tools",
+  "tools_picker_own": "Other",
+  "tools_picker_use": "Use « {name} »",
+  "alone_custom": "during « {name} »"
 }

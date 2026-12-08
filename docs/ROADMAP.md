@@ -277,3 +277,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 096  | Coûts dans Administration ; relier en un clic ; outils par MCP | fait (D-102) |
 | 097  | Codex relié par le navigateur                                  | fait (D-103) |
 | 098  | Projet en versions, revenir, Premier jour, Planning, quota     | fait (D-104) |
+| 099  | Choisir un outil avec son logo ; semaine de 0 h à 23 h         | fait (D-105) |

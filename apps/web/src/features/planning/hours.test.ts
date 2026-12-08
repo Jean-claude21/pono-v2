@@ -30,12 +30,19 @@ describe('windows by the hour (098)', () => {
     expect(hoursOf({ startHour: 0, endHour: 0 })).toHaveLength(24);
   });
 
-  it('puts a night in the column of the day it opens, rows from the earliest opening', () => {
+  it('draws 0 h to 23 h, a night on the calendar days it covers (099)', () => {
     const { rows, cells } = weekHours('2026-12-07', [night, weekend], 'UTC');
-    expect(rows.slice(0, 2)).toEqual([9, 10]);
-    expect(rows.slice(-8)).toEqual([23, 0, 1, 2, 3, 4, 5, 6]);
+    expect(rows).toEqual(Array.from({ length: 24 }, (_, h) => h));
+    // Monday 23 h opens the night; Tuesday 0 h to 6 h ends it, named again at the top.
     expect(cells.get('2026-12-07@23')).toMatchObject({ first: true });
-    expect(cells.get('2026-12-07@3')?.window.id).toBe('n');
+    expect(cells.get('2026-12-08@0')).toMatchObject({ first: true });
+    expect(cells.get('2026-12-08@3')).toMatchObject({ first: false });
+    expect(cells.has('2026-12-08@7')).toBe(false);
+    // Monday 0 h: no night opened on Sunday (weekdays only).
+    expect(cells.has('2026-12-07@0')).toBe(false);
+    // Saturday 0 h to 6 h: the night of Friday; then the weekend from 9 h.
+    expect(cells.get('2026-12-12@3')?.window.id).toBe('n');
+    expect(cells.get('2026-12-12@9')).toMatchObject({ first: true });
     expect(cells.get('2026-12-12@9')?.window.id).toBe('w');
     expect(cells.has('2026-12-12@23')).toBe(false);
   });
