@@ -244,3 +244,37 @@ Avancement : phase 5 codée et en production (055 règles, 056 tâches et routin
 matin, 059 surveillance après mise en ligne et signal devenu tâche, 060 fermer un signal ; reste
 l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP allégés (D-068) ;
 063 l’agent de code de la personne dans le sandbox, `hand_task` depuis n’importe quel chat (D-073).
+
+## Roadmap 2027 · la console d'atelier (064 à 090)
+
+> Validée le 2026-12-07 (D-074, D-075). Une spec Spec Kit par étape, une branche `NNN-slug` tirée
+> de `staging`, une PR vers `staging` ; la production à l'accord de l'auteur. Le détail (but,
+> données, API et MCP, écran, preuve) vit dans la roadmap privée de l'auteur.
+
+| Phase                     | Specs     | État                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A · La nouvelle console   | 064 à 067 | 064 fait : charte, UI SDK, page `/admin/design` ; 065 fait : coque, palette, ajout rapide, tiroir, raccourcis, Journal ; 066 fait : Bureau, À décider, `/v1/desk` ; 067 fait : projet en onglets, vues des tâches, grille des projets                                                                                                                                                                                                                                                                                       |
+| B · Des tâches complètes  | 068 à 070 | 068 fait : neuf états, critères, rapport, décider en un geste, historique ; 069 fait : contrôles avant décision ; 070 fait : tiroir en onglets, diff, `show_task`, A/R/L. Phase B terminée                                                                                                                                                                                                                                                                                                                                  |
+| C · Pono lance le travail | 071 à 074 | 071 fait : créneaux, pauses, « Pendant ton absence » ; 072 fait : Pono lance l'agent dans le créneau (D-078) ; 073 fait : suivi en direct et Arrêter (D-079) ; 074 fait : minutes, plafond et jetons (D-080). Phase C terminée                                                                                                                                                                                                                                                                                              |
+| D · Le planning           | 075 à 076 | 075 fait : planifier une tâche (D-081) ; 076 fait : vue Planning semaine, mois, jalons, glisser et clavier (D-082). Phase D terminée                                                                                                                                                                                                                                                                                                                                                                                        |
+| E · Les outils            | 077 à 080 | 077 fait : « Pour… j'utilise… » (D-083) ; 078 fait : serveurs MCP de la personne, droits, passerelle, jeton de travail (D-084 ; preuve Sentry réelle en attente) ; 079 fait : une clé par projet chez Resend, Neon, Cloudflare, révoquée d'un clic ou à la coupure (D-085) ; 080 fait : tâches dans Linear au choix du projet, déplacement des tâches ouvertes (D-086 ; preuve Linear réelle en attente). Phase E terminée                                                                                                  |
+| F · Les boucles           | 081 à 084 | 081 fait : moteur de boucles, cinq boucles, quatre niveaux, Réglages → Règles → Boucles (D-087) ; 082 fait : workflow et déploiement en échec, erreurs, en tâches par les boucles (D-088 ; preuve réelle en attente) ; 083 fait : la mise en ligne surveillée une heure, retour arrière proposé ou fait seul (D-089 ; preuve réelle en attente) ; 084 fait : ventes de la semaine (Stripe, Chariow) et au plus trois propositions, notes de l'agent pour les consignes (D-090 ; preuve réelle en attente). Phase F terminée |
+| G · Entrée et chats       | 085 à 087 | 085 fait : dépôts compris, import multiple, choix des dépôts sur GitHub, « Pour que ça avance sans toi » (D-091 ; preuve chronométrée en attente) ; 086 fait (cartes, D-092 ; tours réels en attente) ; 087 fait : mise en ligne depuis un chat, coupée par défaut (D-093). Phase G terminée                                                                                                                                                                                                                                |
+| H · Finition et preuve    | 088 à 090 | 088 fait : journal avec l’origine et filtres, réglages en sections, consommation en trois lignes (D-094) ; 089 fait : menaces écrites avec leurs preuves, injection par ticket corrigée, architecture expliquée (D-095) ; 090 fait : mesures de la semaine, page publique à jour, /health sans base (D-096 ; tour réel après la mise en production)                                                                                                                                                                         |
+
+## Après le vrai test (091 à 095)
+
+> Décidé le 2026-12-08 après le vrai test de la console (D-097). Même cycle : une spec, une
+> branche, une PR vers `staging`.
+
+| Spec | But                                                            | État         |
+| ---- | -------------------------------------------------------------- | ------------ |
+| 091  | Corriger ce que le vrai test a cassé                           | fait (D-097) |
+| 092  | Outils et usages libres, avec consigne ; vrais logos           | fait (D-098) |
+| 093  | Planche-contact : système visuel, captures, Bureau en images   | fait (D-099) |
+| 094  | À décider sur deux colonnes, remarque à l'agent, zone changée  | fait (D-100) |
+| 095  | Chargement en ébauche ; minutes seules ; entrée Assistants     | fait (D-101) |
+| 096  | Coûts dans Administration ; relier en un clic ; outils par MCP | fait (D-102) |
+| 097  | Codex relié par le navigateur                                  | fait (D-103) |
+| 098  | Projet en versions, revenir, Premier jour, Planning, quota     | fait (D-104) |
+| 099  | Choisir un outil avec son logo ; semaine de 0 h à 23 h         | fait (D-105) |

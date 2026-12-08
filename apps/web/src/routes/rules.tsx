@@ -2,12 +2,12 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { SubNav } from '@/features/shell/SubNav';
 import { Shell } from '@/features/shell/Shell';
-import { PageHead } from '@/features/shell/ui';
+import { PageHead, Loading } from '@/features/shell/ui';
 import { BaseRules, InstructionsCard, PersonRules, type PolicyEntry } from '@/features/rules/Rules';
-import { SummaryCard } from '@/features/night/Night';
 import { useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
+import { Loops } from '@/features/loops/Loops';
 
 export const Route = createFileRoute('/rules')({
   component: () => (
@@ -22,7 +22,7 @@ export const Route = createFileRoute('/rules')({
 function Rules() {
   const data = useApi<{ base: string[]; criteria: PolicyEntry[] }>('/v1/policy');
   const [criteria, setCriteria] = useState<PolicyEntry[] | null>(null);
-  if (!data.result) return <p className="mute">{m.loading()}</p>;
+  if (!data.result) return <Loading />;
   if (!data.result.ok) return <p className="notice">{label('error', data.result.error.code)}</p>;
   return (
     <>
@@ -34,7 +34,7 @@ function Rules() {
         placeholder={m.rules_general_placeholder()}
       />
       <PersonRules criteria={criteria ?? data.result.data.criteria} onChange={setCriteria} />
-      <SummaryCard />
+      <Loops />
       <BaseRules base={data.result.data.base} />
     </>
   );

@@ -25,6 +25,20 @@ export interface UsageDeps {
   usageSources: UsageSource[];
   internalUsage?: InternalUsage[];
   now: () => Date;
+  /** Logins of Pono's administrators: the only people who see amounts (095). */
+  admins?: string[];
+}
+
+/** Only Pono's administrator sees what things cost; a person sees minutes (095, D-101). */
+export const seesCosts = (deps: { admins?: string[] }, actor: Actor): boolean =>
+  (deps.admins ?? []).includes(actor.login);
+
+/** The usage a person may see: the alerts stay, the amounts and the meters only for the admin. */
+export function forPerson<V extends { total: unknown; readings: unknown[] }>(
+  view: V,
+  costs: boolean,
+): Omit<V, 'total'> & { total: V['total'] | null } {
+  return costs ? view : { ...view, total: null, readings: [] };
 }
 
 function unavailable(provider: string, reason: string): Reading {
@@ -212,7 +226,12 @@ export async function usageView(client: Client) {
 export function usageRoutes(deps: UsageDeps): Hono<AppEnv> {
   return new Hono<AppEnv>()
     .get('/usage', async (c) =>
-      c.json(await withOrganization(deps.pool, c.var.actor.organizationId, usageView)),
+      c.json(
+        forPerson(
+          await withOrganization(deps.pool, c.var.actor.organizationId, usageView),
+          seesCosts(deps, c.var.actor),
+        ),
+      ),
     )
     .post('/usage/refresh', async (c) => {
       const count = await readUsage(deps, c.var.actor);

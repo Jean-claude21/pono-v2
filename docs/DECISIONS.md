@@ -1389,3 +1389,604 @@ atteint l'agent, qui le refuse dans ses mots ; la page et le code d'appareil de 
 Codex connecté ; `hand_task` répond un job, le délai de veille passe à 1 500 s ; Codex démarre et
 appelle OpenAI. La dernière marche (l'agent écrit le fichier) attend un compte avec du crédit : la
 clé de test a répondu « Quota exceeded ». 9 tests dédiés.
+
+## D-074 — Pono lance le travail, branche les outils, et respecte un planning (architecture)
+
+**Tranché le 2026-12-07.** Modifie D-066 (qui lance la routine) et D-067 (le mot « nuit »).
+
+- **Les connecteurs vivent dans Pono.** Pono devient aussi client MCP : la personne y branche ses
+  serveurs MCP distants (OAuth quand l'outil le propose, sinon une clé scellée), en plus des
+  adaptateurs natifs. Un agent du sandbox travaille à 3 h du matin, quand aucun chat n'est ouvert :
+  un outil branché seulement dans le chat arrêterait la boucle. Le MCP du chat reste possible.
+- **Une passerelle, jamais un vrai jeton dans le sandbox.** L'agent reçoit un jeton de travail
+  limité à une tâche et à quelques heures ; Pono ajoute le jeton réel scellé, vérifie le droit
+  (lire, proposer, agir), journalise avec la tâche d'origine. Ce qui revient d'un outil est une
+  donnée, jamais un ordre. Le chat passe par la même passerelle.
+- **Usage → outil.** Les boucles et l'agent parlent d'usages (tâches, erreurs, déploiements, mails,
+  paiements, visites, marketing, base) ; chaque usage pointe vers un outil, par défaut au niveau du
+  compte, avec une exception par projet, et un outil MCP libre. Une seule source de tâches par
+  projet à la fois, avec « déplacer les tâches ouvertes » ; pas de synchronisation dans les deux sens.
+- **Clés filles.** Quand l'API du service le permet, Pono crée une clé par projet aux droits
+  minimaux et la révoque à la suppression ; sinon une clé collée une fois. Vérifié service par
+  service avant chaque spec.
+- **Pono lance le travail.** Le cycle horaire (D-047) ouvre un créneau, réveille le sandbox, fait une
+  sauvegarde et donne la tâche à l'agent (`hand_task`) ; la fin arrive par un webhook signé à usage
+  unique. La routine de l'assistant reste possible avec le même contrat.
+- **Créneaux au lieu de « la nuit ».** Un créneau est une plage où l'agent travaille seul, avec ses
+  limites (projets, nombre de tâches, budget, jusqu'où). La nuit devient un modèle de créneau ; une
+  pause empêche tout départ. Le compte rendu s'appelle « Pendant ton absence » et part à la fin
+  d'un créneau.
+- **Boucles en fiches.** Source (usage), déclencheur (webhook, ou lecture au cycle horaire au plus),
+  seuil, action, niveau d'autonomie (observer, proposer, agir dans un créneau, agir seul pour le
+  réversible seulement), où on le voit. Jamais de mise en production sans accord sauf permission,
+  jamais d'action irréversible seule. V1 : livraison, incidents, déploiement (sécurité existe).
+  Ensuite : après mise en ligne, business (proposer seulement), apprentissage.
+- **Planning.** Une tâche peut porter « pas avant », une période, « pour le », « après » une autre,
+  et un créneau. Pono garde ces champs (GitHub Issues n'a pas de dates) et en recopie une ligne dans
+  le ticket. `next_task` filtre puis trie (période en cours, échéance, jalon, ordre choisi) dans le
+  budget du créneau. Une vue Planning montre créneaux, pauses, tâches et mises en ligne.
+
+## D-075 — La console sur l'UI SDK, au niveau de finition de Gr8r Studio
+
+**Tranché le 2026-12-07.**
+
+- **Comportements** : l'UI SDK de Vercel (`@ui-sdk/core`, `@ui-sdk/react`, bêta). Version figée ;
+  chaque composant est enveloppé dans `packages/design`, pour qu'un changement d'API se corrige à
+  un seul endroit. Le skill `ui-sdk` est ajouté au dépôt.
+- **Finition** : inspirée de Gr8r Studio (densité, une seule marge partagée, tiroir de tâche,
+  vues liste, tableau, calendrier, frise, palette, menus, toasts, squelettes). Ce dépôt n'a pas de
+  licence : aucun code repris, seulement le modèle.
+- **Style** : thème clair et sombre, gris chauds ; la couleur garde un sens (état), plus une petite
+  pastille par projet pour le reconnaître.
+- **Maquette** : en React avec l'UI SDK et de fausses données, hors du dépôt public jusqu'à
+  validation ; ses composants passent ensuite dans `packages/design`.
+- **Précision (064, 2026-12-07)** : React vit dans l'application, `packages/design` reste du CSS.
+  Les enveloppes sont donc dans `apps/web/src/ui/` (`parts.ts`, seul endroit qui importe l'UI SDK ;
+  `kit.tsx`, les pièces Pono) et leur style, par `data-slot`, dans `packages/design/console.css`.
+  La couleur d'action (`--accent`, indigo) est une seule variable ; « en cours » a sa propre teinte
+  (sarcelle) pour ne pas se confondre avec elle. Page interne : `/admin/design`.
+
+## D-076 — Pono vérifie avant de demander de décider (069)
+
+- Un essai « fait » n'arrive dans À décider qu'après les contrôles de Pono : le dernier verdict
+  `verify` pris pendant l'essai (construction, typage, tests, failles, secrets, la page) et les
+  critères cochés dans le ticket. Un contrôle rouge renvoie la tâche à la routine, ou à la personne
+  quand ses essais sont épuisés ; jamais à la décision.
+- Sur un projet avec sandbox, sans verdict, la tâche attend en « Vérification » et l'agent reçoit
+  l'ordre d'appeler `verify` ; c'est la fin de `verify` qui la fait avancer. Rien n'interroge en
+  boucle (règle de sommeil de la base).
+- Sans sandbox, rien à construire : l'étape « Vérification » est notée « non vérifiée » et seuls les
+  critères décident. La personne le voit.
+- Les deux captures de la page (bureau, téléphone) sont gardées avec la tâche jusqu'au prochain
+  essai, lues à part (`…/shots`) pour ne pas alourdir la liste.
+
+## D-077 — Les créneaux et les pauses (071)
+
+**Tranché le 2026-12-07.** Précise D-066 (quand la routine travaille) et D-067 (le compte rendu).
+
+- **Sans créneau, rien ne change** : la routine travaille dès que l'assistant la lance (D-066). Dès
+  que la personne pose un créneau, `next_task` ne donne une tâche que dans un créneau ouvert, dans
+  ses projets, son nombre de tâches, ses minutes et sa dépense, et jamais un jour de pause. La
+  réponse dit pourquoi rien n'est donné (fermé, en pause, limite atteinte).
+- **Heures pleines, dans le fuseau de la personne.** Un créneau récurrent a des jours et des heures
+  entières ; « Maintenant » finit sur l'heure pleine qui suit les 2 heures. Le cycle horaire (D-047)
+  ouvre et ferme : la base dort entre deux cycles. Un fuseau décalé d'une demi-heure ouvre au cycle
+  suivant, au plus 30 minutes plus tard.
+- **Un créneau de nuit appartient au jour où il commence** : « pause jeudi » empêche la nuit de
+  jeudi à vendredi.
+- **« Pendant ton absence »** part à la fermeture d'un créneau, s'il y a quelque chose à dire, et
+  remplace le résumé du matin de ce jour-là. Sans créneau, le résumé du matin de D-067 reste.
+- **Jusqu'où** : pull request seulement (par défaut) ou préproduction ; jamais la production.
+- Le plafond en minutes se lit dans la durée des essais rapportés ; la mesure fine des minutes de
+  sandbox vient avec 074.
+
+## D-078 — Pono lance le travail (072)
+
+**Tranché le 2026-12-07.** Modifie D-066 (la routine ne part plus seulement de l'assistant).
+
+- **Dans un créneau ouvert seulement** (D-077). Au cycle horaire, à l'heure pleine, Pono prend la
+  tâche suivante de chaque projet qui a un sandbox, sans lancement en cours et non suspendu. Une
+  tâche à la fois par projet ; la suivante part au cycle d'après. Sans créneau, Pono ne lance rien :
+  la routine de l'assistant (D-066) reste la seule.
+- **Avant l'agent, un point de restauration** du sandbox. Celui d'il y a moins de 15 minutes (le
+  premier essai) en tient lieu.
+- **Le contexte est écrit dans le dépôt** : `.pono/tache.md` (la tâche, le dernier mot de la
+  personne, ses consignes et celles du projet, jusqu'où aller) et `.pono/prompt.md`. L'agent est
+  celui de la personne, connecté sur le sandbox ; Pono ne tient jamais son jeton (D-073). Aucun
+  agent connecté : la tâche est rendue à la personne, avec la marche à suivre.
+- **L'agent ne fait pas de commit.** Il laisse `.pono/report.json` (issue, mot, fait, doutes, pas
+  fait). Pono envoie le travail avec les gardes de `push_changes` (secrets refusés) ; « fini » sans
+  aucun fichier changé compte comme un échec. Puis les contrôles de D-076 décident.
+- **Fin signalée par un webhook à usage unique** `POST /hooks/jobs/:id`, avec un jeton haché en
+  base, effacé au premier appel (un second appel reçoit 410). Rien n'interroge le sandbox en boucle.
+  Un travail sans nouvelle 15 minutes après sa limite (45 minutes au plus, ou la fin du créneau)
+  finit en échec au cycle suivant.
+- **Deux essais au plus par créneau**, le second avec un contexte neuf, aussitôt après le premier.
+- **Disjoncteur** : 3 lancements de suite sans succès sur un projet le sortent des créneaux ; une
+  décision « Lancements suspendus » apparaît, et la personne reprend d'un geste.
+
+## D-079 — Suivre l'agent en direct, et l'arrêter (073)
+
+**Tranché le 2026-12-07.** Complète D-078.
+
+- **Le fil vient du sandbox, jamais de la base.** Pono lit la fin de la sortie de l'agent (60 ko au
+  plus) à chaque fois que la personne regarde ; rien n'est écrit en base, rien ne lit quand personne
+  ne regarde. L'onglet « En direct » relit toutes les 5 secondes, seulement ouvert et la page
+  visible. Les valeurs de développement du projet sont masquées dans le fil.
+- **Claude Code écrit ses étapes en JSON** (`--output-format stream-json`) : Pono en tire les phrases
+  de l'agent et ses gestes (fichier lu, modifié, commande). Codex donne sa sortie telle quelle.
+- **Arrêter** termine tout le groupe de processus de l'agent sur le sandbox et dépense le jeton (un
+  appel tardif reçoit 410). La tâche revient à la personne ; ce que l'agent a changé reste sur le
+  sandbox, non envoyé.
+- **Dans le chat, sans nouvel outil** : `show_task` montre les dernières étapes pendant un
+  lancement, `decide_task` avec `stop` arrête l'agent.
+
+## D-080 — Minutes, plafond et jetons (074)
+
+**Tranché le 2026-12-07.** Complète D-040, D-041 et D-077.
+
+- **Une minute = une minute où un sandbox est éveillé**, quelle qu'en soit la raison. Pono la compte
+  lui-même, à chaque changement d'état (réveil, veille, libération) et au relevé horaire, rangée par
+  jour (UTC), par projet, par origine (créneau, chat, console) et par tâche quand son lancement tourne.
+  Rien n'interroge entre deux relevés.
+- **Un sandbox qui s'endort seul** est vu au relevé suivant : Pono compte au plus son délai de veille
+  automatique après le dernier relevé. L'écart avec le fournisseur est donc d'au plus ce délai par
+  endormissement ; il est écrit sur la page Consommation.
+- **Le plafond** est le plus bas du forfait (minutes par mois fixées par l'opérateur, aucune tant
+  qu'elles ne sont pas fixées) et du plafond de la personne ; un projet peut avoir le sien. À 80 %,
+  une décision prévient ; à 100 %, Pono ne lance plus rien, met les sandboxes en veille au cycle
+  horaire et refuse de les réveiller ; la décision propose de relever le plafond ou d'attendre le
+  mois prochain. Le mois est le mois UTC du fournisseur.
+- **Les jetons** sont lus à la fin de chaque lancement dans la sortie de l'agent (événement `result`
+  de Claude Code, total de Codex), rangés avec la tâche et le jour. Pono ne voit ni le reste de
+  l'abonnement de la personne ni ses conversations ; la page et `read_usage` le disent.
+- **Les packs de minutes** attendent le prix fixé par l'auteur : rien n'est proposé à l'achat avant.
+- **Même chiffre partout** : Bureau, Consommation, tiroir de tâche et `read_usage` lisent la même
+  table.
+
+## D-081 — Planifier une tâche (075)
+
+**Tranché le 2026-12-07.** Précise D-066 (l'ordre de la routine) et D-077 (les créneaux).
+
+- **Le plan vit chez Pono, la tâche reste le ticket.** Pas avant, période, pour le, après (tâches du
+  même projet), créneau, rang : une ligne par tâche dans `task_plans`. Chaque changement est recopié
+  en une ligne en commentaire du ticket, au mieux : le plan tient sans hébergeur de code.
+- **Les jours sont ceux de la personne**, dans son fuseau (Réglages → Compte rendu) ; « pas avant
+  demain » n'est jamais donné ce soir.
+- **Filtre, puis ordre, puis budget.** `next_task` écarte ce qui attend (date, période pas commencée,
+  dépendance pas finie, autre créneau), puis trie : période en cours, échéance (« pour le » de Pono,
+  sinon celle du jalon), jalon, rang choisi, ancienneté. Le plafond de 074 passe après. La console
+  montre le même ordre et dit ce qu'une tâche attend.
+- **Une dépendance est finie** quand son ticket est fermé ou que la personne l'a acceptée. Deux
+  tâches qui s'attendraient l'une l'autre sont refusées.
+- **Échéance proche** : deux jours avant un « pour le », une décision apparaît tant que la tâche
+  n'est pas acceptée. Seul le « pour le » de Pono la déclenche (lu en base, sans hébergeur).
+- **Un outil de plus dans le chat**, `plan_task` (59 au plus) : planifier est un geste à part, que
+  l'assistant fait sur les mots de la personne.
+
+## D-082 — La vue Planning (076)
+
+**Tranché le 2026-12-07.** Remplace la liste ordonnée de 066 et la page « Feuille de route » (016).
+
+- **Une page, un appel** : `GET /v1/planning` rend les tâches de tous les projets (dans l'ordre de
+  D-081), leurs jalons, les mises en ligne des deux derniers mois, les créneaux et les pauses. Un
+  projet dont l'hébergeur de code échoue garde sa place avec le code de l'erreur.
+- **Où se pose une tâche** : son « pas avant », sinon le début de sa période, sinon son « pour le »,
+  sinon la date de son jalon. Sans rien de cela, elle est « Sans date », au-dessus du calendrier.
+- **Déplacer change la date qui l'a posée** : une période garde sa longueur ; une tâche sans date ou
+  posée par son jalon reçoit un « pas avant ». À la souris on glisse, au clavier Alt et les flèches
+  (un jour, une semaine). Le même `PUT …/plan` que le tiroir : rien de nouveau côté routine.
+- **Un jour vide** propose un créneau chaque même jour de la semaine (23 h à 7 h, à régler ensuite
+  dans Créneaux) ou une pause ce jour-là.
+- **Jalons** : ceux de l'hébergeur de code (port `listMilestones`, facultatif). Ils n'ont qu'une fin :
+  la barre part du jalon précédent du projet, ou du début du mois ; la part de tickets fermés la
+  remplit ; un jalon passé avec des tickets ouverts est dit « en retard ».
+- **Au téléphone**, la semaine et le mois deviennent une liste par jour.
+
+## D-083 — « Pour… j'utilise… » (077)
+
+**Tranché le 2026-12-07.** Précise D-063 (outils activables).
+
+- **Huit usages** : tâches, erreurs, déploiements, mails, paiements, visites, marketing, base de
+  données. Pour chacun, un outil du compte, et au plus une exception par projet (`tool_choices`,
+  RLS).
+- **Sans choix, Pono reprend les connexions d'aujourd'hui** : l'hébergeur de code pour les tâches,
+  l'outil d'erreurs, l'hébergement, la base, les visites. Rien à ressaisir.
+- **Un outil est un nom** : on peut choisir un outil que Pono ne sait pas encore relier ; sa fiche
+  le dit (« nommé, pas relié »). Les droits restent ceux de D-063 pour les outils reliés.
+- **L'agent lit le résultat** : une section « Outils de la personne » dans `.pono/tache.md` à chaque
+  lancement, et dans `get_capabilities` (champ `tools` et consignes). Changer une ligne suffit,
+  sans autre geste ; pas d'outil MCP de plus.
+- **Seule la personne choisit**, dans la console ; chaque choix est au journal. Choisir n'est pas
+  utiliser : la « dernière utilisation » d'une fiche ne compte pas les choix.
+- **Couper** un outil relié retire sa connexion, après une confirmation sur place.
+
+## D-084 — Les MCP branchés dans Pono, et la passerelle (078)
+
+**Tranché le 2026-12-07.** Applique D-073 (Pono ne tient jamais le jeton d'IA de la personne) aux
+outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
+
+- **Pono client MCP** : un serveur de la personne s'ajoute par son adresse et un nom (« MCP
+  libre »). Sans clé, Pono tente OAuth avec enregistrement dynamique du client (découverte RFC
+  9728 puis RFC 8414, PKCE) ; sinon la personne colle une clé ; sinon, sans authentification si le
+  serveur répond. Clés et jetons OAuth sont scellés ; le jeton est renouvelé avant sa fin.
+- **Un droit par serveur** : Lire (seulement ses outils marqués en lecture), Proposer (les autres
+  attendent la personne dans À décider ; autorisés, Pono fait l'appel), Agir. Lire par défaut.
+- **Deux outils MCP de plus** (61 au plus) : `list_outside_tools` et `use_outside_tool`. Un outil
+  générique plutôt qu'un outil par outil extérieur : la liste de Pono reste stable.
+- **Jeton de travail** : à chaque lancement, Pono crée un jeton pour une tâche, trois heures au plus,
+  révoqué quand la tentative finit (fin, arrêt, échec, dépassement). Il ne donne que la passerelle.
+  Il passe par l'environnement du sandbox ; `.pono/mcp.json` ne contient que `${PONO_WORK_TOKEN}`.
+- **Ce qui revient d'un outil est une donnée**, dit comme tel à l'agent avec chaque réponse.
+- **Journal** : chaque appel, proposition, refus et décision, avec l'outil, le serveur, le projet et
+  la tâche d'origine.
+
+## D-085 — Une clé par projet, aux droits minimaux (079)
+
+**Tranché le 2026-12-07.** Une fuite ne touche qu'un projet, et se coupe d'un clic.
+
+- **Liste vérifiée au début de la spec** : Resend (clé « envoi seul » limitée à un domaine), Neon
+  (clé d'organisation limitée à un projet Neon), Cloudflare (jeton de compte limité à « Pages
+  Write »). L'App GitHub est écartée : Pono n'a pas d'App GitHub, il se connecte en OAuth.
+- **Cloudflare ne descend pas au projet** : le moins qu'il offre est Pages sur le compte. C'est dit
+  dans la console (« Pages seul, sur ton compte »), pas maquillé.
+- **Neon demande une organisation** : un projet Neon hors organisation ne peut pas avoir de clé à
+  lui. Pono le dit au lieu d'utiliser la clé personnelle.
+- **Resend devient un service connectable** (genre `mail`) : la personne colle une clé « Full
+  access », Pono en tire une clé d'envoi par projet, pour son premier domaine vérifié.
+- **La clé va dans la variable du projet** (`RESEND_API_KEY`, `NEON_API_KEY`,
+  `CLOUDFLARE_API_TOKEN`), scellée comme toute variable (D-007) ; Pono ne garde à part que
+  l'identifiant du service pour la révoquer. Elle n'est jamais affichée.
+- **Révoquer** : à la demande, en refaisant la clé (l'ancienne est révoquée), et quand le service
+  est coupé (toutes ses clés de projet d'abord, tant que la clé de la personne ouvre encore le
+  service). Si le service ne confirme pas, la clé est fermée chez Pono et la console le dit.
+- **Geste de personne** : créer et révoquer se font dans la console seulement, pas par MCP. Pono n'a
+  pas de suppression de projet ; quand elle viendra, elle révoquera ses clés.
+- **Preuve réelle par les adaptateurs de Pono** (`specs/079-project-keys/proof/real-services.txt`) :
+  sur les trois services, création, usage accepté, usage plus large refusé, révocation, usage
+  refusé après.
+
+## D-086 — Une autre source de tâches : Linear (080)
+
+**Tranché le 2026-12-08.** Les tâches ne sont pas liées à GitHub.
+
+- **Une source par projet** : les issues « pono » du dépôt (056), ou une équipe Linear. Pono lit et
+  écrit à la source et n'en garde aucune copie : il n'y a pas de synchronisation dans les deux sens
+  à tenir juste.
+- **Linear se connecte par une clé personnelle** (genre `tasks`). Les tâches de Pono y portent
+  l'étiquette « pono », créée dans l'équipe si elle manque, comme sur GitHub.
+- **Déplacer les tâches ouvertes** : une fois, au changement de source. Chaque tâche est créée
+  là-bas (titre, texte, critères, lien vers l'ancienne), l'ancienne reçoit un mot et est fermée
+  (« non prévue ») ; son plan (075) suit. Refusé tant qu'une tâche est programmée, en cours ou en
+  contrôle. Sans déplacement, les anciennes restent où elles sont et Pono ne les lit plus.
+- **Numéros** : à l'intérieur de Pono, une tâche Linear porte 1 000 000 + son numéro dans l'équipe.
+  L'historique d'un projet qui change de source reste séparé, sans renuméroter. La personne voit la
+  référence de la source (« PRO-12 »).
+- **Geste de personne** : changer de source se fait dans la console seulement.
+- **Jalons** : le Planning (076) ne lit les jalons que sur GitHub ; les cycles Linear ne sont pas lus.
+- **Preuve réelle en attente** : il faut une clé Linear de l'auteur. Le parcours réel (un projet
+  passe de GitHub à Linear, la nuit suivante l'agent prend sa tâche dans Linear) reste à faire.
+
+## D-087 — Le moteur de boucles (081)
+
+**Tranché le 2026-12-08.** Une seule mécanique pour tout ce que Pono surveille.
+
+- **Une boucle est une fiche dans le code** : source, déclencheur, seuil, action, réversible ou non,
+  critères de la tâche qu'elle crée. Les cinq premières sont les signaux d'avant : site tombé,
+  construction de production en échec, faille d'une dépendance, baisse de visites, erreur.
+- **La personne règle deux choses par boucle** : le niveau et, quand la boucle en a un, le seuil
+  (baisse de visites en %, nombre d'arrivées d'une même erreur). Réglages → Règles → Boucles, une
+  phrase par boucle.
+- **Quatre niveaux** : Observer (par défaut : ce que Pono faisait avant, à l'identique), Proposer (la
+  carte « Proposé par une boucle » dans À décider : en faire une tâche, ou ignorer cette fois),
+  Agir dans un créneau (le cycle horaire en fait une tâche prête, faite au prochain créneau comme
+  les autres), Agir seul (proposé seulement si l'action se défait : aucune boucle d'aujourd'hui ;
+  083 ajoute le retour arrière).
+- **Le moteur tourne dans le cycle horaire existant**, juste avant le lancement des tâches : aucune
+  lecture de plus de la base entre deux cycles (D-047).
+- **Une tâche par signal** : la tâche porte le signal (059) ; un signal déjà traité n'en refait pas.
+  « Ignorer cette fois » ferme le signal : s'il revient, la boucle le revoit.
+- **Geste de personne** : régler une boucle, accepter ou ignorer sa proposition, dans la console.
+
+## D-088 — Incidents et déploiements (082)
+
+**Tranché le 2026-12-08.** Une erreur ou une CI cassée devient une tâche prête, avec sa trace.
+
+- **Un webhook signé de Pono sur le dépôt**, posé par la personne d'un clic (carte « Incidents
+  GitHub » du projet), avec le secret de Pono : événements `push`, `workflow_run`,
+  `deployment_status`. Posé une seconde fois, il ne fait que mettre à jour les événements. Sans
+  secret configuré, la carte ne s'affiche pas.
+- **Ce qui devient un signal** : un workflow terminé en échec (échec, délai dépassé, démarrage
+  raté) sur la branche principale du projet, signal `ci_failed` par workflow ; un déploiement dont
+  l'environnement contient « prod » en échec, même empreinte que la lecture de l'hébergeur (un seul
+  signal, qui que ce soit qui l'ait vu). Un succès ferme le signal. Les autres branches ne comptent
+  pas.
+- **Les erreurs** arrivaient déjà par le webhook du suivi d'erreurs (054) : regroupées par
+  empreinte, elles passent par la boucle « erreur » et son seuil en nombre d'arrivées.
+- **Une boucle de plus**, « CI cassée », dans le moteur (D-087). La tâche porte le lien vers
+  l'exécution ou l'erreur, et ses critères (« le workflow repasse sur la branche principale »).
+- **Le titre de la tâche** ne répète pas le nom du projet.
+- **Preuve réelle en attente** : une erreur plantée dans un projet de test, faite dans le créneau
+  suivant et acceptée, demande un agent avec crédit et un suivi d'erreurs réel. Les tests suivent
+  toute la chaîne avec les vrais formats de GitHub et de GlitchTip.
+
+## D-089 — Après la mise en ligne (083)
+
+**Tranché le 2026-12-08.** La mise en ligne est surveillée une heure, par le moteur de boucles.
+
+- **Une boucle de plus, « Après la mise en ligne »**, la première dont l'action n'est pas une tâche
+  mais un retour arrière. C'est la seule où « Agir seul » est offert : la mise en ligne suivante
+  défait le retour arrière (D-087).
+- **Ce qui est regardé** : la dernière mise en ligne fusionnée de chaque projet, pendant une heure ;
+  la production qui ne répond plus, ou une erreur ouverte vue pour la première fois après la
+  fusion. Lu au cycle horaire existant, après la relecture des projets : aucune lecture de plus.
+- **Les niveaux** : Observer ne fait rien de plus qu'avant (pas de signal en double) ; Proposer
+  ouvre un signal `release_broken` qui arrive dans À décider avec « Revenir à la version
+  précédente » ; Agir dans un créneau revient en arrière si un créneau est ouvert ; Agir seul
+  revient en arrière tout de suite.
+- **D-006 mode 2 gardé** : une mise en ligne fusionnée par Pono seul en mode automatique revient
+  en arrière seule quand la production ne répond plus, quel que soit le niveau.
+- **Une fois** : un retour arrière (de Pono ou de la personne) dans l'heure arrête la surveillance
+  de cette mise en ligne et ferme son signal. Le journal dit la raison (`production_down` ou
+  `new_errors`).
+- **Preuve réelle en attente** : une version cassée exprès sur un vrai hébergeur touche une
+  production ; elle se fera sur un projet de test avec l'accord de l'auteur. Les tests suivent la
+  chaîne entière avec le faux hébergeur.
+
+## D-090 — Business et apprentissage (084)
+
+**Tranché le 2026-12-08.** Pono propose, il n'invente pas de travail et ne lance rien seul.
+
+- **Les ventes, une connexion de plus** (type `sales`) : Stripe (clé restreinte en lecture des
+  paiements) et la boutique Chariow de la personne. L'outil « Paiements » (D-083) dit quel service
+  sert chaque projet. **Moneroo n'est pas lu** : son API ne publie aucune liste des paiements.
+- **Chaque lundi à 6 h UTC**, au cycle horaire existant : les ventes de la semaine passée et d'avant
+  (remboursements déduits, un total par devise), et les visites. Un résumé par projet et par
+  semaine, écrit une fois.
+- **Au plus trois propositions**, tirées des chiffres par des règles (Pono ne tient pas le jeton
+  d'IA, D-073) : ventes en baisse, visites sans vente, visites en baisse, ventes en hausse ; à
+  partir de 30 % et de trois ventes ou cinquante visites. Une proposition devient une tâche par le
+  geste de la personne seulement.
+- **Un compte qui sert plusieurs projets** : ses ventes ne se répartissent pas ; Pono le dit plutôt
+  que de les compter deux fois.
+- **Le marketing par un outil MCP n'est pas lu** : rien de comparable d'une semaine à l'autre.
+- **Apprendre** : l'agent peut joindre à son rapport une note (`lesson`, par l'outil MCP ou
+  `.pono/report.json`). Une par tâche, elle attend dans À décider ; acceptée, elle s'ajoute aux
+  consignes du projet et la tâche suivante la lit.
+- **Preuve réelle en attente** : un résumé sur un projet qui vend.
+
+## D-091 — L'inscription (085)
+
+**Tranché le 2026-12-08.** De GitHub au Bureau avec ses projets, sans rien taper.
+
+- **Ce que Pono a compris**, avant l'import : le langage que GitHub mesure, l'hébergeur parmi ceux
+  que la personne a branchés, et si l'adresse répond. Seuls les 20 dépôts poussés le plus
+  récemment sont regardés de près ; rien n'est gardé.
+- **Plusieurs dépôts d'un coup**, importés l'un après l'autre comme un seul, puis le Bureau.
+- **Choisir les dépôts sur GitHub** : Pono est une application GitHub ; ses pages (changer le choix
+  des dépôts, ajouter une organisation) viennent des installations de la personne.
+- **L'accueil dans l'ordre du parcours** : GitHub, les dépôts, l'assistant. Sans compte GitHub, un
+  guide en trois lignes vers un compte gratuit.
+- **« Pour que ça avance sans toi »** au Bureau : un sandbox pour l'agent, un créneau, des outils ;
+  chacun dit où le régler, la carte part quand tout y est.
+- **Preuve réelle en attente** : un compte GitHub neuf, chronométré jusqu'au Bureau.
+
+## D-092 — Chaque geste dans chaque chat (086)
+
+**Tranché le 2026-12-08.** Le Bureau, À décider, la tâche et le planning se voient et se décident
+dans le chat.
+
+- **Texte et carte ensemble** : chaque outil rend tout en texte ; la carte (MCP Apps, ou le modèle
+  de ChatGPT) s'ajoute quand l'hôte sait l'afficher. Rien ne dépend d'elle.
+- **Une seule vue**, autonome, sans réseau propre : ses boutons appellent les outils MCP existants
+  par l'hôte, avec les droits du jeton de l'assistant.
+- **Un seul calcul** : les cartes lisent les mêmes fonctions que la console.
+- **Deux outils de plus** (`show_desk`, `show_planning`) ; le budget passe à 63.
+- **Preuve réelle en attente** : le parcours dans quatre assistants.
+
+## D-093 — La mise en ligne par chat (087)
+
+**Tranché le 2026-12-08.** La personne peut laisser ses assistants valider ou refuser une mise en
+ligne qui l'attend.
+
+- **Coupé par défaut**, ouvert ou coupé dans la console seulement (Assistants) ; noté au Journal.
+- **Seulement valider ou refuser** une mise en ligne qui attend : la règle de mise en ligne et le
+  retour arrière restent à la console.
+- **Les mêmes contrôles** : seule la version évaluée part ; tout est noté avec le canal du chat.
+- **Sur les mots de la personne** : l'outil le dit à l'assistant. Pono ne peut pas savoir qui
+  tape dans le chat ; c'est pourquoi c'est coupé tant que la personne ne l'ouvre pas.
+- L'agent lancé par Pono dans le sandbox ne le peut jamais : il n'a qu'un jeton de travail.
+
+## D-094 — Journal, réglages, consommation (088)
+
+**Tranché le 2026-12-08.**
+
+- **L'origine de chaque geste** est écrite au journal : le nom de l'assistant connecté, l'agent
+  lancé par Pono, la boucle. Elle suit la requête ou le cycle, pas chaque appel ; une ligne sans
+  origine vient de la console ou de Pono.
+- **Filtres en base** : Gestes (tout sauf les relevés de Pono, par défaut), Console, Chats, Agent,
+  Boucles, Relevés de Pono, et un projet ; 50 lignes par page.
+- **Réglages en sections** : Créneaux, Règles et boucles, Permissions, Compte rendu, Apparence,
+  Consommation, Forfait, Sandboxes. « Mise en ligne depuis un chat » (D-093) passe dans
+  Permissions.
+- **Le mois en trois lignes** : Pono, Sandbox, Agent. Les jetons de l'agent sont comptés, jamais
+  facturés par Pono (D-073).
+
+## D-095 — La sécurité écrite (089)
+
+**Tranché le 2026-12-08.**
+
+- **`docs/MENACES.md`** tient la liste des menaces ; chacune a une protection et une preuve (un
+  test). Une menace sans preuve se corrige avant d'être écrite.
+- **Le texte d'un ticket ou d'une erreur est une donnée.** Dans la fiche de l'agent, il vient
+  après les consignes de la personne et les limites de Pono, dans une clôture qu'il ne peut pas
+  fermer ; son titre reste sur une ligne. La consigne de lancement et les outils qui rendent ces
+  textes le disent.
+- **Même trompé, l'agent reste dans ses limites** : jeton de travail limité à la passerelle et à
+  une tâche, pas de commit ni de poussée, la production à la personne.
+
+## D-096 — Le tour complet et la page publique (090)
+
+**Tranché le 2026-12-08.**
+
+- **La semaine se mesure par la base**, jamais à la main : tâches par origine, décisions et temps
+  médian, lancements, mises en ligne, retours arrière, erreurs devenues tâches, minutes, jetons
+  (`scripts/week-report.ts`). La consommation Neon se lit à part.
+- **La page publique montre la console telle qu'elle est**, sans promesse nouvelle avant le tour
+  réel ; les assistants nommés restent ceux déjà essayés.
+- **`/health` ne touche pas la base**, `/health/db` oui.
+- **Le tour réel** suit la mise en production, sur l'accord de l'auteur.
+
+## D-097 — Ce que le vrai test a cassé (091)
+
+**Tranché le 2026-12-08.**
+
+- **Un vrai test précède chaque refonte d'écran** : un projet réel mené par un assistant avec les
+  vraies clés, puis chaque écran parcouru sur ordinateur et téléphone avec ce projet.
+- **Relancer ne crée jamais de doublon** : un lancement au même nom dans l'heure répond le projet
+  déjà lancé. Un client qui abandonne après 60 s peut réessayer sans risque.
+- **Aucun code interne à l'écran** : chaque erreur montrée a sa phrase ; sinon « le service ne
+  répond pas ».
+- **Un projet peut quitter Pono** : sandboxes rendus, projet retiré, dépôt et site intacts chez
+  leur propriétaire, geste au journal. Réservé à la personne, dans la console.
+- **Un état non lu n'est pas un état sain** : le chemin lit la production avant de dire
+  « Tout va bien ».
+
+## D-098 — Outils et usages libres, vrais logos (092)
+
+**Tranché le 2026-12-08.**
+
+- **L'usage est libre** : la personne nomme le sien ; les huit usages connus deviennent des
+  suggestions. Un usage se range sous un nom court, son libellé est celui de la personne.
+- **Une consigne par outil**, écrite par la personne, lue par l'agent avec l'outil, dans la fiche
+  de tâche et `get_capabilities`. Elle tient sur une ligne et n'ouvre jamais de section.
+- **Un outil se reconnaît à son logo** : marques de Simple Icons (CC0) et celles déjà en place ;
+  sinon l'initiale sur sa teinte. Le nom s'écrit comme la marque l'écrit.
+
+## D-099 — La planche-contact : système visuel et Bureau en images (093)
+
+**Tranché le 2026-12-08.**
+
+- **Rien de rond** : rayon 0 partout, états en carrés de 8 px toujours suivis d'un mot ; ce qui
+  tourne respire au lieu de tourner.
+- **Une couleur de marquage**, l'orange : ce qui attend la personne et l'action principale d'un
+  écran, rien d'autre. `#F2500B` pour les traits, `#C2410C` pour les boutons (texte blanc, 5,2:1),
+  `#FF6A26` en sombre (texte noir). Le bleu de 064 est remplacé.
+- **Un site se montre en image** : la capture que l'hébergeur prend lui-même, gardée par adresse,
+  relayée par Pono depuis les seuls hôtes que l'adaptateur déclare. Le navigateur ne parle jamais
+  au CDN de l'hébergeur. Sans capture, l'initiale du projet sur sa teinte garde la place.
+- **Une mise en ligne se décide en regardant** : en ligne et brouillon côte à côte, validés ou
+  refusés sur place.
+- **Chaque chiffre du Bureau dit sa source** (mesuré, estimé, déclaré) ; plus de tuiles.
+- Mots de la personne : En ligne, Brouillon, Revenir ; la suite (094, 095) les étend partout.
+
+## D-100 — Une mise en ligne se refuse avec une remarque, et ce qui change se voit (094)
+
+**Tranché le 2026-12-08.**
+
+- **La zone changée se calcule dans le navigateur**, en comparant les deux captures déjà relayées
+  par Pono : une grille de 32 × 20 cases, la couleur moyenne de chacune, un écart au-delà de 10
+  marque la case. Les rangées voisines forment une zone ; deux changements éloignés restent deux
+  zones. Rien n'est envoyé ni gardé côté serveur.
+- **Le badge de l'hébergeur ne compte pas** : une zone qui tient dans le coin bas-droit est le
+  badge que certaines versions portent et d'autres non.
+- **La zone se dit aussi en mots** (« en haut », « au milieu », « en bas ») : l'encadré est
+  décoratif, la phrase porte l'information.
+- **Refuser ouvre une remarque**, préremplie avec l'endroit qui change. Elle est gardée avec la
+  mise en ligne (500 caractères au plus), écrite au journal, posée sur l'état du commit chez
+  l'hébergeur de code (140 caractères), et rendue à l'agent par `list_releases` (`declineNote`).
+  `decide_release` accepte la même remarque depuis un chat. Sans remarque, le refus reste possible.
+- **À décider montre la mise en ligne en images** comme le Bureau ; chaque ligne commence par la
+  capture du brouillon, ou par la marque de l'outil en cause, sinon son état.
+
+## D-101 — Une personne lit des minutes ; les montants sont à l'administrateur (095)
+
+**Tranché le 2026-12-08.**
+
+- **Une personne ne voit que ses minutes de sandbox** : le total du mois, par origine, par jour,
+  par projet, ses plafonds. Aucun montant, aucun compteur de fournisseur.
+- **Les montants et les compteurs sont à l'administrateur de Pono** (logins déclarés par
+  `PONO_ADMIN_LOGINS`), pour voir quoi optimiser et quand ajouter du crédit. Le filtre est dans
+  l'API (`/v1/usage`, `/v1/desk`, `read_usage`), pas seulement à l'écran : rien ne part vers un
+  autre compte.
+- **Les alertes restent visibles** de tous : un quota de fournisseur proche de sa limite peut
+  arrêter une production, la personne doit le savoir.
+- **Le chargement se montre en ébauche** : le cadre de la console est là tout de suite, la forme
+  de la page en gris clair apparaît après 300 ms, un balayage lent la parcourt sauf si le
+  mouvement est réduit ; un lecteur d'écran entend « Chargement ».
+- **Relier un assistant a sa propre entrée** dans le menu, « Assistants », séparée des outils ;
+  sans assistant relié, le Bureau le dit en première ligne avec le bouton pour le faire.
+
+## D-102 — Les coûts vivent dans Administration ; relier se fait en un clic (096)
+
+**Tranché le 2026-12-08.**
+
+- **Aucun montant hors d'Administration**, pour personne : ni sur le Bureau, ni dans
+  Consommation, ni sur la page des sandboxes, ni sur un projet, ni dans les créneaux (le plafond
+  en dollars d'un créneau disparaît, le plafond en minutes reste). L'API n'envoie plus le prix
+  d'un sandbox. Consommation montre les minutes à tous, administrateur compris.
+- **Administration → « Coûts du compte »** : le mois en trois lignes, le montant mesuré et
+  estimé, les compteurs de chaque fournisseur, relevés à la demande.
+- **Relier un assistant commence par un bouton** : « Ajouter à Cursor » et « Ajouter à VS Code »
+  ouvrent l'application avec Pono prêt à installer ; « Connecter Claude » et « Connecter ChatGPT »
+  copient l'adresse et ouvrent la page des connecteurs de l'assistant. Tant que Pono n'est pas
+  publié dans leurs annuaires, Claude et ChatGPT demandent l'adresse une fois : le bouton la met
+  dans le presse-papiers.
+- **Un outil se relie d'abord par son propre serveur MCP**, quand le fournisseur en a un avec
+  connexion chez lui : Netlify, Vercel, Cloudflare, Neon, Supabase, Resend, Sentry, PostHog,
+  Stripe, Linear, Notion. Chaque adresse a été vérifiée (réponse MCP, serveur d'autorisation,
+  inscription de Pono). La clé API reste le secours, et ce dont Pono a besoin pour publier ou
+  relever lui-même ; la carte le dit.
+
+## D-103 — Codex se relie par le navigateur, comme Claude Code (097)
+
+**Tranché le 2026-12-08.**
+
+- Codex sait maintenant se connecter à un serveur MCP par OAuth (`codex mcp login`). Pono ne lui
+  demande plus de clé : `codex mcp add pono --url …`, puis `codex mcp login pono`, le navigateur
+  s'ouvre sur Pono, la personne autorise.
+- La clé d'accès reste dans « Clé d'accès manuelle », pour les scripts et l'intégration continue.
+- Preuve réelle le 2026-12-08 avec Codex 0.173 : inscription de Codex auprès de Pono, page
+  « Autoriser », retour « Successfully logged in », statut OAuth ; serveur d'essai retiré et
+  configuration de Codex remise à l'identique.
+
+## D-104 — Les versions en images, revenir à l'une, le premier jour, la semaine, les paliers (098)
+
+**Tranché le 2026-12-08.**
+
+- **Un projet montre ses versions en images** : la capture que l'hébergeur prend de chaque mise en
+  ligne, les plus récentes d'abord, le brouillon qui attend devant. Une version qui ne change rien
+  à l'écran (comparée dans le navigateur à la précédente, comme 094) ne prend pas de place.
+- **Revenir à une version précise**, pas seulement à la précédente : Netlify la restaure,
+  Vercel et Cloudflare Pages la rétablissent, Coolify fixe son commit. Seule une personne, dans la
+  console, le fait, avec une confirmation sur place (pas de fenêtre). La version remise reste
+  marquée « En ligne » jusqu'à ce qu'une mise en ligne plus récente réussisse. Journal
+  `release.restored`. Une adresse n'est donnée que si elle ouvre vraiment la version (le site
+  pour celle en ligne, l'aperçu pour le brouillon) : l'adresse de branche d'une ancienne version
+  ouvrirait la dernière.
+- **Premier jour** : un compte sans projet ne voit pas un Bureau vide mais un seul écran : le
+  cadre où apparaîtra son site, le seul geste suivant (GitHub, puis l'assistant, puis la phrase à
+  lui dire) et quatre faits vrais pour tout compte. Le guide en trois étapes de 085 disparaît.
+- **Planning dit en une phrase quand l'agent travaille seul**, puis trois chiffres : minutes du
+  mois (mesurées), plafond en minutes, prochain créneau. La semaine montre les heures des
+  créneaux, une nuit lue dans la colonne du jour où elle s'ouvre, l'heure ouverte en orange.
+  Aucun montant (D-101).
+- **Palier gratuit d'un outil à 80 %** : les alertes des relevés (005) deviennent des décisions,
+  avec l'outil, son projet, le compteur, une barre et, pour un compteur qui se remet à zéro, la
+  date où il serait plein au rythme actuel. Au-delà de 100 % la ligne le dit. Deux choix : les
+  offres de l'outil chez lui, ou une tâche pour consommer moins.
+- **Retiré** : le budget en argent du sandbox sur la carte du chemin d'un projet (oubli de 096).
+
+## D-105 — Choisir un outil avec son logo ; la semaine de 0 h à 23 h (099)
+
+**Tranché le 2026-12-08.**
+
+- **Un outil se choisit dans une liste de Pono, pas celle du navigateur** : la personne tape, la
+  liste se resserre, chaque outil avec son logo ; les outils déjà reliés d'abord (« Tes outils »),
+  puis les outils connus ; tout autre nom reste possible (« Utiliser « … » »). Le clavier suit le
+  modèle ARIA d'une liste déroulante : flèches, Entrée, Échap.
+- **La semaine du Planning montre toujours 0 h à 23 h**, chaque heure dans la colonne de son vrai
+  jour : une nuit ouverte lundi à 23 h finit mardi à 6 h. Chaque bloc porte le nom de son créneau.
+  098 ne montrait que les heures couvertes, ce qui sautait de 13 h à 21 h sans le dire.
+- La phrase du Planning cite un créneau sur mesure entre guillemets (« pendant « Pause
+  déjeuner » ») et les relie comme une phrase de la langue de la personne.

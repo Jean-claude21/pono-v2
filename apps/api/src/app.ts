@@ -34,6 +34,19 @@ import { capabilityRoutes } from './features/capabilities/index.js';
 import { signalRoutes } from './features/signals/index.js';
 import { taskRoutes } from './features/tasks/index.js';
 import { nightRoutes } from './features/night/index.js';
+import { windowRoutes } from './features/windows/index.js';
+import { jobHook, jobRoutes } from './features/jobs/index.js';
+import { minutesRoutes } from './features/minutes/index.js';
+import { journalRoutes } from './features/journal/index.js';
+import { deskRoutes } from './features/desk/index.js';
+import { planningRoutes } from './features/planning/index.js';
+import { toolRoutes } from './features/tools/index.js';
+import { gatewayRoutes } from './features/gateway/index.js';
+import { keyRoutes, type KeyMinter } from './features/keys/index.js';
+import { taskSourceRoutes } from './features/tasks/source.js';
+import { loopRoutes } from './features/loops/index.js';
+import { businessRoutes, type SalesReader } from './features/business/index.js';
+import { incidentRoutes } from './features/incidents/index.js';
 import { policyRoutes } from './features/policy/index.js';
 import { errorsHook, errorsRoutes, type ErrorTracker } from './features/errors/index.js';
 import { serverRoutes, serversUsage, type ProjectServerHost } from './features/servers/index.js';
@@ -70,6 +83,8 @@ export interface AppDeps {
   wait?: (ms: number) => Promise<void>;
   /** Where projects' visits are counted (D-017): Umami, PostHog. */
   analytics?: SiteAnalytics[];
+  /** Where the person's sales are read (084): Stripe, Chariow. */
+  sales?: SalesReader[];
   /** The person's error trackers (054): GlitchTip, Sentry. */
   errorTrackers?: ErrorTracker[];
   admins: string[];
@@ -77,6 +92,12 @@ export interface AppDeps {
   walletTopUp?: (amountUsd: number) => Promise<string>;
   /** Signs the code host's push events (D-020). */
   webhookSecret?: string;
+  /** How Pono reaches the person's own MCP servers (078); tests: an in-memory server. */
+  /** Services that make one key per project (079). */
+  keyMinters?: KeyMinter[];
+  outsideFetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
+  /** 093: reads the pictures a hosting takes of sites; the global fetch by default. */
+  fetchPicture?: typeof fetch;
   /** Requests per minute and per caller; tests raise them. */
   rateLimits?: { auth: number; v1: number; mcp: number };
   /** How long a proposal waits for its preview (ms); tests: none. */
@@ -129,6 +150,19 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', signalRoutes(deps));
   v1.route('/', taskRoutes(deps));
   v1.route('/', nightRoutes(deps));
+  v1.route('/', windowRoutes(deps));
+  v1.route('/', jobRoutes(deps));
+  v1.route('/', minutesRoutes(deps));
+  v1.route('/', journalRoutes(deps));
+  v1.route('/', deskRoutes(deps));
+  v1.route('/', planningRoutes(deps));
+  v1.route('/', toolRoutes(deps));
+  v1.route('/', gatewayRoutes(deps));
+  v1.route('/', keyRoutes(deps));
+  v1.route('/', taskSourceRoutes(deps));
+  v1.route('/', loopRoutes(deps));
+  v1.route('/', businessRoutes(deps));
+  v1.route('/', incidentRoutes(deps));
   v1.route('/', policyRoutes(deps));
   v1.route('/', errorsRoutes(deps));
   v1.route('/catalog', catalogRoutes(deps));
@@ -140,6 +174,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   app.all('/mcp', mcpHandler(deps));
   app.route('/billing', billingWebhook(deps));
   app.route('/hooks', codeHook(deps));
+  app.route('/hooks', jobHook(deps));
   app.route('/hooks', errorsHook(deps));
   // A shared preview at Pono's address (035): opened without an account, until its end.
   app.get('/s/:token', async (c) => c.redirect(await openSharedLink(deps, c.req.param('token'))));

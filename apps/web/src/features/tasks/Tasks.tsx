@@ -1,6 +1,8 @@
+import type { TaskPlan, Waiting } from './PlanTask';
 import { useState, type FormEvent } from 'react';
 import { Card, Icon, StateDot } from '@/features/shell/ui';
 import { api, useApi } from '@/lib/api';
+import { nameOf } from '@/lib/providers';
 import { ago, label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 
@@ -10,8 +12,13 @@ import * as m from '@/paraglide/messages.js';
  * routine a task it handed back.
  */
 
-interface TaskView {
+export interface TaskView {
+  /** The project it belongs to, as the API sends it. */
+  projectId: string;
+  project: string;
   number: number;
+  /** How its source names it: « #12 », or « PRO-12 » in a tracker (080). */
+  ref?: string;
   title: string;
   url: string;
   due: string | null;
@@ -20,24 +27,80 @@ interface TaskView {
   lastOutcome: 'done' | 'failed' | 'blocked' | null;
   lastNote: string | null;
   lastAttemptAt: string | null;
-  state: 'ready' | 'done' | 'handed_back' | 'later';
+  /** Where the task stands (068). */
+  state:
+    | 'ready'
+    | 'scheduled'
+    | 'running'
+    | 'verifying'
+    | 'to_decide'
+    | 'accepted'
+    | 'returned'
+    | 'handed_back'
+    | 'later';
+  criteria: { text: string; done: boolean }[];
+  report: { done?: string; doubts?: string; notDone?: string };
+  durationSeconds: number | null;
+  commit: string | null;
+  agentLogUrl: string | null;
+  returnNote: string | null;
+  checks: TaskChecks | null;
+  /** When the agent may take it (075), and what it waits for. */
+  plan?: TaskPlan;
+  waiting?: Waiting | null;
 }
 
-const DOT: Record<TaskView['state'], string> = {
-  ready: 'idle',
-  done: 'healthy',
-  handed_back: 'warning',
-  later: 'idle',
-};
-const STATE: Record<TaskView['state'], () => string> = {
+/** Pono's checks on the last attempt (069); the captures are read apart. */
+export interface TaskChecks {
+  verdict: 'green' | 'red';
+  steps: { step: string; status: 'passed' | 'failed' | 'warning' | 'skipped'; summary: string }[];
+  shots: number;
+  at: string;
+}
+
+export const DOT: Record<TaskView['state'], 'idle' | 'active' | 'warning' | 'healthy' | 'failing'> =
+  {
+    ready: 'idle',
+    scheduled: 'idle',
+    running: 'active',
+    verifying: 'active',
+    to_decide: 'warning',
+    accepted: 'healthy',
+    returned: 'idle',
+    handed_back: 'failing',
+    later: 'idle',
+  };
+export const STATE: Record<TaskView['state'], () => string> = {
   ready: m.task_state_ready,
-  done: m.task_state_done,
+  scheduled: m.task_state_scheduled,
+  running: m.task_state_running,
+  verifying: m.task_state_verifying,
+  to_decide: m.task_state_to_decide,
+  accepted: m.task_state_accepted,
+  returned: m.task_state_returned,
   handed_back: m.task_state_handed_back,
-  later: m.task_state_ready,
+  later: m.task_state_later,
 };
+/** The states still waiting for work or a decision. */
+export const OPEN_STATES: TaskView['state'][] = [
+  'ready',
+  'scheduled',
+  'running',
+  'verifying',
+  'to_decide',
+  'returned',
+  'handed_back',
+  'later',
+];
 
 export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
   const data = useApi<{ tasks: TaskView[] }>(`/v1/projects/${projectId}/tasks`);
+  // Where the tasks live (080): the foot says the code host's words only when it holds them.
+  const source = useApi<{ source: string }>(`/v1/projects/${projectId}/task-source`);
+  const tracker =
+    source.result?.ok && source.result.data.source !== 'code_host'
+      ? nameOf(source.result.data.source)
+      : null;
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,9 +137,9 @@ export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
 
   return (
     <Card
-      title={m.tasks_title({ count: String(tasks.filter((t) => t.state !== 'done').length) })}
+      title={m.tasks_title({ count: String(tasks.filter((t) => t.state !== 'accepted').length) })}
       icon="list"
-      foot={m.tasks_foot()}
+      foot={tracker ? m.tasks_foot_tracker({ tracker }) : m.tasks_foot()}
     >
       {tasks.length === 0 && !adding && <p className="mute small">{m.tasks_none()}</p>}
       {tasks.length > 0 && (
@@ -85,7 +148,7 @@ export function TasksCard({ projectId }: Readonly<{ projectId: string }>) {
             <li key={t.number}>
               <div className="line-top">
                 <a className="name" href={t.url} target="_blank" rel="noreferrer">
-                  #{t.number} {t.title}
+                  {t.ref ?? `#${t.number}`} {t.title}
                 </a>
                 <StateDot state={DOT[t.state]} text={STATE[t.state]()} />
               </div>

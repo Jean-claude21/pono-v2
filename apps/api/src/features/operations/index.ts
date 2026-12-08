@@ -2,12 +2,16 @@ import { systemActor } from '../../platform/context.js';
 import { withOrganization, type Pool } from '../../platform/db.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import { refreshProject } from '../projects/application.js';
+import { businessWeek, type SalesReader } from '../business/index.js';
 import { autoRollback, evaluateReleases, verifyLive } from '../releases/index.js';
-import { syncServers, type ServersDeps } from '../servers/index.js';
+import { sleepSpent, syncServers, type ServersDeps } from '../servers/index.js';
 import { readUsage, type UsageDeps } from '../usage/index.js';
 import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
 import { visitsSignals } from '../analytics/index.js';
+import { loopCycle } from '../loops/index.js';
+import { windowCycle } from '../windows/index.js';
+import { launchCycle } from '../jobs/index.js';
 import { dependencySignals } from '../tasks/index.js';
 import { isQuiet, morningSummary, summarySettings } from '../night/index.js';
 import type { SiteAnalytics } from '../analytics/ports.js';
@@ -25,6 +29,8 @@ export interface OperationsDeps extends ProjectsDeps, ServersDeps, UsageDeps {
   publicUrl: string;
   /** Where visits are counted, to read a drop once a day (052). */
   analytics?: SiteAnalytics[];
+  /** Where the person's sales are read, once a week (084). */
+  sales?: SalesReader[];
 }
 
 export interface CycleReport {
@@ -126,6 +132,8 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
     const actor = systemActor(id);
     try {
       await syncServers(deps, id).catch(() => undefined);
+      // 074: minutes counted above; a spent month sleeps its sandboxes.
+      await sleepSpent(deps, id).catch(() => undefined);
       const projects = await withOrganization(
         deps.pool,
         id,
@@ -170,6 +178,19 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
         await dependencySignals(deps, actor).catch(() => report.failures++);
       report.rolledBack += (await autoRollback(deps, actor)).length;
       report.notified += await notifyAlerts(deps, id);
+      // Windows (071): opened and closed on the hour; a close sends « Pendant ton absence ».
+      const windows = await windowCycle(deps, id).catch(() => {
+        report.failures++;
+        return { sent: 0 };
+      });
+      report.notified += windows.sent;
+      // The loop engine (081): signals past their threshold become tasks, before the launch.
+      await loopCycle(deps, id).catch(() => report.failures++);
+      // Pono launches the work (072), inside an open window only.
+      await launchCycle(deps, id).catch(() => report.failures++);
+      // The week's business summary (084): Monday at 6 UTC, once per project and week.
+      if (deps.now().getUTCDay() === 1 && deps.now().getUTCHours() === 6)
+        await businessWeek(deps, id).catch(() => report.failures++);
       // The morning summary (057), at the hour the person chose, in their time zone.
       if (await morningSummary(deps, id).catch(() => false)) report.notified++;
     } catch (error) {

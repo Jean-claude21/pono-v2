@@ -1,0 +1,16 @@
+resend mint: ok
+resend use (send to the test sink): 200
+resend wider use (list domains): 401
+resend revoke: ok
+resend use after revoke: 400
+neon mint: ok
+neon use (its project): 200
+neon wider use (another project): 404
+neon revoke: ok
+neon use after revoke: 401
+cloudflare mint: ok
+cloudflare use (verify): 200
+cloudflare use (Pages projects): 200
+cloudflare wider use (list tokens): 403
+cloudflare revoke: ok
+cloudflare use after revoke: 401

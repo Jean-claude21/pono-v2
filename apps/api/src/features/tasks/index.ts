@@ -5,9 +5,51 @@ import { withOrganization, type Client } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
+import { isStopped, stoppedProjects } from '../minutes/index.js';
 import { policyOf } from '../policy/index.js';
 import type { CodeHost, Issue, ProjectsDeps } from '../projects/index.js';
+import { proposeNote } from '../business/index.js';
+import type { ChangedFile } from '../releases/guards.js';
+import {
+  pausedProjects,
+  timezoneOf,
+  windowGate,
+  type Gate,
+  type OpenWindow,
+} from '../windows/index.js';
+import { localParts } from '../windows/domain.js';
+import {
+  EMPTY_PLAN,
+  addDays,
+  comparePlanned,
+  isEmpty,
+  makesCycle,
+  planLine,
+  waitsFor,
+  type TaskPlan,
+  type Waiting,
+} from './plan.js';
 import { raiseSignal, resolveSignal } from '../signals/index.js';
+import { issueSource } from './source.js';
+import {
+  move,
+  readCriteria,
+  criteriaSection,
+  TAKEABLE,
+  TaskMoveRefused,
+  type Criterion,
+  type TaskMove,
+  type TaskState,
+} from './states.js';
+import {
+  failedLine,
+  judge,
+  keepVerify,
+  type CheckStatus,
+  type Shot,
+  type TaskChecks,
+  type VerifyOutcome,
+} from './checks.js';
 
 /**
  * Tasks and the night routine (056, D-066).
@@ -31,6 +73,8 @@ export interface TaskView {
   projectId: string;
   project: string;
   number: number;
+  /** How the person names it at its source: « #12 », or « ENG-12 » in a tracker (080). */
+  ref: string;
   title: string;
   body: string;
   url: string;
@@ -41,8 +85,30 @@ export interface TaskView {
   lastNote: string | null;
   lastAttemptAt: string | null;
   handedBack: boolean;
-  /** What the routine does with it next. */
-  state: 'ready' | 'done' | 'handed_back' | 'later';
+  /** Where the task stands (068): see states.ts for the moves. */
+  state: TaskState;
+  /** The checkboxes of the issue's « Critères » section. */
+  criteria: Criterion[];
+  /** The agent's report on its last attempt. */
+  report: AttemptReport;
+  durationSeconds: number | null;
+  costMicros: number | null;
+  commit: string | null;
+  agentLogUrl: string | null;
+  /** The person's word when they sent it back. */
+  returnNote: string | null;
+  /** Pono's checks on the last attempt (069); the captures are read apart (`…/shots`). */
+  checks: (Omit<TaskChecks, 'shots'> & { shots: number }) | null;
+  /** When the agent may take it, by when, after what (075). */
+  plan: TaskPlan;
+  /** What it waits for before the agent may take it, when it waits. */
+  waiting: Waiting | null;
+}
+
+export interface AttemptReport {
+  done?: string | undefined;
+  doubts?: string | undefined;
+  notDone?: string | undefined;
 }
 
 interface RunRow {
@@ -54,6 +120,14 @@ interface RunRow {
   last_note: string | null;
   last_attempt_at: Date | null;
   handed_back: boolean;
+  state: TaskState;
+  report: AttemptReport;
+  duration_seconds: number | null;
+  cost_micros: string | null;
+  commit_sha: string | null;
+  agent_log_url: string | null;
+  return_note: string | null;
+  checks: TaskChecks | null;
 }
 
 interface ProjectRow {
@@ -62,7 +136,15 @@ interface ProjectRow {
   repository: string;
 }
 
-async function codeHost(
+/** task_runs without the verify captures, which only the shots route reads. */
+const RUN_COLUMNS = `number, source, attempts, claimed_at, last_outcome, last_note, last_attempt_at,
+  handed_back, state, report, duration_seconds, cost_micros, commit_sha, agent_log_url, return_note,
+  CASE WHEN checks IS NULL THEN NULL
+       ELSE jsonb_set(checks, '{shots}', COALESCE(
+         (SELECT jsonb_agg(jsonb_build_object('device', e->>'device', 'image', ''))
+          FROM jsonb_array_elements(checks->'shots') e), '[]'::jsonb)) END AS checks`;
+
+export async function codeHost(
   deps: ProjectsDeps,
   actor: Actor,
 ): Promise<{ host: CodeHost; credential: string }> {
@@ -96,30 +178,169 @@ export function byPriority(a: Issue, b: Issue): number {
   return da - db || a.createdAt.getTime() - b.createdAt.getTime() || a.number - b.number;
 }
 
-function view(p: ProjectRow, issue: Issue, run: RunRow | undefined, maxAttempts: number): TaskView {
-  const attempts = run?.attempts ?? 0;
-  const state: TaskView['state'] =
-    run?.last_outcome === 'done'
-      ? 'done'
-      : run?.handed_back || attempts >= maxAttempts
-        ? 'handed_back'
-        : 'ready';
+function view(
+  p: ProjectRow,
+  issue: Issue,
+  run: RunRow | undefined,
+  plan: TaskPlan = EMPTY_PLAN,
+  waiting: Waiting | null = null,
+): TaskView {
+  const state: TaskState = run?.state ?? 'ready';
   return {
     projectId: p.id,
     project: p.name,
     number: issue.number,
+    ref: issue.ref ?? `#${issue.number}`,
     title: issue.title,
     body: issue.body.slice(0, 4000),
     url: issue.url,
     due: issue.due?.toISOString() ?? null,
     source: run?.source ?? 'person',
-    attempts,
+    attempts: run?.attempts ?? 0,
     lastOutcome: run?.last_outcome ?? null,
     lastNote: run?.last_note ?? null,
     lastAttemptAt: run?.last_attempt_at?.toISOString() ?? null,
     handedBack: state === 'handed_back',
     state,
+    criteria: readCriteria(issue.body),
+    report: run?.report ?? {},
+    durationSeconds: run?.duration_seconds ?? null,
+    costMicros:
+      run?.cost_micros === null || run?.cost_micros === undefined ? null : Number(run.cost_micros),
+    commit: run?.commit_sha ?? null,
+    agentLogUrl: run?.agent_log_url ?? null,
+    returnNote: run?.return_note ?? null,
+    checks: run?.checks ? { ...run.checks, shots: run.checks.shots.length } : null,
+    plan,
+    waiting,
   };
+}
+
+interface PlanRow {
+  number: number;
+  not_before: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  due: string | null;
+  after: number[];
+  window_id: string | null;
+  position: number | null;
+}
+
+/** A project's plans (075), by task number. */
+export async function readPlans(client: Client, projectId: string): Promise<Map<number, TaskPlan>> {
+  const { rows } = await client.query<PlanRow>(
+    `SELECT number, to_char(not_before, 'YYYY-MM-DD') AS not_before,
+            to_char(period_start, 'YYYY-MM-DD') AS period_start,
+            to_char(period_end, 'YYYY-MM-DD') AS period_end, to_char(due, 'YYYY-MM-DD') AS due,
+            after, window_id, position
+     FROM task_plans WHERE project_id = $1`,
+    [projectId],
+  );
+  return new Map(
+    rows.map((r) => [
+      r.number,
+      {
+        notBefore: r.not_before,
+        periodStart: r.period_start,
+        periodEnd: r.period_end,
+        due: r.due,
+        after: r.after,
+        windowId: r.window_id,
+        position: r.position,
+      },
+    ]),
+  );
+}
+
+/** The person's day now, in their time zone (UTC when unknown). */
+export async function todayOf(client: Client, now: Date): Promise<string> {
+  return localParts(now, await timezoneOf(client)).date;
+}
+
+/**
+ * Orders the issues (075) and tells, for each, what it waits for: the routine's order and the
+ * console's are the same.
+ */
+function planned(
+  p: ProjectRow,
+  issues: Issue[],
+  runs: RunRow[],
+  plans: Map<number, TaskPlan>,
+  today: string,
+  windowId: string | null,
+): TaskView[] {
+  const open = new Set(issues.map((i) => i.number));
+  const states = new Map(runs.map((r) => [r.number, r.state]));
+  return issues
+    .map((issue) => ({ issue, plan: plans.get(issue.number) ?? EMPTY_PLAN }))
+    .sort((a, b) => comparePlanned(a, b, today))
+    .map(({ issue, plan }) =>
+      view(
+        p,
+        issue,
+        runs.find((r) => r.number === issue.number),
+        plan,
+        waitsFor(plan, { today, open, states, windowId }),
+      ),
+    );
+}
+
+/**
+ * Moves a task (068): reads its state under a lock, asks `move`, writes the new state and one line
+ * of history. A move the state does not allow is refused with 409.
+ */
+export async function transition(
+  client: Client,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  how: TaskMove,
+  options: { note?: string | null; max?: number } = {},
+): Promise<{ from: TaskState; to: TaskState; attempts: number }> {
+  await client.query(
+    `INSERT INTO task_runs (organization_id, project_id, number) VALUES ($1, $2, $3)
+     ON CONFLICT (project_id, number) DO NOTHING`,
+    [actor.organizationId, projectId, number],
+  );
+  const row = (
+    await client.query<{ state: TaskState; attempts: number }>(
+      'SELECT state, attempts FROM task_runs WHERE project_id = $1 AND number = $2 FOR UPDATE',
+      [projectId, number],
+    )
+  ).rows[0]!;
+  let to: TaskState;
+  try {
+    to = move(row.state, how, { used: row.attempts, max: options.max ?? Number.POSITIVE_INFINITY });
+  } catch (e) {
+    if (e instanceof TaskMoveRefused)
+      throw new AppError('task.move_refused', 409, e.message, { from: e.from, move: e.move });
+    throw e;
+  }
+  // A new attempt starts clean: the previous verdict and checks belonged to the previous one.
+  await client.query(
+    `UPDATE task_runs SET state = $3, handed_back = ($3 = 'handed_back'),
+       verify_result = CASE WHEN $4 THEN NULL ELSE verify_result END,
+       checks = CASE WHEN $4 THEN NULL ELSE checks END
+     WHERE project_id = $1 AND number = $2`,
+    [projectId, number, to, how === 'start'],
+  );
+  await client.query(
+    `INSERT INTO task_events (organization_id, project_id, number, from_state, to_state, move, actor_person, channel, note)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      actor.organizationId,
+      projectId,
+      number,
+      row.state,
+      to,
+      how,
+      actor.channel === 'system' ? null : actor.personId,
+      actor.channel,
+      options.note?.slice(0, 2000) ?? null,
+    ],
+  );
+  return { from: row.state, to, attempts: row.attempts };
 }
 
 /** A project's open tasks, in the order the routine takes them. */
@@ -128,27 +349,27 @@ export async function listTasks(
   actor: Actor,
   projectId: string,
 ): Promise<TaskView[]> {
-  const { p, runs, max } = await withOrganization(
+  const { p, runs, plans, today, gate } = await withOrganization(
     deps.pool,
     actor.organizationId,
-    async (client) => ({
-      p: await projectRow(client, projectId),
-      runs: (
-        await client.query<RunRow>('SELECT * FROM task_runs WHERE project_id = $1', [projectId])
-      ).rows,
-      max: Number((await policyOf(client)).max_attempts.value),
-    }),
+    async (client) => {
+      const p = await projectRow(client, projectId);
+      return {
+        p,
+        runs: (
+          await client.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM task_runs WHERE project_id = $1`, [
+            p.id,
+          ])
+        ).rows,
+        plans: await readPlans(client, p.id),
+        today: await todayOf(client, deps.now()),
+        gate: await windowGate(client, deps.now()),
+      };
+    },
   );
-  const { host, credential } = await codeHost(deps, actor);
-  const issues = (await host.listIssues!(credential, p.repository, LABEL)).sort(byPriority);
-  return issues.map((i) =>
-    view(
-      p,
-      i,
-      runs.find((r) => r.number === i.number),
-      max,
-    ),
-  );
+  const issues = await (await issueSource(deps, actor, p.id)).list(LABEL);
+  const windowId = !gate.free && gate.window ? gate.window.id : null;
+  return planned(p, issues, runs, plans, today, windowId);
 }
 
 /**
@@ -167,6 +388,8 @@ export async function addTask(
     reference?: string | undefined;
     /** A signal this task answers (059): one task per signal, from the person's own services. */
     signalId?: string | undefined;
+    /** What « done » means, as checkboxes the agent ticks (068). */
+    criteria?: string[] | undefined;
   },
 ): Promise<TaskView> {
   const source = input.signalId
@@ -199,16 +422,18 @@ export async function addTask(
     }
     return projectRow(client, projectId);
   });
-  const { host, credential } = await codeHost(deps, actor);
-  if (!host.createIssue)
-    throw new AppError('tasks.unsupported', 409, 'This code host does not hold tasks.');
+  const tasks = await issueSource(deps, actor, p.id);
   const origin =
     source === 'person'
       ? ''
       : `\n\n---\nAdded through Pono · source: ${source}${reference ? ` (${reference.slice(0, 200)})` : ''}`;
-  const issue = await host.createIssue(credential, p.repository, {
+  const issue = await tasks.create({
     title: input.title.slice(0, 200),
-    body: `${(input.detail ?? '').slice(0, 6000)}${origin}`.trim(),
+    body: [(input.detail ?? '').slice(0, 6000), criteriaSection(input.criteria ?? [])]
+      .filter(Boolean)
+      .join('\n\n')
+      .concat(origin)
+      .trim(),
     labels: [LABEL],
   });
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
@@ -231,7 +456,7 @@ export async function addTask(
       detail: { number: issue.number, source },
     });
   });
-  return { ...view(p, issue, undefined, Number.POSITIVE_INFINITY), source };
+  return { ...view(p, issue, undefined), source };
 }
 
 /**
@@ -242,102 +467,192 @@ export async function addTask(
 export async function nextTask(
   deps: ProjectsDeps,
   actor: Actor,
-): Promise<{ task: TaskView; attemptsLeft: number } | null> {
-  const { projects, max } = await withOrganization(
+  options: { only?: string[] } = {},
+): Promise<
+  { task: TaskView; attemptsLeft: number; window: OpenWindow | null } | { task: null; gate: Gate }
+> {
+  const now = deps.now();
+  const { projects, max, gate, spent } = await withOrganization(
     deps.pool,
     actor.organizationId,
     async (client) => ({
+      // 071: inside an open window only, once the person has set one.
+      gate: await windowGate(client, now),
       // Projects the routine has not touched tonight, the least recently worked first.
       projects: (
         await client.query<ProjectRow>(
           `SELECT p.id, p.name, p.repository FROM projects p
            LEFT JOIN LATERAL (SELECT max(claimed_at) AS last FROM task_runs t WHERE t.project_id = p.id) t ON true
-           WHERE t.last IS NULL OR t.last < $1
+           WHERE $2 OR t.last IS NULL OR t.last < $1
            ORDER BY t.last NULLS FIRST, p.name`,
-          [new Date(deps.now().getTime() - NIGHT_MS)],
+          // 072: Pono's own launch runs one task at a time per project, a new one each hour.
+          [new Date(now.getTime() - NIGHT_MS), !!options.only],
         )
       ).rows,
+      paused: await pausedProjects(client, now),
+      // 074: a spent month (the account's or a project's budget) gives no task.
+      stopped: await stoppedProjects(client, now),
       max: Number((await policyOf(client)).max_attempts.value),
     }),
-  );
-  if (!projects.length) return null;
-  const { host, credential } = await codeHost(deps, actor);
-  for (const p of projects) {
-    const issues = await host.listIssues!(credential, p.repository, LABEL).catch(() => []);
+  ).then(({ projects, paused, stopped, ...rest }) => ({
+    ...rest,
+    spent: stopped === 'all',
+    projects: projects.filter((p) => !paused.has(p.id) && !isStopped(stopped, p.id)),
+  }));
+  if (spent) return { task: null, gate: { free: false, window: null, reason: 'budget' } };
+  if (!gate.free && !gate.window) return { task: null, gate };
+  const window = gate.free ? null : gate.window;
+  const allowed = window?.projects
+    ? projects.filter((p) => window.projects!.includes(p.id))
+    : projects;
+  // 072: Pono's own launch narrows to the projects it can start a sandbox for.
+  const only = options.only;
+  const eligible = only ? allowed.filter((p) => only.includes(p.id)) : allowed;
+  if (!eligible.length) return { task: null, gate };
+  for (const p of eligible) {
+    const issues = await issueSource(deps, actor, p.id)
+      .then((tasks) => tasks.list(LABEL))
+      .catch(() => [] as Issue[]);
     if (!issues.length) continue;
-    const runs = await withOrganization(
+    const { runs, plans, today } = await withOrganization(
       deps.pool,
       actor.organizationId,
-      async (client) =>
-        (await client.query<RunRow>('SELECT * FROM task_runs WHERE project_id = $1', [p.id])).rows,
+      async (client) => ({
+        runs: (
+          await client.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM task_runs WHERE project_id = $1`, [
+            p.id,
+          ])
+        ).rows,
+        plans: await readPlans(client, p.id),
+        today: await todayOf(client, now),
+      }),
     );
-    const ready = issues
-      .sort(byPriority)
-      .map((i) =>
-        view(
-          p,
-          i,
-          runs.find((r) => r.number === i.number),
-          max,
-        ),
-      )
-      .find((t) => t.state === 'ready');
+    // 075: in the planned order, only what may start now (date, span, dependencies, window).
+    const ready = planned(p, issues, runs, plans, today, window?.id ?? null).find(
+      (t) => TAKEABLE.includes(t.state) && t.attempts < max && t.waiting === null,
+    );
     if (!ready) continue;
-    await withOrganization(deps.pool, actor.organizationId, (client) =>
-      client.query(
+    const state = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      await client.query(
         `INSERT INTO task_runs (organization_id, project_id, number, claimed_at, title) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (project_id, number) DO UPDATE SET claimed_at = EXCLUDED.claimed_at, title = EXCLUDED.title`,
         [actor.organizationId, p.id, ready.number, deps.now(), ready.title.slice(0, 200)],
-      ),
-    );
-    return { task: ready, attemptsLeft: max - ready.attempts };
+      );
+      await transition(client, actor, p.id, ready.number, 'claim');
+      return (await transition(client, actor, p.id, ready.number, 'start')).to;
+    });
+    return { task: { ...ready, state }, attemptsLeft: max - ready.attempts, window };
   }
-  return null;
+  return { task: null, gate };
 }
 
 /**
- * How an attempt went. The note is written on the issue, so the person reads it where the task
- * lives. Blocked, or out of attempts: the task goes back to the person, with a signal.
+ * How an attempt went (056, 068). The note is written on the issue, so the person reads it where the
+ * task lives. Done goes to verifying, then to the person's decision; failed goes back to ready while
+ * attempts are left; blocked, or out of attempts, goes back to the person with a signal.
  */
 export async function reportAttempt(
   deps: ProjectsDeps,
   actor: Actor,
   projectId: string,
-  input: { number: number; outcome: Outcome; note: string },
-): Promise<{ handedBack: boolean; attempts: number }> {
+  input: {
+    number: number;
+    outcome: Outcome;
+    note: string;
+    report?: AttemptReport | undefined;
+    durationSeconds?: number | undefined;
+    costMicros?: number | undefined;
+    commit?: string | undefined;
+    agentLogUrl?: string | undefined;
+    /** One thing the next agent on this project should know (084). */
+    lesson?: string | undefined;
+  },
+): Promise<{
+  handedBack: boolean;
+  attempts: number;
+  state: TaskState;
+  checks: Omit<TaskChecks, 'shots'> | null;
+  next: string;
+}> {
   const note = input.note.trim().slice(0, 2000);
-  const { p, run, max } = await withOrganization(
+  // A done attempt is checked against the task's criteria: read them before the transaction.
+  const criteria =
+    input.outcome === 'done' ? await criteriaOf(deps, actor, projectId, input.number) : [];
+  const report: AttemptReport = Object.fromEntries(
+    Object.entries(input.report ?? {})
+      .filter(([, v]) => typeof v === 'string' && v.trim())
+      .map(([k, v]) => [k, String(v).trim().slice(0, 2000)]),
+  );
+  const { p, state, attempts, max, checks } = await withOrganization(
     deps.pool,
     actor.organizationId,
     async (client) => {
       const p = await projectRow(client, projectId);
       const max = Number((await policyOf(client)).max_attempts.value);
-      const { rows } = await client.query<RunRow>(
-        `INSERT INTO task_runs (organization_id, project_id, number, attempts, last_outcome, last_note, last_attempt_at)
-         VALUES ($1, $2, $3, 1, $4, $5, $6)
-         ON CONFLICT (project_id, number) DO UPDATE
-           SET attempts = task_runs.attempts + 1, last_outcome = EXCLUDED.last_outcome,
-               last_note = EXCLUDED.last_note, last_attempt_at = EXCLUDED.last_attempt_at
-         RETURNING *`,
-        [actor.organizationId, p.id, input.number, input.outcome, note, deps.now()],
+      await client.query(
+        `INSERT INTO task_runs (organization_id, project_id, number) VALUES ($1, $2, $3)
+         ON CONFLICT (project_id, number) DO NOTHING`,
+        [actor.organizationId, p.id, input.number],
       );
-      const run = rows[0]!;
-      const back =
-        input.outcome === 'blocked' || (input.outcome === 'failed' && run.attempts >= max);
-      if (back) {
-        await client.query(
-          'UPDATE task_runs SET handed_back = true WHERE project_id = $1 AND number = $2',
+      const current = (
+        await client.query<{ state: TaskState }>(
+          'SELECT state FROM task_runs WHERE project_id = $1 AND number = $2',
           [p.id, input.number],
-        );
-        run.handed_back = true;
-      }
+        )
+      ).rows[0]!.state;
+      // An assistant working outside the routine reports without having been handed the task.
+      if (TAKEABLE.includes(current)) await transition(client, actor, p.id, input.number, 'start');
+      const { rows } = await client.query<{ attempts: number }>(
+        `UPDATE task_runs SET attempts = attempts + 1, last_outcome = $3, last_note = $4, last_attempt_at = $5,
+           report = $6, duration_seconds = $7, cost_micros = $8, commit_sha = $9, agent_log_url = $10
+         WHERE project_id = $1 AND number = $2 RETURNING attempts`,
+        [
+          p.id,
+          input.number,
+          input.outcome,
+          note,
+          deps.now(),
+          report,
+          input.durationSeconds ?? null,
+          input.costMicros ?? null,
+          input.commit?.slice(0, 64) ?? null,
+          input.agentLogUrl?.slice(0, 500) ?? null,
+        ],
+      );
+      const attempts = rows[0]!.attempts;
+      let state: TaskState;
+      let checks: TaskChecks | null = null;
+      if (input.outcome === 'done') {
+        await transition(client, actor, p.id, input.number, 'report_done', { note });
+        // 069: Pono judges the attempt on the verdict taken while it ran, or waits for one.
+        const verify = await verifyDuringAttempt(client, p.id, input.number);
+        checks = judge({
+          verify,
+          criteria,
+          hasServer: await hasServer(client, p.id),
+          at: deps.now(),
+        });
+        state = checks ? await settle(client, actor, p.id, input.number, checks, max) : 'verifying';
+      } else
+        state = (
+          await transition(
+            client,
+            actor,
+            p.id,
+            input.number,
+            input.outcome === 'blocked' ? 'report_blocked' : 'report_failed',
+            { note, max },
+          )
+        ).to;
+      const back = state === 'handed_back';
+      if (state === 'verifying') return { p, state, attempts, max, checks };
       await record(client, {
         organizationId: actor.organizationId,
         projectId: p.id,
         action: back ? 'task.handed_back' : `task.${input.outcome}`,
         actorPerson: actor.personId,
         channel: actor.channel,
-        detail: { number: input.number, attempts: run.attempts },
+        detail: { number: input.number, attempts },
       });
       if (back)
         await raiseSignal(client, {
@@ -350,23 +665,215 @@ export async function reportAttempt(
           level: 'warn',
           detail: { number: input.number, project: p.name, outcome: input.outcome },
         });
-      return { p, run, max };
+      return { p, state, attempts, max, checks };
     },
   );
-  const { host, credential } = await codeHost(deps, actor);
+  // 084: what the agent learnt, proposed for the project's instructions; the person accepts it.
+  if (input.lesson?.trim())
+    await withOrganization(deps.pool, actor.organizationId, (client) =>
+      proposeNote(client, actor.organizationId, p.id, input.number, input.lesson!),
+    ).catch(() => undefined);
+  const failed = checks?.verdict === 'red' ? failedLine(checks) : '';
+  const next =
+    state === 'verifying'
+      ? 'Pono checks before the person decides: call verify on this project now. A green verdict sends the task to the person; a red one sends it back to you.'
+      : failed
+        ? `Pono's checks failed, the task is not done: ${failed}. ${state === 'handed_back' ? 'It went back to the person.' : 'Fix it on the next attempt.'}`
+        : state === 'to_decide'
+          ? 'Checked: the task waits for the person’s decision. Tell them in one sentence what changed.'
+          : state === 'handed_back'
+            ? 'The task went back to the person: say plainly what blocks it.'
+            : 'The routine will try again on a later night.';
+  if (state === 'verifying') return { handedBack: false, attempts, state, checks: null, next };
   const head =
-    input.outcome === 'done'
-      ? 'Pono · essai réussi, en attente de ta validation. Attempt done, waiting for your validation.'
-      : run.handed_back
-        ? `Pono · rendue après ${run.attempts} essai(s), elle t'attend. Handed back to you after ${run.attempts} attempt(s).`
-        : `Pono · essai ${run.attempts} sur ${max} sans succès, la routine réessaiera une autre nuit. Attempt ${run.attempts} of ${max} did not succeed; the routine tries again another night.`;
-  await host
-    .commentIssue?.(credential, p.repository, input.number, `${head}\n\n${note}`)
+    state === 'to_decide'
+      ? 'Pono · essai réussi et vérifié, en attente de ta décision. Attempt done and checked, waiting for your decision.'
+      : failed && state !== 'handed_back'
+        ? `Pono · essai ${attempts} sur ${max} : les contrôles ont échoué, la routine réessaiera. Attempt ${attempts} of ${max}: the checks failed, the routine tries again.\n\n${failed}`
+        : state === 'handed_back'
+          ? `Pono · rendue après ${attempts} essai(s), elle t'attend. Handed back to you after ${attempts} attempt(s).`
+          : `Pono · essai ${attempts} sur ${max} sans succès, la routine réessaiera. Attempt ${attempts} of ${max} did not succeed; the routine tries again.`;
+  const lines = [
+    report.done && `**Fait / Done** : ${report.done}`,
+    report.doubts && `**Doutes / Doubts** : ${report.doubts}`,
+    report.notDone && `**Non fait / Not done** : ${report.notDone}`,
+  ].filter(Boolean);
+  await issueSource(deps, actor, p.id)
+    .then((tasks) => tasks.comment(input.number, [head, note, ...lines].join('\n\n')))
     .catch(() => undefined);
-  return { handedBack: run.handed_back, attempts: run.attempts };
+  return {
+    handedBack: state === 'handed_back',
+    attempts,
+    state,
+    checks: checks && { verdict: checks.verdict, steps: checks.steps, at: checks.at },
+    next,
+  };
 }
 
-/** The person gives a task back to the routine: its attempts start over. */
+/** The task's criteria, read from its issue; none when the code host cannot be read. */
+async function criteriaOf(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<Criterion[]> {
+  try {
+    const issue = (await (await issueSource(deps, actor, projectId)).list(LABEL)).find(
+      (i) => i.number === number,
+    );
+    return issue ? readCriteria(issue.body) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function hasServer(client: Client, projectId: string): Promise<boolean> {
+  const { rows } = await client.query(
+    "SELECT 1 FROM project_servers WHERE project_id = $1 AND status <> 'released' LIMIT 1",
+    [projectId],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * The verdict taken while this attempt ran. An assistant working outside the routine may verify
+ * before it reports (the task was not running yet): its project's verdict of the last hour counts.
+ */
+async function verifyDuringAttempt(
+  client: Client,
+  projectId: string,
+  number: number,
+): Promise<VerifyOutcome | null> {
+  const own = (
+    await client.query<{ verify_result: VerifyOutcome | null }>(
+      'SELECT verify_result FROM task_runs WHERE project_id = $1 AND number = $2',
+      [projectId, number],
+    )
+  ).rows[0]?.verify_result;
+  if (own) return own;
+  const { rows } = await client.query<{
+    detail: {
+      verdict?: 'green' | 'red';
+      steps?: { step: string; status: CheckStatus; summary: string }[];
+    };
+    created_at: Date;
+  }>(
+    `SELECT detail, created_at FROM journal
+     WHERE project_id = $1 AND action = 'code.verified' AND created_at > now() - interval '1 hour'
+       AND created_at >= (SELECT coalesce(max(created_at), '-infinity') FROM task_events
+                          WHERE project_id = $1 AND number = $2 AND move IN ('accept', 'return'))
+     ORDER BY created_at DESC LIMIT 1`,
+    [projectId, number],
+  );
+  const row = rows[0];
+  if (!row?.detail.verdict) return null;
+  return keepVerify({
+    verdict: row.detail.verdict,
+    steps: row.detail.steps ?? [],
+    at: row.created_at,
+  });
+}
+
+/** Writes the checks with the task and moves it: green to the person, red back to the routine. */
+async function settle(
+  client: Client,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  checks: TaskChecks,
+  max: number,
+): Promise<TaskState> {
+  await client.query('UPDATE task_runs SET checks = $3 WHERE project_id = $1 AND number = $2', [
+    projectId,
+    number,
+    checks,
+  ]);
+  return checks.verdict === 'green'
+    ? (await transition(client, actor, projectId, number, 'checks_green')).to
+    : (
+        await transition(client, actor, projectId, number, 'checks_red', {
+          note: failedLine(checks),
+          max,
+        })
+      ).to;
+}
+
+/**
+ * After every `verify` (069): the verdict is kept with the project's attempt under way, and a task
+ * that waited in « Vérification » moves on, to the person when green, back to the routine when red.
+ */
+export async function recordVerify(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  result: {
+    verdict: 'green' | 'red';
+    steps: { step: string; status: CheckStatus; summary: string }[];
+    shots?: Shot[] | undefined;
+  },
+): Promise<{ settled: { number: number; state: TaskState }[] }> {
+  const outcome = keepVerify({ ...result, at: deps.now() });
+  const waiting = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rows } = await client.query<{ number: number; state: TaskState }>(
+      `UPDATE task_runs SET verify_result = $2
+       WHERE project_id = $1 AND state IN ('running', 'verifying')
+       RETURNING number, state`,
+      [projectId, outcome],
+    );
+    return rows.filter((r) => r.state === 'verifying').map((r) => r.number);
+  });
+  const settled: { number: number; state: TaskState }[] = [];
+  for (const number of waiting) {
+    const criteria = await criteriaOf(deps, actor, projectId, number);
+    const state = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      const current = (
+        await client.query<{ state: TaskState }>(
+          'SELECT state FROM task_runs WHERE project_id = $1 AND number = $2 FOR UPDATE',
+          [projectId, number],
+        )
+      ).rows[0]?.state;
+      if (current !== 'verifying') return null;
+      const max = Number((await policyOf(client)).max_attempts.value);
+      const checks = judge({ verify: outcome, criteria, hasServer: true, at: deps.now() })!;
+      const to = await settle(client, actor, projectId, number, checks, max);
+      await record(client, {
+        organizationId: actor.organizationId,
+        projectId,
+        action:
+          to === 'to_decide'
+            ? 'task.done'
+            : to === 'handed_back'
+              ? 'task.handed_back'
+              : 'task.checks_failed',
+        actorPerson: actor.personId,
+        channel: actor.channel,
+        detail: { number, checks: checks.verdict },
+      });
+      return to;
+    });
+    if (state) settled.push({ number, state });
+  }
+  return { settled };
+}
+
+/** The captures Pono took when it checked the last attempt (069). */
+export async function taskShots(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<{ shots: Shot[] }> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    await projectRow(client, projectId);
+    const { rows } = await client.query<{ shots: Shot[] | null }>(
+      "SELECT checks->'shots' AS shots FROM task_runs WHERE project_id = $1 AND number = $2",
+      [projectId, number],
+    );
+    return { shots: rows[0]?.shots ?? [] };
+  });
+}
+
+/** The person gives a task back to the routine (056): its attempts start over. */
 export async function retryTask(
   deps: ProjectsDeps,
   actor: Actor,
@@ -375,8 +882,15 @@ export async function retryTask(
 ): Promise<void> {
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     const p = await projectRow(client, projectId);
+    const current = (
+      await client.query<{ state: TaskState }>(
+        'SELECT state FROM task_runs WHERE project_id = $1 AND number = $2',
+        [p.id, number],
+      )
+    ).rows[0]?.state;
+    await transition(client, actor, p.id, number, current === 'later' ? 'resume' : 'retry');
     await client.query(
-      `UPDATE task_runs SET attempts = 0, handed_back = false, last_outcome = NULL, claimed_at = NULL
+      `UPDATE task_runs SET attempts = 0, last_outcome = NULL, claimed_at = NULL
        WHERE project_id = $1 AND number = $2`,
       [p.id, number],
     );
@@ -390,6 +904,282 @@ export async function retryTask(
       detail: { number },
     });
   });
+}
+
+export type Verdict = 'accept' | 'return' | 'later' | 'resume';
+
+/**
+ * The person decides a task (068): accept it, send it back with a word for the agent, put it off,
+ * or bring it back from later. The word is written on the issue.
+ */
+export async function decideTask(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  input: { verdict: Verdict; note?: string | undefined },
+): Promise<{ state: TaskState }> {
+  const note = input.note?.trim().slice(0, 2000) || null;
+  if (input.verdict === 'return' && !note)
+    throw new AppError('request.invalid', 400, 'Say what to change when sending a task back.');
+  const { p, to } = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await projectRow(client, projectId);
+    const { to } = await transition(client, actor, p.id, number, input.verdict, { note });
+    if (input.verdict === 'return')
+      await client.query(
+        `UPDATE task_runs SET return_note = $3, attempts = 0, claimed_at = NULL
+         WHERE project_id = $1 AND number = $2`,
+        [p.id, number, note],
+      );
+    if (input.verdict === 'resume')
+      await client.query(
+        'UPDATE task_runs SET attempts = 0, claimed_at = NULL WHERE project_id = $1 AND number = $2',
+        [p.id, number],
+      );
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId: p.id,
+      action: `task.${input.verdict === 'return' ? 'returned' : input.verdict === 'accept' ? 'accepted' : input.verdict === 'later' ? 'postponed' : 'resumed'}`,
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { number },
+    });
+    return { p, to };
+  });
+  // The word on the issue is a courtesy: the decision stands even when the code host is away.
+  if (input.verdict === 'accept' || input.verdict === 'return') {
+    const head =
+      input.verdict === 'accept'
+        ? 'Pono · acceptée. Accepted.'
+        : 'Pono · renvoyée à l’agent. Sent back to the agent.';
+    await issueSource(deps, actor, p.id)
+      .then((tasks) => tasks.comment(number, note ? `${head}\n\n${note}` : head))
+      .catch(() => undefined);
+  }
+  return { state: to };
+}
+
+export interface TaskEvent {
+  from: TaskState;
+  to: TaskState;
+  move: TaskMove;
+  channel: string;
+  note: string | null;
+  at: string;
+}
+
+/** A task's history (068), oldest first. */
+export async function taskHistory(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<TaskEvent[]> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await projectRow(client, projectId);
+    const { rows } = await client.query<{
+      from_state: TaskState;
+      to_state: TaskState;
+      move: TaskMove;
+      channel: string;
+      note: string | null;
+      created_at: Date;
+    }>(
+      `SELECT from_state, to_state, move, channel, note, created_at FROM task_events
+       WHERE project_id = $1 AND number = $2 ORDER BY id`,
+      [p.id, number],
+    );
+    return rows.map((r) => ({
+      from: r.from_state,
+      to: r.to_state,
+      move: r.move,
+      channel: r.channel,
+      note: r.note,
+      at: r.created_at.toISOString(),
+    }));
+  });
+}
+
+const PATCH_MAX = 20_000;
+
+/**
+ * One task in full (070), to decide without opening the code host: the task, its history, and what
+ * its last attempt changed (the commit the agent reported), each file's diff cut at 20 kB.
+ */
+export const planInput = z.object({
+  notBefore: z.iso.date().nullable().optional(),
+  periodStart: z.iso.date().nullable().optional(),
+  periodEnd: z.iso.date().nullable().optional(),
+  due: z.iso.date().nullable().optional(),
+  after: z.array(z.number().int().positive()).max(20).optional(),
+  windowId: z.uuid().nullable().optional(),
+  position: z.number().int().min(1).max(100_000).nullable().optional(),
+});
+
+/**
+ * Plans a task (075): only the fields given change, null clears one. The plan is written on the
+ * issue in one line, best effort: the plan stands without the code host.
+ */
+export async function planTask(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  input: z.infer<typeof planInput>,
+): Promise<{ plan: TaskPlan; line: string }> {
+  const task = (await listTasks(deps, actor, projectId)).find((t) => t.number === number);
+  if (!task) throw new AppError('task.not_found', 404, 'No such open task in this project.');
+  const plan: TaskPlan = { ...task.plan };
+  for (const key of Object.keys(input) as (keyof typeof input)[]) {
+    const value = input[key];
+    if (value === undefined) continue;
+    (plan as unknown as Record<string, unknown>)[key] =
+      key === 'after' ? [...new Set(value as number[])] : value;
+  }
+  if (plan.periodStart && plan.periodEnd && plan.periodEnd < plan.periodStart)
+    throw new AppError('plan.invalid', 400, 'The span ends before it starts.');
+  if (plan.after.includes(number))
+    throw new AppError('plan.invalid', 400, 'A task cannot wait for itself.');
+  const { line } = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await projectRow(client, projectId);
+    if (makesCycle(number, plan.after, await readPlans(client, p.id)))
+      throw new AppError('plan.cycle', 400, 'These tasks would wait for each other.');
+    let windowName: string | null = null;
+    if (plan.windowId) {
+      const w = await client.query<{ name: string }>('SELECT name FROM windows WHERE id = $1', [
+        plan.windowId,
+      ]);
+      if (!w.rowCount) throw new AppError('window.not_found', 404, 'No such window.');
+      windowName = w.rows[0]!.name;
+    }
+    if (isEmpty(plan))
+      await client.query('DELETE FROM task_plans WHERE project_id = $1 AND number = $2', [
+        p.id,
+        number,
+      ]);
+    else
+      await client.query(
+        `INSERT INTO task_plans (organization_id, project_id, number, title, not_before, period_start,
+           period_end, due, after, window_id, position, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         ON CONFLICT (project_id, number) DO UPDATE SET title = EXCLUDED.title,
+           not_before = EXCLUDED.not_before, period_start = EXCLUDED.period_start,
+           period_end = EXCLUDED.period_end, due = EXCLUDED.due, after = EXCLUDED.after,
+           window_id = EXCLUDED.window_id, position = EXCLUDED.position, updated_at = EXCLUDED.updated_at`,
+        [
+          actor.organizationId,
+          p.id,
+          number,
+          task.title.slice(0, 200),
+          plan.notBefore,
+          plan.periodStart,
+          plan.periodEnd,
+          plan.due,
+          plan.after,
+          plan.windowId,
+          plan.position,
+          deps.now(),
+        ],
+      );
+    const line = planLine(plan, windowName);
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId: p.id,
+      action: 'task.planned',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { number, line },
+    });
+    return { line, repository: p.repository };
+  }).then(async (out) => {
+    await issueSource(deps, actor, projectId)
+      .then((tasks) => tasks.comment(number, out.line))
+      .catch(() => undefined);
+    return out;
+  });
+  return { plan, line };
+}
+
+/** Tasks whose « pour le » comes within two days and that are not accepted yet (075). */
+export async function dueSoon(
+  client: Client,
+  now: Date,
+): Promise<{ project_id: string; name: string; number: number; title: string; due: string }[]> {
+  const today = await todayOf(client, now);
+  return (
+    await client.query<{
+      project_id: string;
+      name: string;
+      number: number;
+      title: string;
+      due: string;
+    }>(
+      `SELECT t.project_id, p.name, t.number, t.title, to_char(t.due, 'YYYY-MM-DD') AS due
+       FROM task_plans t JOIN projects p ON p.id = t.project_id
+       LEFT JOIN task_runs r ON r.project_id = t.project_id AND r.number = t.number
+       WHERE t.due IS NOT NULL AND t.due <= $1::date AND coalesce(r.state, 'ready') <> 'accepted'
+       ORDER BY t.due, p.name, t.number`,
+      [addDays(today, 2)],
+    )
+  ).rows;
+}
+
+export async function taskDetail(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+): Promise<{
+  task: TaskView;
+  events: TaskEvent[];
+  changes: ChangedFile[] | null;
+  usage: { minutes: number; tokensIn: number; tokensOut: number };
+}> {
+  const tasks = await listTasks(deps, actor, projectId);
+  const task = tasks.find((t) => t.number === number);
+  if (!task) throw new AppError('task.not_found', 404, 'No such open task in this project.');
+  const events = await taskHistory(deps, actor, projectId, number);
+  let changes: ChangedFile[] | null = null;
+  if (task.commit) {
+    const commit = task.commit;
+    const { host, credential } = await codeHost(deps, actor);
+    const repository = await withOrganization(
+      deps.pool,
+      actor.organizationId,
+      async (client) => (await projectRow(client, projectId)).repository,
+    );
+    changes =
+      (await host
+        .commitFiles?.(credential, repository, commit)
+        .then((files) =>
+          files.map((f) => ({
+            ...f,
+            patch:
+              f.patch && f.patch.length > PATCH_MAX
+                ? `${f.patch.slice(0, PATCH_MAX)}
+…`
+                : f.patch,
+          })),
+        )
+        .catch(() => null)) ?? null;
+  }
+  // 074: what Pono's launches of this task used, sandbox minutes and the agent's tokens.
+  const usage = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const row = (
+      await client.query<{ minutes: string; tokens_in: string; tokens_out: string }>(
+        `SELECT coalesce(sum(minutes), 0) AS minutes, coalesce(sum(tokens_in), 0) AS tokens_in,
+                coalesce(sum(tokens_out), 0) AS tokens_out
+         FROM usage_minutes WHERE project_id = $1 AND number = $2`,
+        [task.projectId, number],
+      )
+    ).rows[0];
+    return {
+      minutes: Math.round(Number(row?.minutes ?? 0)),
+      tokensIn: Number(row?.tokens_in ?? 0),
+      tokensOut: Number(row?.tokens_out ?? 0),
+    };
+  });
+  return { task, events, changes, usage };
 }
 
 /**
@@ -450,11 +1240,19 @@ export function taskRoutes(deps: ProjectsDeps): Hono<AppEnv> {
     .get('/projects/:id/tasks', async (c) =>
       c.json({ tasks: await listTasks(deps, c.var.actor, c.req.param('id')) }),
     )
+    .put('/projects/:id/tasks/:number/plan', async (c) => {
+      const number = Number(c.req.param('number'));
+      const body = planInput.safeParse(await c.req.json().catch(() => null));
+      if (!Number.isInteger(number) || number < 1 || !body.success)
+        throw new AppError('request.invalid', 400, 'Expected a plan.');
+      return c.json(await planTask(deps, c.var.actor, c.req.param('id'), number, body.data));
+    })
     .post('/projects/:id/tasks', async (c) => {
       const body = z
         .object({
           title: z.string().trim().min(3).max(200),
           detail: z.string().max(6000).optional(),
+          criteria: z.array(z.string().trim().min(2).max(300)).max(20).optional(),
         })
         .safeParse(await c.req.json().catch(() => null));
       if (!body.success) throw new AppError('request.invalid', 400, 'Expected a title.');
@@ -471,5 +1269,37 @@ export function taskRoutes(deps: ProjectsDeps): Hono<AppEnv> {
         throw new AppError('request.invalid', 400, 'Expected a task number.');
       await retryTask(deps, c.var.actor, c.req.param('id'), number);
       return c.body(null, 204);
+    })
+    .post('/projects/:id/tasks/:number/decide', async (c) => {
+      if (c.var.actor.channel !== 'console')
+        throw new AppError('tasks.person_only', 403, 'Only the person decides a task here.');
+      const number = Number(c.req.param('number'));
+      const body = z
+        .object({
+          verdict: z.enum(['accept', 'return', 'later', 'resume']),
+          note: z.string().max(2000).optional(),
+        })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!Number.isInteger(number) || number < 1 || !body.success)
+        throw new AppError('request.invalid', 400, 'Expected a verdict.');
+      return c.json(await decideTask(deps, c.var.actor, c.req.param('id'), number, body.data));
+    })
+    .get('/projects/:id/tasks/:number', async (c) => {
+      const number = Number(c.req.param('number'));
+      if (!Number.isInteger(number) || number < 1)
+        throw new AppError('request.invalid', 400, 'Expected a task number.');
+      return c.json(await taskDetail(deps, c.var.actor, c.req.param('id'), number));
+    })
+    .get('/projects/:id/tasks/:number/shots', async (c) => {
+      const number = Number(c.req.param('number'));
+      if (!Number.isInteger(number) || number < 1)
+        throw new AppError('request.invalid', 400, 'Expected a task number.');
+      return c.json(await taskShots(deps, c.var.actor, c.req.param('id'), number));
+    })
+    .get('/projects/:id/tasks/:number/history', async (c) => {
+      const number = Number(c.req.param('number'));
+      if (!Number.isInteger(number) || number < 1)
+        throw new AppError('request.invalid', 400, 'Expected a task number.');
+      return c.json({ events: await taskHistory(deps, c.var.actor, c.req.param('id'), number) });
     });
 }

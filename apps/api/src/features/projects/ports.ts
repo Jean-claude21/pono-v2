@@ -1,5 +1,6 @@
 import type { VulnerabilityDatabase } from '../releases/guards.js';
 import type { ChangedFile } from '../releases/guards.js';
+import type { Connectable } from '../connections/ports.js';
 import type { DeploymentStatus, LinkStatus } from './domain/state.js';
 
 /** Every port takes the opened credential of its connection; adapters never keep it. */
@@ -11,9 +12,31 @@ export interface Repository {
   url: string;
   private: boolean;
   pushedAt: Date | null;
+  /** The main language the code host measured (085), when it says. */
+  language?: string | null;
+  /** The address the repository gives as its site, when it gives one. */
+  homepage?: string | null;
+}
+
+/** Where the person chooses which repositories Pono may read, at the code host (085). */
+export interface RepositoryAccess {
+  /** Adds an account or an organisation. */
+  install: string | null;
+  /** Changes the choice of repositories, per account already allowed. */
+  manage: { account: string; url: string }[];
 }
 
 /** An issue at the code host: a task (056). */
+/** A milestone of the repository (076): its date and how many of its issues are closed. */
+export interface Milestone {
+  number: number;
+  title: string;
+  due: Date | null;
+  open: number;
+  closed: number;
+  url: string;
+}
+
 export interface Issue {
   number: number;
   title: string;
@@ -23,6 +46,8 @@ export interface Issue {
   /** The due date of its milestone, when it has one. */
   due: Date | null;
   createdAt: Date;
+  /** How the person names it at its source (« ENG-12 »), when not « #number » (080). */
+  ref?: string;
 }
 
 /** An open security alert on a dependency, as the code host reports it. */
@@ -37,6 +62,8 @@ export interface DependencyAlert {
 export interface CodeHost {
   readonly id: string;
   listRepositories(credential: string): Promise<Repository[]>;
+  /** The code host's pages to allow more repositories (085); absent when it has none. */
+  repositoryAccess?(credential: string): Promise<RepositoryAccess>;
   repository(credential: string, fullName: string): Promise<Repository | null>;
   /**
    * Creates a repository in the person's own account, with its first files (phase 6); generated
@@ -70,12 +97,19 @@ export interface CodeHost {
     publicKey: string,
   ): Promise<void>;
   addPushHook?(credential: string, fullName: string, url: string): Promise<void>;
+  /**
+   * Pono's own signed webhook on the repository (082): finished workflows and deployment statuses.
+   * Set once; set again, it only updates the events.
+   */
+  addEventHook?(credential: string, fullName: string, url: string, secret: string): Promise<void>;
   /** The repository's address for git over SSH, as a host clones it with a deploy key. */
   sshUrl?(fullName: string): string;
   /** Lets the repository serve as a starter that other repositories are generated from. */
   markAsTemplate(credential: string, fullName: string): Promise<void>;
   /** Open issues carrying `label`, pull requests left out: the project's tasks (056). */
   listIssues?(credential: string, fullName: string, label: string): Promise<Issue[]>;
+  /** The repository's milestones (076), open and closed, for the Planning frieze. */
+  listMilestones?(credential: string, fullName: string): Promise<Milestone[]>;
   /** Opens an issue (056): a task the person or their assistant adds. */
   createIssue?(
     credential: string,
@@ -84,11 +118,15 @@ export interface CodeHost {
   ): Promise<Issue>;
   /** Writes on an issue (056): how an attempt went, in the person's view of the task. */
   commentIssue?(credential: string, fullName: string, number: number, body: string): Promise<void>;
+  /** Closes an issue (080): its task moved to another source. */
+  closeIssue?(credential: string, fullName: string, number: number): Promise<void>;
   /** The code host's open security alerts on the dependencies (056); empty when it has none. */
   dependencyAlerts?(credential: string, fullName: string): Promise<DependencyAlert[]>;
   /** Open proposals (pull requests) towards the default branch (phase 5). */
   listProposals(credential: string, fullName: string, base: string): Promise<Proposal[]>;
   proposalFiles(credential: string, fullName: string, number: number): Promise<ChangedFile[]>;
+  /** The files one commit changed, with their diff (070): what a task's attempt did. */
+  commitFiles?(credential: string, fullName: string, sha: string): Promise<ChangedFile[]>;
   /** A file at a commit, or null when it does not exist. */
   fileAt(credential: string, fullName: string, path: string, ref: string): Promise<string | null>;
   /**
@@ -196,6 +234,8 @@ export interface HostedSite {
   productionBranch: string | null;
   /** When the provider last deployed it, to choose between two sites of one repository. */
   updatedAt: Date | null;
+  /** 093: a picture of the live site the hosting took itself, when it takes one. */
+  pictureUrl?: string | null;
 }
 
 export interface Deployment {
@@ -205,10 +245,14 @@ export interface Deployment {
   url: string | null;
   commitSha: string | null;
   createdAt: Date;
+  /** 093: a picture of this deployment, when the hosting takes one. */
+  pictureUrl?: string | null;
 }
 
 export interface Hosting {
   readonly id: string;
+  /** 093: hosts the hosting serves its pictures from; Pono relays only those (`*.` = subdomains). */
+  readonly pictureHosts?: readonly string[];
   /** The site built from this repository, or null when none is. */
   findSite(credential: string, repository: Repository): Promise<HostedSite | null>;
   site(credential: string, ref: string): Promise<HostedSite | null>;
@@ -218,6 +262,8 @@ export interface Hosting {
    * which commit is live again. A 409 ProviderError when there is no previous one.
    */
   rollback(credential: string, ref: string): Promise<{ commitSha: string | null } | void>;
+  /** 098: puts this production deployment back online, whichever it is. */
+  restore?(credential: string, ref: string, deployment: string): Promise<void>;
   /**
    * Creates the site that builds this repository (D-037), in three steps the application chains
    * with the code host: a deploy key, the site linked to the repository, its first build.
@@ -270,4 +316,20 @@ export interface WorkshopAdapters {
   links: LinkChecker;
   /** Known flaws of the packages a proposal installs (051); without it, the guard is not run. */
   vulnerabilities?: VulnerabilityDatabase;
+  /** Trackers that can hold a project's tasks instead of the code host (080). */
+  trackers?: TaskTracker[];
+}
+
+/** A tracker holding tasks (080): Linear today. `team` is where a project's tasks go. */
+export interface TaskTracker extends Connectable {
+  /** The teams the key sees: where a project's tasks can go. */
+  teams(credential: string): Promise<{ id: string; name: string; key: string }[]>;
+  /** Open issues of the team carrying `label`; numbers are the tracker's own, within the team. */
+  listIssues(credential: string, team: string, label: string): Promise<Issue[]>;
+  createIssue(
+    credential: string,
+    team: string,
+    input: { title: string; body: string; labels: string[] },
+  ): Promise<Issue>;
+  commentIssue(credential: string, team: string, number: number, body: string): Promise<void>;
 }

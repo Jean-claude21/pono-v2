@@ -5,6 +5,15 @@ import { withOrganization, type Client, type Pool } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import type { Sealer } from '../../platform/secrets.js';
 import { record } from '../journal/index.js';
+import {
+  ensureMinutes,
+  isStopped,
+  meterServer,
+  originOf,
+  stoppedProjects,
+  type MeteredServer,
+  type Origin,
+} from '../minutes/index.js';
 import { offerOf } from '../offers/index.js';
 import type { InternalUsage, Reading } from '../usage/index.js';
 import {
@@ -66,7 +75,7 @@ export interface ServerView {
   status: ServerStatus;
   size: string;
   url: string | null;
-  monthlyMicros: number;
+  // 095, D-101: no price here; what a sandbox costs is the administrator's (Administration).
   createdAt: string;
   statusAt: string;
 }
@@ -84,10 +93,11 @@ interface ServerRow {
   budget_micros: string;
   created_at: Date;
   status_at: Date;
+  metered_at: Date | null;
 }
 
 const SELECT = `SELECT s.id, s.project_id, p.name AS project_name, s.external_id, s.agent, s.status, s.size, s.url,
-  s.monthly_micros, s.budget_micros, s.created_at, s.status_at FROM project_servers s JOIN projects p ON p.id = s.project_id`;
+  s.monthly_micros, s.budget_micros, s.created_at, s.status_at, s.metered_at FROM project_servers s JOIN projects p ON p.id = s.project_id`;
 
 function view(r: ServerRow): ServerView {
   return {
@@ -98,7 +108,6 @@ function view(r: ServerRow): ServerView {
     status: r.status,
     size: r.size,
     url: r.url,
-    monthlyMicros: Number(r.monthly_micros),
     createdAt: r.created_at.toISOString(),
     statusAt: r.status_at.toISOString(),
   };
@@ -151,17 +160,37 @@ async function one(client: Client, id: string): Promise<ServerRow> {
   return r;
 }
 
+const METERED = `SELECT organization_id, project_id, status, status_at, metered_at, awake_origin
+  FROM project_servers WHERE id = $1`;
+
+/**
+ * Changes a server's state, counting its awake minutes first (074): up to now, or up to when it
+ * fell asleep on its own (`meterUntil`). Awake again, the count starts over with what woke it.
+ */
 async function setStatus(
   client: Client,
   id: string,
   status: ServerStatus,
-  extra: { url?: string | null } = {},
+  extra: { url?: string | null; now: Date; origin?: Origin; meterUntil?: Date },
 ): Promise<void> {
+  const before = (await client.query<MeteredServer>(METERED, [id])).rows[0];
+  if (before) await meterServer(client, before, extra.meterUntil ?? extra.now);
   await client.query(
-    `UPDATE project_servers SET status = $2, status_at = now(), url = coalesce($3, url),
-       released_at = CASE WHEN $2 = 'released' THEN now() ELSE released_at END WHERE id = $1`,
-    [id, status, extra.url ?? null],
+    `UPDATE project_servers SET status = $2, status_at = $4, url = coalesce($3, url),
+       released_at = CASE WHEN $2 = 'released' THEN $4 ELSE released_at END,
+       metered_at = CASE WHEN $5 THEN $4 ELSE NULL END,
+       awake_origin = CASE WHEN $5 THEN coalesce($6, awake_origin, 'console') ELSE NULL END
+     WHERE id = $1`,
+    [id, status, extra.url ?? null, extra.now, isActive(status), extra.origin ?? null],
   );
+}
+
+/** The hourly reading of a sandbox still awake: its minutes so far are counted (074). */
+async function meterAwake(client: Client, id: string, now: Date): Promise<void> {
+  const s = (await client.query<MeteredServer>(METERED, [id])).rows[0];
+  if (!s || !isActive(s.status as ServerStatus)) return;
+  await meterServer(client, s, now);
+  await client.query('UPDATE project_servers SET metered_at = $2 WHERE id = $1', [id, now]);
 }
 
 /** Puts a server to sleep first when the person chose one to free a place. */
@@ -216,8 +245,8 @@ export async function allocateServer(
   });
   const allocated = await withOrganization(deps.pool, actor.organizationId, async (client) => {
     const { rows: inserted } = await client.query<{ id: string }>(
-      `INSERT INTO project_servers (organization_id, project_id, provider, external_id, agent, status, size, url, monthly_micros, budget_micros, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      `INSERT INTO project_servers (organization_id, project_id, provider, external_id, agent, status, size, url, monthly_micros, budget_micros, created_by, status_at, awake_origin)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
       [
         actor.organizationId,
         project.id,
@@ -230,6 +259,8 @@ export async function allocateServer(
         hosted.monthlyMicros,
         deps.serverBudgetMicros,
         actor.personId,
+        deps.now(),
+        originOf(actor.channel),
       ],
     );
     await record(client, {
@@ -255,7 +286,7 @@ export async function sleepServer(deps: ServersDeps, actor: Actor, id: string): 
   if (server.status !== 'sleeping' && server.status !== 'stopped')
     await deps.serverHost.sleep(server.external_id);
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    await setStatus(client, id, 'sleeping');
+    await setStatus(client, id, 'sleeping', { now: deps.now() });
     await record(client, {
       organizationId: actor.organizationId,
       projectId: server.project_id,
@@ -284,11 +315,14 @@ export async function wakeServer(
     });
   await freePlace(deps, actor, sleepServerId);
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    if (!isActive((await one(client, id)).status)) await ensureRoom(client);
+    if (isActive((await one(client, id)).status)) return;
+    // 074: a month whose minutes are spent stays asleep until the person raises the budget.
+    await ensureMinutes(client, deps.now(), server.project_id);
+    await ensureRoom(client);
   });
   await deps.serverHost.wake(server.external_id);
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    await setStatus(client, id, 'running');
+    await setStatus(client, id, 'running', { now: deps.now(), origin: originOf(actor.channel) });
     await record(client, {
       organizationId: actor.organizationId,
       projectId: server.project_id,
@@ -305,7 +339,7 @@ export async function releaseServer(deps: ServersDeps, actor: Actor, id: string)
   );
   await deps.serverHost.destroy(server.external_id);
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    await setStatus(client, id, 'released');
+    await setStatus(client, id, 'released', { now: deps.now() });
     await record(client, {
       organizationId: actor.organizationId,
       projectId: server.project_id,
@@ -344,10 +378,27 @@ export async function syncServers(deps: ServersDeps, organizationId: string): Pr
       );
       if (slept) status = 'sleeping';
     }
+    const now = deps.now();
+    // Asleep on its own, somewhere since the last reading: at most the idle time after it (074).
+    const fellAsleep =
+      !over && isActive(s.status) && !isActive(status)
+        ? new Date(
+            Math.min(
+              now.getTime(),
+              (s.metered_at ?? s.status_at).getTime() + deps.serverIdleSeconds * 1000,
+            ),
+          )
+        : undefined;
+    if (status === s.status && !over && isActive(status))
+      await withOrganization(deps.pool, organizationId, (client) => meterAwake(client, s.id, now));
     if (status !== s.status || over)
       await withOrganization(deps.pool, organizationId, async (client) => {
         if (status !== s.status)
-          await setStatus(client, s.id, status, { url: hosted?.url ?? null });
+          await setStatus(client, s.id, status, {
+            url: hosted?.url ?? null,
+            now,
+            ...(fellAsleep ? { meterUntil: fellAsleep } : {}),
+          });
         if (over && status === 'sleeping')
           await record(client, {
             organizationId,
@@ -359,6 +410,40 @@ export async function syncServers(deps: ServersDeps, organizationId: string): Pr
           });
       });
   }
+}
+
+/**
+ * The hourly cycle's part of 074: a month whose minutes are spent (the account's, or a project's
+ * own budget) puts its awake sandboxes to sleep, once, and the journal says why.
+ */
+export async function sleepSpent(deps: ServersDeps, organizationId: string): Promise<number> {
+  const awake = await withOrganization(deps.pool, organizationId, async (client) => {
+    const stopped = await stoppedProjects(client, deps.now());
+    return (await rows(client)).filter(
+      (s) => isActive(s.status) && isStopped(stopped, s.project_id),
+    );
+  });
+  let slept = 0;
+  for (const s of awake) {
+    const ok = await deps.serverHost.sleep(s.external_id).then(
+      () => true,
+      () => false,
+    );
+    if (!ok) continue;
+    slept++;
+    await withOrganization(deps.pool, organizationId, async (client) => {
+      await setStatus(client, s.id, 'sleeping', { now: deps.now() });
+      await record(client, {
+        organizationId,
+        projectId: s.project_id,
+        action: 'minutes.reached',
+        actorPerson: null,
+        channel: 'system',
+        detail: {},
+      });
+    });
+  }
+  return slept;
 }
 
 /** What the servers cost this month, estimated (D-005): one reading per server not released. */

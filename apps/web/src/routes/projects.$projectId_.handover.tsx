@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
-import { Card, Icon, PageHead } from '@/features/shell/ui';
+import { Card, Icon, PageHead, Loading } from '@/features/shell/ui';
 import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -44,7 +44,7 @@ function Handover({ id }: Readonly<{ id: string }>) {
   const [owner, setOwner] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'healthy' | 'warning'; text: string } | null>(null);
-  if (!data.result) return <p className="mute">{m.loading()}</p>;
+  if (!data.result) return <Loading />;
   if (!data.result.ok) return <p className="notice">{label('error', data.result.error.code)}</p>;
   const s = data.result.data;
 

@@ -151,6 +151,21 @@ export async function launchProject(
   const template = resolveTemplate(catalog.templates, input.template);
   if (!template) throw new AppError('template.not_found', 404, 'No such template.');
 
+  // A chat that gave up waiting calls again with the same name (091): the project it already
+  // launched is answered, never a second repository nor « name taken ».
+  const again = await alreadyLaunched(deps, actor, input.name);
+  if (again)
+    return {
+      ...again,
+      durationMs: Date.now() - started,
+      next: nextSteps({
+        hasBrief: !!input.brief?.trim(),
+        hasDemo: !!template.demo,
+        design: template.skills.includes('impeccable'),
+        skills: template.skills,
+      }),
+    };
+
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     const { limit, active, servers } = await serversView(client);
     if (active >= limit && !input.sleepServerId) {
@@ -258,6 +273,38 @@ export async function launchProject(
       skills: template.skills,
     }),
   };
+}
+
+/**
+ * The project of that name this workshop launched in the last hour, with its server (091). While the
+ * first call still allocates the server, the second is told to wait rather than start over.
+ */
+async function alreadyLaunched(
+  deps: LaunchDeps,
+  actor: Actor,
+  name: string,
+): Promise<Pick<Launched, 'projectId' | 'repository' | 'server'> | null> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rows } = await client.query<{ id: string; repository: string }>(
+      `SELECT id, repository FROM projects
+        WHERE name = $1 AND origin = 'template' AND created_at > now() - interval '1 hour'
+        ORDER BY created_at DESC LIMIT 1`,
+      [name],
+    );
+    const project = rows[0];
+    if (!project) return null;
+    const server = (await serversView(client)).servers.find(
+      (s) => s.projectId === project.id && s.status !== 'released',
+    );
+    if (!server)
+      throw new AppError(
+        'launch.in_progress',
+        409,
+        'This project is still being launched: call launch_project again with the same name in a minute.',
+        { projectId: project.id },
+      );
+    return { projectId: project.id, repository: project.repository, server };
+  });
 }
 
 export const launchBody = z.object({

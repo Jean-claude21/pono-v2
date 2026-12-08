@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { loopThreshold } from '../loops/index.js';
 import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
@@ -231,7 +232,9 @@ export async function visitsSignals(deps: MetricsDeps, actor: Actor): Promise<nu
     const drop = visitsDrop(day.stats.visitors, week.stats.visitors);
     const fingerprint = `visits_drop:${p.id}`;
     await withOrganization(deps.pool, actor.organizationId, async (client) => {
-      if (drop !== null && drop >= VISITS_DROP) {
+      // 081: the loop's threshold, 40 % unless the person moved it.
+      const limit = ((await loopThreshold(client, 'visits_drop')) ?? VISITS_DROP * 100) / 100;
+      if (drop !== null && drop >= limit) {
         opened++;
         await raiseSignal(client, {
           organizationId: actor.organizationId,

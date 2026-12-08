@@ -3,7 +3,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listSignals } from '../src/features/signals/index.js';
-import { byPriority, dependencySignals } from '../src/features/tasks/index.js';
+import { byPriority, dependencySignals, recordVerify } from '../src/features/tasks/index.js';
+import { judge, keepVerify } from '../src/features/tasks/checks.js';
 import { systemActor } from '../src/platform/context.js';
 import { withOrganization } from '../src/platform/db.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
@@ -325,5 +326,381 @@ describe('tasks and the night routine (056)', () => {
     expect(
       (await call(t, w.cookie, `/v1/signals/${signal.id}/resolve`, { method: 'POST' })).status,
     ).toBe(404);
+  });
+});
+
+describe('the task model (068)', () => {
+  it('walks a real issue through every state, with its history', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const added = (
+      await tool(client, 'add_task', {
+        projectId: p.id,
+        title: 'Page Tarifs',
+        detail: 'Trois offres.',
+        criteria: ['Trois offres affichées', 'Lien depuis le menu'],
+      })
+    ).body;
+    expect(t.world.issues.get(p.repo)!.at(-1)!.body).toContain(
+      '## Critères\n\n- [ ] Trois offres affichées\n- [ ] Lien depuis le menu',
+    );
+    const n = added.number as number;
+    const task = async () =>
+      (await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks`)).json()).tasks.find(
+        (x: { number: number }) => x.number === n,
+      );
+    expect(await task()).toMatchObject({
+      state: 'ready',
+      criteria: [
+        { text: 'Trois offres affichées', done: false },
+        { text: 'Lien depuis le menu', done: false },
+      ],
+    });
+
+    // The routine takes it: ready → scheduled → running.
+    expect((await tool(client, 'next_task')).body.task).toMatchObject({
+      number: n,
+      state: 'running',
+    });
+    // The person cannot accept a task still running.
+    const early = await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+      method: 'POST',
+      body: { verdict: 'accept' },
+    });
+    expect(early.status).toBe(409);
+
+    // The agent ticks the criteria in the issue (069 checks them).
+    const ticked = t.world.issues.get(p.repo)!.find((i) => i.number === n)!;
+    ticked.body = ticked.body.replaceAll('- [ ]', '- [x]');
+    // Done, with its report: running → verifying → to_decide.
+    const done = (
+      await tool(client, 'report_attempt', {
+        projectId: p.id,
+        number: n,
+        outcome: 'done',
+        note: 'Page ajoutée.',
+        done: 'Trois offres, lien dans le menu.',
+        doubts: 'Le prix annuel est-il juste ?',
+        notDone: 'Pas de traduction anglaise.',
+        durationSeconds: 840,
+        commit: 'abc1234',
+      })
+    ).body;
+    expect(done).toMatchObject({ state: 'to_decide', handedBack: false });
+    expect(await task()).toMatchObject({
+      state: 'to_decide',
+      report: {
+        done: 'Trois offres, lien dans le menu.',
+        doubts: 'Le prix annuel est-il juste ?',
+        notDone: 'Pas de traduction anglaise.',
+      },
+      durationSeconds: 840,
+      commit: 'abc1234',
+    });
+    expect(t.world.comments.at(-1)!.body).toContain('**Doutes / Doubts** : Le prix annuel');
+    const decisions = (await (await call(t, w.cookie, '/v1/decisions')).json()).decisions;
+    expect(decisions[0]).toMatchObject({ kind: 'task_to_decide', detail: { number: n } });
+
+    // Sent back without a word: refused. With one: returned, then taken again.
+    expect(
+      (
+        await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+          method: 'POST',
+          body: { verdict: 'return' },
+        })
+      ).status,
+    ).toBe(400);
+    const back = await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+      method: 'POST',
+      body: { verdict: 'return', note: 'Mets le prix annuel à 10 mois.' },
+    });
+    expect(await back.json()).toEqual({ state: 'returned' });
+    expect(await task()).toMatchObject({
+      state: 'returned',
+      returnNote: 'Mets le prix annuel à 10 mois.',
+      attempts: 0,
+    });
+    expect(t.world.comments.at(-1)!.body).toContain('Mets le prix annuel à 10 mois.');
+    await withOrganization(
+      t.pool,
+      (await (await call(t, w.cookie, '/v1/me')).json()).organization.id,
+      (c) => c.query('UPDATE task_runs SET claimed_at = NULL WHERE project_id = $1', [p.id]),
+    );
+    expect((await tool(client, 'next_task')).body.task).toMatchObject({
+      number: n,
+      state: 'running',
+    });
+    await tool(client, 'report_attempt', {
+      projectId: p.id,
+      number: n,
+      outcome: 'done',
+      note: 'Prix corrigé.',
+    });
+
+    // Later, back, then accepted through the chat; nothing moves an accepted task.
+    for (const verdict of ['later', 'resume'] as const)
+      await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+        method: 'POST',
+        body: { verdict },
+      });
+    expect((await task()).state).toBe('ready');
+    await tool(client, 'next_task');
+    await tool(client, 'report_attempt', {
+      projectId: p.id,
+      number: n,
+      outcome: 'done',
+      note: 'Prêt.',
+    });
+    const accepted = (
+      await tool(client, 'decide_task', { projectId: p.id, number: n, verdict: 'accept' })
+    ).body;
+    expect(accepted).toEqual({ state: 'accepted' });
+    const again = await tool(client, 'decide_task', {
+      projectId: p.id,
+      number: n,
+      verdict: 'accept',
+    });
+    expect(again.isError).toBe(true);
+
+    const { events } = await (
+      await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/history`)
+    ).json();
+    expect(events.map((e: { to: string }) => e.to)).toEqual([
+      'scheduled',
+      'running',
+      'verifying',
+      'to_decide',
+      'returned',
+      'scheduled',
+      'running',
+      'verifying',
+      'to_decide',
+      'later',
+      'ready',
+      'scheduled',
+      'running',
+      'verifying',
+      'to_decide',
+      'accepted',
+    ]);
+    expect(events[4]).toMatchObject({
+      move: 'return',
+      channel: 'console',
+      note: 'Mets le prix annuel à 10 mois.',
+    });
+    expect(events.at(-1)).toMatchObject({ move: 'accept', channel: 'mcp' });
+  });
+});
+
+describe('the checks after the task (069)', () => {
+  const addWithCriteria = async (client: Awaited<ReturnType<typeof agent>>, projectId: string) =>
+    (
+      await tool(client, 'add_task', {
+        projectId,
+        title: 'Formulaire de contact',
+        detail: 'Un formulaire.',
+        criteria: ['Envoi testé'],
+      })
+    ).body.number as number;
+
+  it('sends an attempt with an open criterion back, never to the person', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const n = await addWithCriteria(client, p.id);
+    await tool(client, 'next_task');
+    const done = (
+      await tool(client, 'report_attempt', {
+        projectId: p.id,
+        number: n,
+        outcome: 'done',
+        note: 'Fait.',
+      })
+    ).body;
+    expect(done).toMatchObject({
+      state: 'ready',
+      checks: {
+        verdict: 'red',
+        steps: expect.arrayContaining([
+          expect.objectContaining({ step: 'criteria', status: 'failed' }),
+        ]),
+      },
+    });
+    expect(done.next).toContain('Envoi testé');
+    expect(t.world.comments.at(-1)!.body).toContain('les contrôles ont échoué');
+    const decisions = (await (await call(t, w.cookie, '/v1/decisions')).json()).decisions;
+    expect(decisions.some((d: { kind: string }) => d.kind === 'task_to_decide')).toBe(false);
+    const view = (await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks`)).json()).tasks.find(
+      (x: { number: number }) => x.number === n,
+    );
+    expect(view.checks).toMatchObject({ verdict: 'red', shots: 0 });
+  });
+
+  it('waits in « Vérification » on a project with a sandbox, then follows the verdict', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const server = await call(t, w.cookie, `/v1/projects/${p.id}/server`, {
+      method: 'POST',
+      body: { agent: 'claude-code' },
+    });
+    expect(server.status).toBeLessThan(300);
+    const client = await agent(w.token);
+    const n = await addWithCriteria(client, p.id);
+    const issue = t.world.issues.get(p.repo)!.find((i) => i.number === n)!;
+    issue.body = issue.body.replaceAll('- [ ]', '- [x]');
+    const org = (await (await call(t, w.cookie, '/v1/me')).json()).organization.id as string;
+    const actor = systemActor(org);
+
+    // Reported without a verdict: it waits, and the agent is told to verify.
+    await tool(client, 'next_task');
+    const waiting = (
+      await tool(client, 'report_attempt', {
+        projectId: p.id,
+        number: n,
+        outcome: 'done',
+        note: 'Fait.',
+      })
+    ).body;
+    expect(waiting).toMatchObject({ state: 'verifying', checks: null });
+    expect(waiting.next).toContain('verify');
+
+    // A red verdict sends it back to the routine, with what failed.
+    const red = await recordVerify(t.deps, actor, p.id, {
+      verdict: 'red',
+      steps: [{ step: 'typecheck', status: 'failed', summary: 'tsc failed: TS2322 in page.tsx' }],
+    });
+    expect(red.settled).toEqual([{ number: n, state: 'ready' }]);
+
+    // Next attempt: verified green while it runs, with the two captures; it reaches the person.
+    await withOrganization(t.pool, org, (c) =>
+      c.query('UPDATE task_runs SET claimed_at = NULL WHERE project_id = $1', [p.id]),
+    );
+    await tool(client, 'next_task');
+    await recordVerify(t.deps, actor, p.id, {
+      verdict: 'green',
+      steps: [{ step: 'build', status: 'passed', summary: 'npm run build passed' }],
+      shots: [
+        { device: 'desktop', image: 'data:image/png;base64,AAAA' },
+        { device: 'mobile', image: 'data:image/png;base64,BBBB' },
+      ],
+    });
+    const green = (
+      await tool(client, 'report_attempt', {
+        projectId: p.id,
+        number: n,
+        outcome: 'done',
+        note: 'Corrigé.',
+      })
+    ).body;
+    expect(green).toMatchObject({ state: 'to_decide', checks: { verdict: 'green' } });
+    const { shots } = await (
+      await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/shots`)
+    ).json();
+    expect(shots.map((s: { device: string }) => s.device)).toEqual(['desktop', 'mobile']);
+    const { events } = await (
+      await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/history`)
+    ).json();
+    expect(events.map((e: { move: string }) => e.move)).toEqual([
+      'claim',
+      'start',
+      'report_done',
+      'checks_red',
+      'claim',
+      'start',
+      'report_done',
+      'checks_green',
+    ]);
+  });
+
+  it('judges a verdict and the criteria together', () => {
+    const at = new Date('2026-12-07T20:00:00Z');
+    const criteria = [
+      { text: 'A', done: true },
+      { text: 'B', done: false },
+    ];
+    expect(judge({ verify: null, criteria, hasServer: true, at })).toBeNull();
+    expect(judge({ verify: null, criteria: [criteria[0]!], hasServer: false, at })).toMatchObject({
+      verdict: 'green',
+      steps: [
+        { step: 'verify', status: 'skipped' },
+        { step: 'criteria', status: 'passed' },
+      ],
+    });
+    expect(judge({ verify: null, criteria, hasServer: false, at })!.verdict).toBe('red');
+    const verify = keepVerify({
+      verdict: 'red',
+      steps: [{ step: 'test', status: 'failed', summary: 'x' }],
+      at,
+    });
+    expect(judge({ verify, criteria: [], hasServer: true, at })!.verdict).toBe('red');
+  });
+});
+
+describe('the task in full (070)', () => {
+  it('shows a task, what its commit changed and its history, in the console and the chat', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const n = (await tool(client, 'add_task', { projectId: p.id, title: 'Bouton plus visible' }))
+      .body.number as number;
+    t.world.proposalFiles.set(`${p.repo}@c0ffee1`, [
+      {
+        path: 'src/Button.tsx',
+        status: 'modified',
+        patch: `@@ -1 +1 @@\n-old\n+${'x'.repeat(25_000)}`,
+        binary: false,
+      },
+    ]);
+    await tool(client, 'next_task');
+    await tool(client, 'report_attempt', {
+      projectId: p.id,
+      number: n,
+      outcome: 'done',
+      note: 'Bouton agrandi.',
+      doubts: 'La couleur au survol.',
+      commit: 'c0ffee1',
+    });
+
+    const detail = await (await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}`)).json();
+    expect(detail.task).toMatchObject({ number: n, state: 'to_decide', commit: 'c0ffee1' });
+    expect(detail.changes).toHaveLength(1);
+    expect(detail.changes[0].path).toBe('src/Button.tsx');
+    expect(detail.changes[0].patch.length).toBeLessThan(20_100);
+    expect(detail.events.map((e: { to: string }) => e.to)).toContain('to_decide');
+    expect((await call(t, w.cookie, `/v1/projects/${p.id}/tasks/9999`)).status).toBe(404);
+
+    const shown = (await tool(client, 'show_task', { projectId: p.id, number: n })).body;
+    expect(shown.task).toMatchObject({
+      state: 'to_decide',
+      report: { doubts: 'La couleur au survol.' },
+    });
+    expect(shown.changes[0].patch.length).toBeLessThanOrEqual(4000);
+    expect(shown.next).toContain('accept');
+  });
+
+  it('keeps the decision when the code host cannot take the word', async () => {
+    const w = await workshop();
+    const p = w.projects[0]!;
+    const client = await agent(w.token);
+    const n = (await tool(client, 'add_task', { projectId: p.id, title: 'Pied de page' })).body
+      .number as number;
+    await tool(client, 'next_task');
+    await tool(client, 'report_attempt', {
+      projectId: p.id,
+      number: n,
+      outcome: 'done',
+      note: 'Fait.',
+    });
+    const connections = (await (await call(t, w.cookie, '/v1/connections')).json()).connections;
+    const code = connections.find((c: { kind: string }) => c.kind === 'code_host');
+    expect(
+      (await call(t, w.cookie, `/v1/connections/${code.id}`, { method: 'DELETE' })).status,
+    ).toBeLessThan(300);
+    const res = await call(t, w.cookie, `/v1/projects/${p.id}/tasks/${n}/decide`, {
+      method: 'POST',
+      body: { verdict: 'accept' },
+    });
+    expect(await res.json()).toEqual({ state: 'accepted' });
   });
 });

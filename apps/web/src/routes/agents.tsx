@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { SubNav } from '@/features/shell/SubNav';
 import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { Card, Icon, PageHead, StateDot } from '@/features/shell/ui';
@@ -11,8 +10,7 @@ import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/agents')({
   component: () => (
-    <Shell section="connections">
-      <SubNav group="connections" current="agents" />
+    <Shell section="assistants">
       <Agents />
     </Shell>
   ),
@@ -52,7 +50,7 @@ const CAN: readonly { title: () => string; body: () => string; tools: string }[]
   {
     title: m.agents_can_release,
     body: m.agents_can_release_body,
-    tools: 'propose_release · list_releases · request_rollback',
+    tools: 'propose_release · list_releases · decide_release · request_rollback',
   },
   {
     title: m.agents_can_skills,

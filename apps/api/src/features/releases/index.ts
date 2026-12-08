@@ -2,10 +2,13 @@ import { policyOf } from '../policy/index.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
-import { withOrganization, type Client } from '../../platform/db.js';
+import { withOrganization, type Client, type Pool } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
+import { loopSettings } from '../loops/index.js';
+import { raiseSignal, resolveSignal } from '../signals/index.js';
+import { windowGate } from '../windows/index.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import type { CodeHost, Hosting } from '../projects/ports.js';
 import {
@@ -54,6 +57,8 @@ export interface ReleaseView {
   live: string | null;
   /** What it changes, in the person's words (036). */
   summary: string | null;
+  /** Why the person refused it, for the agent to fix (094). */
+  declineNote: string | null;
 }
 
 interface ReleaseRow {
@@ -72,6 +77,7 @@ interface ReleaseRow {
   decided_at: Date | null;
   live: string | null;
   summary: string | null;
+  decline_note: string | null;
 }
 
 function view(r: ReleaseRow): ReleaseView {
@@ -90,6 +96,7 @@ function view(r: ReleaseRow): ReleaseView {
     decidedAt: r.decided_at?.toISOString() ?? null,
     live: r.live ?? null,
     summary: r.summary ?? null,
+    declineNote: r.decline_note ?? null,
   };
 }
 
@@ -107,6 +114,30 @@ export function modeInForce(
 function personOnly(actor: Actor): void {
   if (actor.channel !== 'console')
     throw new AppError('release.person_only', 403, 'Only a person, in the console, decides this.');
+}
+
+/** Whether the person lets a connected chat validate or decline a release (087, D-093). */
+export async function chatReleaseOn(pool: Pool, organizationId: string): Promise<boolean> {
+  return withOrganization(
+    pool,
+    organizationId,
+    async (client) =>
+      (await client.query<{ chat_release: boolean }>('SELECT chat_release FROM org_settings'))
+        .rows[0]?.chat_release ?? false,
+  );
+}
+
+/** The console decides a release; a chat too, once the person has opened it (087). */
+async function releaseDecider(deps: ProjectsDeps, actor: Actor): Promise<void> {
+  if (actor.channel === 'console') return;
+  if (actor.channel === 'mcp' && (await chatReleaseOn(deps.pool, actor.organizationId))) return;
+  if (actor.channel === 'mcp')
+    throw new AppError(
+      'release.chat_closed',
+      403,
+      'Releasing from a chat is off: the person opens it in the console (Settings → Permissions).',
+    );
+  personOnly(actor);
 }
 
 async function project(client: Client, id: string): Promise<ProjectRow> {
@@ -499,7 +530,7 @@ export async function approveRelease(
   actor: Actor,
   releaseId: string,
 ): Promise<void> {
-  personOnly(actor);
+  await releaseDecider(deps, actor);
   const { release, p } = await waitingRelease(deps, actor, releaseId);
   const { host, code } = await tools(deps, actor, p);
   const current = (await host.listProposals(code, p.repository, p.default_branch)).find(
@@ -524,21 +555,25 @@ export async function declineRelease(
   deps: ProjectsDeps,
   actor: Actor,
   releaseId: string,
+  note?: string | null,
 ): Promise<void> {
-  personOnly(actor);
+  await releaseDecider(deps, actor);
+  const remark = note?.trim().slice(0, 500) || null;
   const { release, p } = await waitingRelease(deps, actor, releaseId);
   const { host, code } = await tools(deps, actor, p);
+  // The hosting shows the status line beside the commit: the remark travels with it (094).
+  const line = remark ? `Declined: ${remark.replace(/\s+/g, ' ')}` : 'Declined by a person';
   await host.setReleaseStatus(
     code,
     p.repository,
     release.head_sha,
     'failure',
-    'Declined by a person',
+    line.length > 140 ? `${line.slice(0, 139)}…` : line,
   );
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     await client.query(
-      "UPDATE releases SET status = 'declined', decided_by = $2, decided_at = now() WHERE id = $1",
-      [release.id, actor.personId],
+      "UPDATE releases SET status = 'declined', decided_by = $2, decided_at = now(), decline_note = $3 WHERE id = $1",
+      [release.id, actor.personId, remark],
     );
     await record(client, {
       organizationId: actor.organizationId,
@@ -546,12 +581,41 @@ export async function declineRelease(
       action: 'release.declined',
       actorPerson: actor.personId,
       channel: actor.channel,
-      detail: { number: release.number },
+      detail: remark ? { number: release.number, note: remark } : { number: release.number },
     });
   });
 }
 
 /** Changes the project's mode; `bypass` always has an end (D-006). */
+/** A chat's verdict on the waiting release of proposal `number` (087). */
+export async function decideReleaseByNumber(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  verdict: 'approve' | 'decline',
+  note?: string | null,
+): Promise<{ releaseId: string; status: 'merged' | 'declined' }> {
+  await releaseDecider(deps, actor);
+  if (!z.uuid().safeParse(projectId).success)
+    throw new AppError('project.not_found', 404, 'No such project.');
+  const id = await withOrganization(
+    deps.pool,
+    actor.organizationId,
+    async (client) =>
+      (
+        await client.query<{ id: string }>(
+          "SELECT id FROM releases WHERE project_id = $1 AND number = $2 AND status = 'waiting' ORDER BY created_at DESC LIMIT 1",
+          [projectId, number],
+        )
+      ).rows[0]?.id,
+  );
+  if (!id) throw new AppError('release.not_waiting', 409, 'No release waits for this proposal.');
+  if (verdict === 'approve') await approveRelease(deps, actor, id);
+  else await declineRelease(deps, actor, id, note);
+  return { releaseId: id, status: verdict === 'approve' ? 'merged' : 'declined' };
+}
+
 export async function setReleaseMode(
   deps: ProjectsDeps,
   actor: Actor,
@@ -637,16 +701,164 @@ export async function rollbackProduction(
     throw error;
   }
   const commit = back?.commitSha?.slice(0, 7) ?? null;
-  await withOrganization(deps.pool, actor.organizationId, (client) =>
-    record(client, {
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    await record(client, {
       organizationId: actor.organizationId,
       projectId,
       action: 'release.rolled_back',
       actorPerson: actor.personId,
       channel: actor.channel,
       detail: commit ? { commit } : {},
-    }),
-  );
+    });
+    // The « after » loop's signal (083) is answered: the broken release is no longer online.
+    await client.query(
+      `UPDATE signals SET resolved_at = now()
+       WHERE project_id = $1 AND kind = 'release_broken' AND resolved_at IS NULL`,
+      [projectId],
+    );
+  });
+  return { commit };
+}
+
+export interface VersionView {
+  id: string;
+  createdAt: string;
+  commit: string | null;
+  status: 'building' | 'succeeded' | 'failed' | 'cancelled';
+  /** The hosting took a picture of it, relayed by `/projects/:id/picture?d=`. */
+  picture: boolean;
+  /** The one production serves now. */
+  live: boolean;
+  /** Where to open this version: the site for the live one, the preview for the draft. */
+  url: string | null;
+}
+
+/**
+ * The project's versions (098): its production deployments, newest first, the one online marked,
+ * and the draft that waits (the newest preview with a picture). Read from the database only.
+ */
+export async function versions(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ versions: VersionView[]; draft: VersionView | null; canRestore: boolean }> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await project(client, projectId);
+    const pinned = (
+      await client.query<{
+        live_deployment: string | null;
+        live_deployment_at: Date | null;
+        production_url: string | null;
+      }>('SELECT live_deployment, live_deployment_at, production_url FROM projects WHERE id = $1', [
+        projectId,
+      ])
+    ).rows[0];
+    const { rows } = await client.query<{
+      external_id: string;
+      environment: string;
+      status: VersionView['status'];
+      commit_sha: string | null;
+      created_at: Date;
+      picture: boolean;
+      url: string | null;
+    }>(
+      `SELECT external_id, environment, status, commit_sha, created_at, url, picture_url IS NOT NULL AS picture
+         FROM deployments WHERE project_id = $1 ORDER BY created_at DESC LIMIT 40`,
+      [projectId],
+    );
+    const view = (r: (typeof rows)[number], live: boolean): VersionView => ({
+      id: r.external_id,
+      createdAt: r.created_at.toISOString(),
+      commit: r.commit_sha?.slice(0, 7) ?? null,
+      status: r.status,
+      picture: r.picture,
+      live,
+      // A deployment's own address is often its branch's, which serves the newest build: only
+      // the live version and the draft get an address that really opens them.
+      url: live
+        ? (pinned?.production_url ?? null)
+        : r.environment === 'preview' && r.url?.startsWith('https://')
+          ? r.url
+          : null,
+    });
+    const production = rows.filter((r) => r.environment === 'production').slice(0, 20);
+    const succeeded = production.filter((r) => r.status === 'succeeded');
+    // A version put back stays online until a newer production deployment succeeds.
+    const restored =
+      pinned?.live_deployment &&
+      pinned.live_deployment_at &&
+      !succeeded.some((r) => r.created_at > pinned.live_deployment_at!)
+        ? pinned.live_deployment
+        : null;
+    const liveId = restored ?? succeeded[0]?.external_id ?? null;
+    const draft = rows.find(
+      (r) =>
+        r.environment === 'preview' &&
+        r.status === 'succeeded' &&
+        r.picture &&
+        r.created_at > (succeeded[0]?.created_at ?? new Date(0)),
+    );
+    const canRestore = Boolean(
+      p.hosting_ref && deps.adapters.hostings.find((h) => h.id === p.hosting_provider)?.restore,
+    );
+    return {
+      versions: production.map((r) => view(r, r.external_id === liveId)),
+      draft: draft ? view(draft, false) : null,
+      canRestore,
+    };
+  });
+}
+
+/**
+ * Puts one version back online (098): the person chooses it by its picture; the hosting serves it
+ * again, and it stays marked online until a newer production deployment succeeds.
+ */
+export async function restoreVersion(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  deployment: string,
+): Promise<{ commit: string | null }> {
+  personOnly(actor);
+  if (!/^[\w-]{1,80}$/.test(deployment))
+    throw new AppError('release.no_version', 404, 'No such version.');
+  const { p, row } = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await project(client, projectId);
+    const row = (
+      await client.query<{ commit_sha: string | null }>(
+        `SELECT commit_sha FROM deployments WHERE project_id = $1 AND external_id = $2
+           AND environment = 'production' AND status = 'succeeded'`,
+        [projectId, deployment],
+      )
+    ).rows[0];
+    return { p, row };
+  });
+  if (!row) throw new AppError('release.no_version', 404, 'No such version.');
+  const { hosting, hostingCred } = await tools(deps, actor, p);
+  if (!hosting?.restore || !hostingCred || !p.hosting_ref)
+    throw new AppError('release.no_hosting', 409, 'This project has no hosting to go back with.');
+  await hosting.restore(hostingCred, p.hosting_ref, deployment);
+  const commit = row.commit_sha?.slice(0, 7) ?? null;
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    await client.query(
+      'UPDATE projects SET live_deployment = $2, live_deployment_at = now() WHERE id = $1',
+      [projectId, deployment],
+    );
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'release.restored',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: commit ? { commit } : {},
+    });
+    // As with a rollback (083): the broken release is no longer online.
+    await client.query(
+      `UPDATE signals SET resolved_at = now()
+       WHERE project_id = $1 AND kind = 'release_broken' AND resolved_at IS NULL`,
+      [projectId],
+    );
+  });
   return { commit };
 }
 
@@ -741,33 +953,79 @@ export async function requestRollback(
 /** How long a proposal asked by a person or an agent waits for its preview before refusing. */
 export const PREVIEW_WAIT_MS = 45_000;
 
-/** How long after an automatic merge Pono watches production and rolls back by itself. */
+/** How long after a merge Pono watches production, and may roll back (083: the « after » loop). */
 export const AUTO_ROLLBACK_WINDOW_MS = 60 * 60 * 1000;
 
+/** Why a release looks broken in the hour after its merge. */
+type BrokenReason = 'production_down' | 'new_errors';
+
 /**
- * D-006, mode 2: after Pono merged a change by itself, if production stops answering, Pono puts the
- * previous deployment back, once, and says so. Never after a person's own merge, never in `ask`.
- * Run by Pono's periodic task, after the projects are read again.
+ * The « after going live » loop (083, D-089; D-006 mode 2 before it). In the hour after a merge,
+ * Pono watches production: it stops answering, or errors appear that were not there before. That
+ * opens one signal per release. Then the loop's level decides: « observe » shows it, « propose »
+ * asks the person to roll back, « act in a window » rolls back while a work window is open, « act
+ * alone » rolls back at once. A merge Pono made by itself in the `auto` mode keeps rolling back
+ * alone, as before the loop. At « observe » nothing more than before. Once per release, never a person's own merge unless the person chose
+ * to let the loop act. Run by Pono's hourly task, after the projects are read again.
  */
 export async function autoRollback(deps: ProjectsDeps, actor: Actor): Promise<string[]> {
   if (actor.channel !== 'system') throw new AppError('release.person_only', 403, 'Pono only.');
-  const candidates = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    const { rows } = await client.query<ProjectRow & { release_id: string; number: number }>(
-      `SELECT p.id, p.repository, p.default_branch, p.hosting_provider, p.hosting_ref, p.release_mode,
-         p.release_mode_until, r.id AS release_id, r.number
+  const now = deps.now();
+  const plan = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rows } = await client.query<
+      ProjectRow & {
+        name: string;
+        release_id: string;
+        number: number;
+        by_pono: boolean;
+        down: boolean;
+        errors: number;
+      }
+    >(
+      `SELECT DISTINCT ON (p.id) p.id, p.name, p.repository, p.default_branch, p.hosting_provider,
+         p.hosting_ref, p.release_mode, p.release_mode_until, r.id AS release_id, r.number,
+         (r.decided_by IS NULL) AS by_pono, (p.link_status = 'down') AS down,
+         (SELECT count(*)::int FROM signals s WHERE s.project_id = p.id AND s.kind = 'error'
+            AND s.resolved_at IS NULL AND s.first_seen >= r.decided_at) AS errors
        FROM projects p JOIN releases r ON r.project_id = p.id
-       WHERE p.link_status = 'down' AND r.status = 'merged' AND r.decided_by IS NULL
-         AND r.decided_at >= now() - make_interval(secs => $1)
+       WHERE r.status = 'merged' AND r.decided_at >= $1::timestamptz - make_interval(secs => $2)
          AND NOT EXISTS (SELECT 1 FROM journal j WHERE j.project_id = p.id
-           AND j.action = 'release.auto_rolled_back' AND j.created_at >= r.decided_at)
-       ORDER BY r.decided_at DESC`,
-      [AUTO_ROLLBACK_WINDOW_MS / 1000],
+           AND j.action IN ('release.auto_rolled_back', 'release.rolled_back')
+           AND j.created_at >= r.decided_at)
+       ORDER BY p.id, r.decided_at DESC`,
+      [now, AUTO_ROLLBACK_WINDOW_MS / 1000],
     );
-    return rows;
+    const level = (await loopSettings(client)).get('post_release')?.level ?? 'observe';
+    const gate = level === 'act_window' ? await windowGate(client, now) : null;
+    const broken: ((typeof rows)[number] & { reason: BrokenReason; act: boolean })[] = [];
+    for (const r of rows) {
+      if (!r.down && r.errors === 0) continue;
+      const reason: BrokenReason = r.down ? 'production_down' : 'new_errors';
+      // At « observe » the loop adds nothing: production down and errors are already signals
+      // where the person lets them signal (D-063, D-069).
+      if (level !== 'observe')
+        await raiseSignal(client, {
+          organizationId: actor.organizationId,
+          projectId: r.id,
+          source: 'pono',
+          kind: 'release_broken',
+          fingerprint: `release_broken:${r.release_id}`,
+          title: `${r.name}: release #${r.number} broke production`,
+          level: 'bad',
+          detail: { release: r.number, reason, errors: r.errors },
+        });
+      const legacy = r.by_pono && reason === 'production_down' && modeInForce(r, now) === 'auto';
+      const act =
+        legacy ||
+        level === 'act_alone' ||
+        (level === 'act_window' && gate !== null && !gate.free && Boolean(gate.window));
+      broken.push({ ...r, reason, act });
+    }
+    return broken;
   });
   const done: string[] = [];
-  for (const p of candidates) {
-    if (done.includes(p.id) || modeInForce(p, deps.now()) !== 'auto') continue;
+  for (const p of plan) {
+    if (!p.act) continue;
     const { hosting, hostingCred } = await tools(deps, actor, p).catch(() => ({
       hosting: null,
       hostingCred: null,
@@ -781,15 +1039,18 @@ export async function autoRollback(deps: ProjectsDeps, actor: Actor): Promise<st
         action: 'release.auto_rolled_back',
         actorPerson: null,
         channel: 'system',
-        detail: { number: p.number, reason: 'production_down' },
+        detail: { number: p.number, reason: p.reason },
+        // 088: the « after the release » loop did it (D-089).
+        origin: 'loop:post_release',
       });
+      await resolveSignal(client, `release_broken:${p.release_id}`);
       await client.query(
         `INSERT INTO alerts (organization_id, key, kind, level, detail) VALUES ($1, $2, 'release', 'bad', $3)
          ON CONFLICT (organization_id, key) WHERE resolved_at IS NULL DO UPDATE SET detail = excluded.detail`,
         [
           actor.organizationId,
           `rolled-back:${p.id}`,
-          { projectId: p.id, number: p.number, reason: 'production_down' },
+          { projectId: p.id, number: p.number, reason: p.reason },
         ],
       );
     });
@@ -858,7 +1119,15 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
         return c.body(null, 204);
       })
       .post('/releases/:id/decline', async (c) => {
-        await declineRelease(deps, c.var.actor, c.req.param('id'));
+        const body = z
+          .object({ note: z.string().max(500).optional() })
+          .safeParse(await c.req.json().catch(() => ({})));
+        await declineRelease(
+          deps,
+          c.var.actor,
+          c.req.param('id'),
+          body.success ? body.data.note : null,
+        );
         return c.body(null, 204);
       })
       .put('/projects/:id/release-mode', async (c) => {
@@ -885,6 +1154,14 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
       })
       .post('/projects/:id/protect', async (c) =>
         c.json({ protection: await protectProduction(deps, c.var.actor, c.req.param('id')) }),
+      )
+      .get('/projects/:id/versions', async (c) =>
+        c.json(await versions(deps, c.var.actor, c.req.param('id'))),
+      )
+      .post('/projects/:id/versions/:deployment/restore', async (c) =>
+        c.json(
+          await restoreVersion(deps, c.var.actor, c.req.param('id'), c.req.param('deployment')),
+        ),
       )
       .post('/projects/:id/rollback', async (c) =>
         c.json(await rollbackProduction(deps, c.var.actor, c.req.param('id'))),

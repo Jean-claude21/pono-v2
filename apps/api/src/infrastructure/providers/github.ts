@@ -19,6 +19,8 @@ interface RepoAnswer {
   html_url: string;
   private: boolean;
   pushed_at: string | null;
+  language?: string | null;
+  homepage?: string | null;
 }
 
 function headers(token: string): Record<string, string> {
@@ -53,6 +55,15 @@ function issue(i: IssueAnswer): Issue {
   };
 }
 
+interface MilestoneAnswer {
+  number: number;
+  title: string;
+  due_on: string | null;
+  open_issues: number;
+  closed_issues: number;
+  html_url: string;
+}
+
 const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 
 function repository(r: RepoAnswer): Repository {
@@ -63,10 +74,36 @@ function repository(r: RepoAnswer): Repository {
     url: r.html_url,
     private: r.private,
     pushedAt: r.pushed_at ? new Date(r.pushed_at) : null,
+    language: r.language ?? null,
+    homepage: r.homepage?.trim() || null,
   };
 }
 
 /** GitHub as a code host: the repositories the signed-in person can read. */
+interface GitHubFile {
+  filename: string;
+  status: string;
+  patch?: string;
+  changes: number;
+}
+
+/** A file of a pull request or a commit, as Pono's guards read it. */
+function changedFile(f: GitHubFile): ChangedFile {
+  return {
+    path: f.filename,
+    status:
+      f.status === 'removed'
+        ? 'removed'
+        : f.status === 'added'
+          ? 'added'
+          : f.status === 'renamed'
+            ? 'renamed'
+            : 'modified',
+    patch: f.patch ?? (f.changes === 0 ? '' : null),
+    binary: f.patch === undefined && f.changes === 0,
+  };
+}
+
 export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
   return {
     id: ID,
@@ -92,6 +129,24 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         headers: headers(token),
       });
       return repos.map(repository);
+    },
+    // 085: Pono is a GitHub App; the person picks its repositories on GitHub, per account.
+    async repositoryAccess(token) {
+      const answer = await fetchJson<{
+        installations: { app_slug: string; html_url: string; account: { login: string } | null }[];
+      }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/user/installations?per_page=100`,
+        headers: headers(token),
+      });
+      const slug = answer.installations[0]?.app_slug;
+      return {
+        install: slug ? `https://github.com/apps/${slug}/installations/new` : null,
+        manage: answer.installations.map((i) => ({
+          account: i.account?.login ?? '',
+          url: i.html_url,
+        })),
+      };
     },
     async createRepository(token, input) {
       let created: RepoAnswer;
@@ -228,6 +283,26 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         },
       });
     },
+    async addEventHook(token, fullName, url, secret) {
+      const hooks = await fetchJson<{ id: number; config: { url?: string } }[]>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/hooks?per_page=100`,
+        headers: headers(token),
+      });
+      const mine = hooks.find((h) => h.config.url === url);
+      const body = {
+        active: true,
+        events: ['push', 'workflow_run', 'deployment_status'],
+        config: { url, content_type: 'json', secret, insecure_ssl: '0' },
+      };
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: mine ? `${API}/repos/${fullName}/hooks/${mine.id}` : `${API}/repos/${fullName}/hooks`,
+        method: mine ? 'PATCH' : 'POST',
+        headers: headers(token),
+        body: mine ? body : { name: 'web', ...body },
+      });
+    },
     async markAsTemplate(token, fullName) {
       await fetchJson(fetchImpl, {
         provider: ID,
@@ -244,6 +319,21 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         headers: headers(token),
       });
       return issues.filter((i) => !i.pull_request).map(issue);
+    },
+    async listMilestones(token, fullName) {
+      const list = await fetchJson<MilestoneAnswer[]>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/milestones?state=all&sort=due_on&per_page=100`,
+        headers: headers(token),
+      });
+      return list.map((m) => ({
+        number: m.number,
+        title: m.title,
+        due: m.due_on ? new Date(m.due_on) : null,
+        open: m.open_issues,
+        closed: m.closed_issues,
+        url: m.html_url,
+      }));
     },
     async createIssue(token, fullName, input) {
       return issue(
@@ -263,6 +353,15 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         method: 'POST',
         headers: headers(token),
         body: { body },
+      });
+    },
+    async closeIssue(token, fullName, number) {
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/issues/${number}`,
+        method: 'PATCH',
+        headers: headers(token),
+        body: { state: 'closed', state_reason: 'not_planned' },
       });
     },
     async dependencyAlerts(token, fullName) {
@@ -312,26 +411,20 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
       }));
     },
     async proposalFiles(token, fullName, number) {
-      const files = await fetchJson<
-        { filename: string; status: string; patch?: string; changes: number }[]
-      >(fetchImpl, {
+      const files = await fetchJson<GitHubFile[]>(fetchImpl, {
         provider: ID,
         url: `${API}/repos/${fullName}/pulls/${number}/files?per_page=100`,
         headers: headers(token),
       });
-      return files.map((f): ChangedFile => ({
-        path: f.filename,
-        status:
-          f.status === 'removed'
-            ? 'removed'
-            : f.status === 'added'
-              ? 'added'
-              : f.status === 'renamed'
-                ? 'renamed'
-                : 'modified',
-        patch: f.patch ?? (f.changes === 0 ? '' : null),
-        binary: f.patch === undefined && f.changes === 0,
-      }));
+      return files.map(changedFile);
+    },
+    async commitFiles(token, fullName, sha) {
+      const commit = await fetchJson<{ files?: GitHubFile[] }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/commits/${encodeURIComponent(sha)}`,
+        headers: headers(token),
+      });
+      return (commit.files ?? []).slice(0, 100).map(changedFile);
     },
     async fileAt(token, fullName, path, ref) {
       try {

@@ -7,6 +7,8 @@ import { AppError } from '../../platform/errors.js';
 import { ProviderError } from '../../platform/http.js';
 import type { Sealer } from '../../platform/secrets.js';
 import { record } from '../journal/index.js';
+import { revokeServiceKeys } from '../keys/revoke.js';
+import type { KeyMinter } from '../keys/ports.js';
 import type { Connectable, ConnectionKind } from './ports.js';
 
 export type { Connectable, ConnectionKind } from './ports.js';
@@ -30,6 +32,8 @@ export interface ConnectionsDeps {
   connectable: Connectable[];
   /** The console's address: where a provider sends the person back after an OAuth sign-in. */
   publicUrl: string;
+  /** Services that make keys per project (079): cutting one revokes them first. */
+  keyMinters?: KeyMinter[];
 }
 
 /** Ten minutes to come back from the provider. */
@@ -320,6 +324,18 @@ export function connectionRoutes(deps: ConnectionsDeps): Hono<AppEnv> {
         if (!z.uuid().safeParse(id).success)
           throw new AppError('connection.not_found', 404, 'No such connection.');
         await withOrganization(deps.pool, actor.organizationId, async (client) => {
+          // The project keys made from it go first, while the person's key still opens the service.
+          const before = await client.query<{ provider: string }>(
+            `SELECT provider FROM connections WHERE id = $1 AND status <> 'revoked'`,
+            [id],
+          );
+          if (before.rows[0]) {
+            const provider = before.rows[0].provider;
+            const credential =
+              (await activeCredentials(client, deps.sealer)).find((x) => x.provider === provider)
+                ?.credential ?? null;
+            await revokeServiceKeys(client, deps.keyMinters, provider, credential, actor);
+          }
           const { rows } = await client.query<{ provider: string; account: string }>(
             `UPDATE connections SET status = 'revoked', sealed_credential = NULL, revoked_at = now()
            WHERE id = $1 AND status <> 'revoked' RETURNING provider, account`,

@@ -135,5 +135,14 @@ export function coolifyHosting(fetchImpl: Fetch): Hosting & Connectable {
       await call(c, `/applications/${ref}`, 'PATCH', { git_commit_sha: previous.commit });
       await call(c, `/deploy?uuid=${encodeURIComponent(ref)}&force=false`);
     },
+    /** 098: the same pin, on the commit of the deployment chosen. */
+    async restore(credential, ref, deployment) {
+      const c = parse(credential);
+      const chosen = (await deployments(c, ref)).find((d) => d.deployment_uuid === deployment);
+      if (!chosen?.commit || chosen.commit === 'HEAD')
+        throw new ProviderError(ID, 409, 'This deployment has no commit to go back to.');
+      await call(c, `/applications/${ref}`, 'PATCH', { git_commit_sha: chosen.commit });
+      await call(c, `/deploy?uuid=${encodeURIComponent(ref)}&force=false`);
+    },
   };
 }

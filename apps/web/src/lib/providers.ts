@@ -17,9 +17,11 @@ const NAMES: Record<string, string> = {
   agent37: 'Sandbox',
   stripe: 'Stripe',
   resend: 'Resend',
+  linear: 'Linear',
   moneroo: 'Moneroo',
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  vscode: 'VS Code',
   cursor: 'Cursor',
 };
 

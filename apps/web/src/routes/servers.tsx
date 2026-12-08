@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { LimitChooser, type LimitDetail } from '@/features/servers/LimitChooser';
 import { Shell } from '@/features/shell/Shell';
 import { api, useApi } from '@/lib/api';
-import { ago, label, money } from '@/lib/labels';
-import { Card, PageHead, Stats } from '@/features/shell/ui';
+import { ago, label } from '@/lib/labels';
+import { Card, PageHead, Stats, Loading } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
 export const Route = createFileRoute('/servers')({
@@ -25,7 +25,6 @@ export interface ServerView {
   status: string;
   size: string;
   url: string | null;
-  monthlyMicros: number;
   statusAt: string;
 }
 
@@ -40,7 +39,7 @@ function Servers() {
   const data = useApi<ServersView>('/v1/servers');
   const [limit, setLimit] = useState<{ detail: LimitDetail; serverId: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (!data.result) return <p className="mute">{m.loading()}</p>;
+  if (!data.result) return <Loading />;
   if (!data.result.ok) return <p className="notice">{label('error', data.result.error.code)}</p>;
   const { plan, active, servers, limit: slots } = data.result.data;
 
@@ -81,10 +80,6 @@ function Servers() {
             {
               value: servers.filter((x) => x.status === 'running').length,
               label: m.overview_servers_running(),
-            },
-            {
-              value: money(servers.reduce((sum, x) => sum + x.monthlyMicros, 0)),
-              label: m.overview_servers_month(),
             },
           ]}
         />
@@ -142,7 +137,6 @@ function Servers() {
                   <th>{m.col_state()}</th>
                   <th>{m.col_agent()}</th>
                   <th>{m.col_size()}</th>
-                  <th className="num">{m.col_cost()}</th>
                   <th className="num" />
                 </tr>
               </thead>
@@ -164,7 +158,6 @@ function Servers() {
                     </td>
                     <td className="small">{label('agent', s.agent)}</td>
                     <td className="figures tiny">{s.size}</td>
-                    <td className="num figures">{money(s.monthlyMicros)}</td>
                     <td className="num">
                       <div className="row" style={{ justifyContent: 'flex-end' }}>
                         {s.status === 'running' ? (

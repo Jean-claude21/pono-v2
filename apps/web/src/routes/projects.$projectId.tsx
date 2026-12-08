@@ -1,20 +1,27 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { ProjectDev } from '@/features/projects/ProjectDev';
 import { ProjectManifest } from '@/features/projects/ProjectManifest';
 import { ProjectServices, SignalsCard } from '@/features/capabilities/Uses';
 import { ErrorsLink } from '@/features/capabilities/ErrorsLink';
 import { InstructionsCard } from '@/features/rules/Rules';
 import { ProjectPath } from '@/features/projects/ProjectPath';
+import { RemoveProject } from '@/features/projects/RemoveProject';
 import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
+import { ProjectKeys } from '@/features/projects/ProjectKeys';
+import { ProjectIncidents } from '@/features/projects/ProjectIncidents';
+import { TaskSource } from '@/features/tasks/TaskSource';
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
+import { ProjectBusiness } from '@/features/projects/ProjectBusiness';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
 import { Releases } from '@/features/releases/Releases';
-import { TasksCard } from '@/features/tasks/Tasks';
-import { Shell } from '@/features/shell/Shell';
-import { Icon, PageHead, StateDot } from '@/features/shell/ui';
+import { TaskViews } from '@/features/tasks/TaskViews';
+import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@/ui/parts';
+import { ADD_EVENT, Shell } from '@/features/shell/Shell';
+import { ProjectVersions } from '@/features/projects/ProjectVersions';
+import { Icon, PageHead, StateDot, Loading } from '@/features/shell/ui';
 import { api, useApi, type DeploymentView, type JournalLine, type ProjectView } from '@/lib/api';
 import { ago, label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -37,9 +44,12 @@ interface Detail {
   journal: JournalLine[];
 }
 
-/** The folded parts of a project, opened from the path or from an address (#variables…). */
-type Part = 'sandbox' | 'settings' | 'visits' | 'journal';
-const PART_OF_HASH: Record<string, Part | 'releases'> = {
+/** The project's tabs (067); old addresses (#variables, #dev…) open the right one. */
+type Tab = 'overview' | 'tasks' | 'releases' | 'sandbox' | 'settings' | 'visits' | 'journal';
+const TAB_OF_HASH: Record<string, Tab> = {
+  overview: 'overview',
+  tasks: 'tasks',
+  releases: 'releases',
   dev: 'sandbox',
   sandbox: 'sandbox',
   variables: 'settings',
@@ -47,7 +57,6 @@ const PART_OF_HASH: Record<string, Part | 'releases'> = {
   settings: 'settings',
   visits: 'visits',
   journal: 'journal',
-  releases: 'releases',
 };
 
 function deployState(status: string): string {
@@ -56,70 +65,41 @@ function deployState(status: string): string {
   return 'warning';
 }
 
-/** A folded section: its title says what is inside; opened only when needed (045). */
-function Fold({
-  id,
-  title,
-  open,
-  onToggle,
-  children,
-}: Readonly<{
-  id: string;
-  title: string;
-  open: boolean;
-  onToggle: (open: boolean) => void;
-  children: ReactNode;
-}>) {
-  return (
-    <details
-      className="fold"
-      id={id}
-      open={open}
-      onToggle={(e) => onToggle((e.currentTarget as HTMLDetailsElement).open)}
-    >
-      <summary>
-        <Icon name="chevron" />
-        <span>{title}</span>
-      </summary>
-      <div className="fold-body">{open && children}</div>
-    </details>
-  );
-}
-
 /**
- * A project (045): one page. Its state and the one gesture that matters now at the top; the path
- * in the middle; the releases under it; everything else folded, opened from the path when needed.
+ * A project (045, 067): its state and the one gesture that matters now at the top, then tabs:
+ * overview, tasks, releases, sandbox, settings, visits, journal.
  */
 function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) => void }>) {
   const detail = useApi<Detail>(`/v1/projects/${id}`);
   const path = useApi<{ verdict: string }>(`/v1/projects/${id}/path`);
   const [busy, setBusy] = useState(false);
+  const [keysMade, setKeysMade] = useState(0);
   const [onlineNote, setOnlineNote] = useState<string | null>(null);
-  const [open, setOpen] = useState<Record<Part, boolean>>({
-    sandbox: false,
-    settings: false,
-    visits: false,
-    journal: false,
-  });
+  const [removing, setRemoving] = useState(false);
+  const [tab, setTab] = useState<Tab>(() =>
+    typeof window === 'undefined'
+      ? 'overview'
+      : (TAB_OF_HASH[window.location.hash.slice(1)] ?? 'overview'),
+  );
   const name = detail.result?.ok ? detail.result.data.project.name : null;
   useEffect(() => {
     if (name) onName(name);
   }, [name, onName]);
 
-  const reveal = (part: Part | 'releases') => {
-    if (part !== 'releases') setOpen((o) => ({ ...o, [part]: true }));
-    window.history.replaceState(null, '', `#${part}`);
-    requestAnimationFrame(() =>
-      document.getElementById(part)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-    );
-  };
+  // An in-page link to #variables, #dev… changes the tab without reloading.
   useEffect(() => {
-    const part = PART_OF_HASH[window.location.hash.slice(1)];
-    if (part && detail.result?.ok) reveal(part);
-    // Once, when the page has its data.
-  }, [detail.result?.ok]);
-
-  if (!detail.result) return <p className="mute">{m.loading()}</p>;
+    const onHash = () => {
+      const next = TAB_OF_HASH[window.location.hash.slice(1)];
+      if (next) setTab(next);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const reveal = (next: Tab) => {
+    setTab(next);
+    window.history.replaceState(null, '', `#${next}`);
+  };
+  if (!detail.result) return <Loading />;
   if (!detail.result.ok)
     return <p className="notice">{label('error', detail.result.error.code)}</p>;
   const { project, deployments, journal } = detail.result.data;
@@ -157,14 +137,10 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
     detail.reload();
   };
 
-  // The one gesture that matters now, in the head (045).
-  const primary = waiting ? (
-    <button type="button" className="btn btn-primary btn-sm" onClick={() => reveal('releases')}>
-      {m.todo_action_validate()}
-    </button>
-  ) : project.productionUrl ? (
+  // The one gesture that matters now, in the head (045); then a change to ask for (098).
+  const open = project.productionUrl ? (
     <a
-      className="btn btn-primary btn-sm"
+      className="btn btn-ghost btn-sm"
       href={project.productionUrl}
       target="_blank"
       rel="noreferrer"
@@ -172,6 +148,20 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
       <Icon name="external" />
       {m.project_open_production()}
     </a>
+  ) : null;
+  const primary = waiting ? (
+    <button type="button" className="btn btn-primary btn-sm" onClick={() => reveal('releases')}>
+      {m.todo_action_validate()}
+    </button>
+  ) : project.productionUrl ? (
+    <button
+      type="button"
+      className="btn btn-primary btn-sm"
+      onClick={() => window.dispatchEvent(new Event(ADD_EVENT))}
+    >
+      {m.project_ask_change()}
+      <kbd className="kbd">C</kbd>
+    </button>
   ) : project.hosting.status !== 'found' ? (
     <button type="button" className="btn btn-primary btn-sm" onClick={putOnline} disabled={busy}>
       <Icon name="rocket" />
@@ -198,6 +188,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
         }
         actions={
           <>
+            {open}
             {primary}
             <details className="more">
               <summary
@@ -212,124 +203,142 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
                   {m.project_refresh()}
                 </button>
                 <a href={`/projects/${id}/handover`}>{m.handover_open()}</a>
+                <button type="button" className="danger" onClick={() => setRemoving(true)}>
+                  {m.project_remove()}
+                </button>
               </div>
             </details>
+            <RemoveProject
+              projectId={id}
+              name={project.name}
+              open={removing}
+              onOpenChange={setRemoving}
+            />
           </>
         }
       />
 
       {onlineNote && <p className="notice">{onlineNote}</p>}
 
-      <SignalsCard projectId={id} />
-
-      <ProjectPath
-        projectId={id}
-        onOpen={(tab) =>
-          reveal(tab === 'dev' ? 'sandbox' : tab === 'variables' ? 'settings' : 'releases')
-        }
-      />
-
-      <section id="tasks" className="project-section">
-        <TasksCard projectId={id} />
-      </section>
-
-      <section id="releases" className="project-section">
-        <Releases projectId={id} />
-        {deployments.length > 0 && (
-          <details className="fold small-fold">
-            <summary>
-              <Icon name="chevron" />
-              <span>{m.project_deployments()}</span>
-            </summary>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>{m.col_environment()}</th>
-                    <th>{m.col_status()}</th>
-                    <th>{m.col_commit()}</th>
-                    <th className="num">{m.col_when()}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {deployments.map((d) => (
-                    <tr key={`${d.environment}-${d.createdAt}`}>
-                      <td>{label('env', d.environment)}</td>
-                      <td>
-                        <StateDot state={deployState(d.status)} text={label('deploy', d.status)} />
-                      </td>
-                      <td className="figures tiny">{d.commit?.slice(0, 7) ?? '—'}</td>
-                      <td className="num small">{when(d.createdAt)}</td>
+      <Tabs value={tab} onValueChange={(v) => v && reveal(v as Tab)} className="project-tabs">
+        <TabsList aria-label={m.project_tabs()}>
+          <TabsTab value="overview">{m.tab_overview()}</TabsTab>
+          <TabsTab value="tasks">{m.tab_tasks()}</TabsTab>
+          <TabsTab value="releases">{m.tab_releases()}</TabsTab>
+          <TabsTab value="sandbox">{m.tab_sandbox()}</TabsTab>
+          <TabsTab value="settings">{m.tab_settings()}</TabsTab>
+          <TabsTab value="visits">{m.fold_visits()}</TabsTab>
+          <TabsTab value="journal">{m.project_journal()}</TabsTab>
+          <TabsIndicator />
+        </TabsList>
+        <TabsPanel value="overview" className="tab-panel">
+          {tab === 'overview' && (
+            <ProjectVersions projectId={id} onAll={() => reveal('releases')} />
+          )}
+          <SignalsCard projectId={id} />
+          <ProjectPath
+            projectId={id}
+            onOpen={(t) =>
+              reveal(t === 'dev' ? 'sandbox' : t === 'variables' ? 'settings' : 'releases')
+            }
+          />
+        </TabsPanel>
+        <TabsPanel value="tasks" className="tab-panel">
+          {tab === 'tasks' && <TaskViews projectId={id} />}
+        </TabsPanel>
+        <TabsPanel value="releases" className="tab-panel">
+          {tab === 'releases' && <Releases projectId={id} />}
+          {deployments.length > 0 && (
+            <details className="fold small-fold">
+              <summary>
+                <Icon name="chevron" />
+                <span>{m.project_deployments()}</span>
+              </summary>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{m.col_environment()}</th>
+                      <th>{m.col_status()}</th>
+                      <th>{m.col_commit()}</th>
+                      <th className="num">{m.col_when()}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        )}
-      </section>
-
-      <Fold
-        id="sandbox"
-        title={m.fold_sandbox()}
-        open={open.sandbox}
-        onToggle={(o) => setOpen((s) => ({ ...s, sandbox: o }))}
-      >
-        <div className="grid-cards two">
-          <ProjectServer projectId={id} />
-          <ProjectBackups projectId={id} />
-        </div>
-        <ProjectDev projectId={id} />
-        <ProjectAgent projectId={id} />
-      </Fold>
-
-      <Fold
-        id="settings"
-        title={m.fold_settings()}
-        open={open.settings}
-        onToggle={(o) => setOpen((s) => ({ ...s, settings: o }))}
-      >
-        <ProjectVariables projectId={id} />
-        <ProjectNetwork projectId={id} />
-        <InstructionsCard
-          path={`/v1/projects/${id}/instructions`}
-          title={m.rules_project_title()}
-          help={m.rules_project_help()}
-          placeholder={m.rules_project_placeholder()}
-        />
-        <ProjectServices projectId={id} />
-        <ErrorsLink projectId={id} />
-        <ProjectManifest projectId={id} />
-      </Fold>
-
-      <Fold
-        id="visits"
-        title={m.fold_visits()}
-        open={open.visits}
-        onToggle={(o) => setOpen((s) => ({ ...s, visits: o }))}
-      >
-        <ProjectVisits projectId={id} />
-      </Fold>
-
-      <Fold
-        id="journal"
-        title={m.project_journal()}
-        open={open.journal}
-        onToggle={(o) => setOpen((s) => ({ ...s, journal: o }))}
-      >
-        {journal.length === 0 && <p className="mute small">{m.palette_empty()}</p>}
-        <ul className="activity">
-          {journal.map((j) => (
-            <li key={j.id}>
-              <span className="figures">{ago(j.createdAt)}</span>
-              <span>
-                {label('action', j.action)}{' '}
-                <span className="mute">· {label('channel', j.channel)}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Fold>
+                  </thead>
+                  <tbody>
+                    {deployments.map((d) => (
+                      <tr key={`${d.environment}-${d.createdAt}`}>
+                        <td>{label('env', d.environment)}</td>
+                        <td>
+                          <StateDot
+                            state={deployState(d.status)}
+                            text={label('deploy', d.status)}
+                          />
+                        </td>
+                        <td className="figures tiny">{d.commit?.slice(0, 7) ?? '—'}</td>
+                        <td className="num small">{when(d.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
+        </TabsPanel>
+        <TabsPanel value="sandbox" className="tab-panel">
+          {tab === 'sandbox' && (
+            <>
+              <div className="grid-cards two">
+                <ProjectServer projectId={id} />
+                <ProjectBackups projectId={id} />
+              </div>
+              <ProjectDev projectId={id} />
+              <ProjectAgent projectId={id} />
+            </>
+          )}
+        </TabsPanel>
+        <TabsPanel value="settings" className="tab-panel">
+          {tab === 'settings' && (
+            <>
+              <TaskSource projectId={id} />
+              <ProjectKeys projectId={id} onChange={() => setKeysMade((n) => n + 1)} />
+              <ProjectVariables key={keysMade} projectId={id} />
+              <ProjectNetwork projectId={id} />
+              <InstructionsCard
+                path={`/v1/projects/${id}/instructions`}
+                title={m.rules_project_title()}
+                help={m.rules_project_help()}
+                placeholder={m.rules_project_placeholder()}
+              />
+              <ProjectIncidents projectId={id} />
+              <ProjectServices projectId={id} />
+              <ErrorsLink projectId={id} />
+              <ProjectManifest projectId={id} />
+            </>
+          )}
+        </TabsPanel>
+        <TabsPanel value="visits" className="tab-panel">
+          {tab === 'visits' && (
+            <>
+              <ProjectBusiness projectId={id} />
+              <ProjectVisits projectId={id} />
+            </>
+          )}
+        </TabsPanel>
+        <TabsPanel value="journal" className="tab-panel">
+          {journal.length === 0 && <p className="mute small">{m.palette_empty()}</p>}
+          <ul className="activity">
+            {journal.map((j) => (
+              <li key={j.id}>
+                <span className="figures">{ago(j.createdAt)}</span>
+                <span>
+                  {label('action', j.action)}{' '}
+                  <span className="mute">· {label('channel', j.channel)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </TabsPanel>
+      </Tabs>
     </>
   );
 }

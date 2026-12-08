@@ -22,15 +22,28 @@ afterAll(async () => {
 });
 
 describe('GET /health', () => {
-  it('says ok when the database answers', async () => {
-    const res = await healthRoutes({ databaseUp: () => ping(app) }).request('/');
+  it('answers without touching the database', async () => {
+    let asked = false;
+    const res = await healthRoutes({
+      databaseUp: async () => {
+        asked = true;
+        return false;
+      },
+    }).request('/');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'ok' });
+    expect(asked).toBe(false);
+  });
+
+  it('says ok on /db when the database answers', async () => {
+    const res = await healthRoutes({ databaseUp: () => ping(app) }).request('/db');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: 'ok', database: 'ok' });
   });
 
   it('says the database is down when it does not answer', async () => {
     const dead = createPool('postgres://nobody:nothing@127.0.0.1:1/none');
-    const res = await healthRoutes({ databaseUp: () => ping(dead) }).request('/');
+    const res = await healthRoutes({ databaseUp: () => ping(dead) }).request('/db');
     await dead.end();
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ status: 'degraded', database: 'down' });

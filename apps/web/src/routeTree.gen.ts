@@ -13,16 +13,24 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgentsRouteImport } from './routes/agents'
+import { Route as AppearanceRouteImport } from './routes/appearance'
 import { Route as AuthorizeRouteImport } from './routes/authorize'
 import { Route as CatalogRouteImport } from './routes/catalog'
 import { Route as ConnectionsRouteImport } from './routes/connections'
+import { Route as DecideRouteImport } from './routes/decide'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as ImportRouteImport } from './routes/import'
+import { Route as JournalRouteImport } from './routes/journal'
 import { Route as NewRouteImport } from './routes/new'
+import { Route as PermissionsRouteImport } from './routes/permissions'
+import { Route as PlanningRouteImport } from './routes/planning'
 import { Route as RulesRouteImport } from './routes/rules'
 import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SummaryRouteImport } from './routes/summary'
 import { Route as UsageRouteImport } from './routes/usage'
+import { Route as WindowsRouteImport } from './routes/windows'
+import { Route as AdminDesignRouteImport } from './routes/admin_.design'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
 import { Route as ProjectsProjectIdHandoverRouteImport } from './routes/projects.$projectId_.handover'
@@ -47,6 +55,11 @@ const AgentsRoute = AgentsRouteImport.update({
   path: '/agents',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppearanceRoute = AppearanceRouteImport.update({
+  id: '/appearance',
+  path: '/appearance',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthorizeRoute = AuthorizeRouteImport.update({
   id: '/authorize',
   path: '/authorize',
@@ -62,6 +75,11 @@ const ConnectionsRoute = ConnectionsRouteImport.update({
   path: '/connections',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DecideRoute = DecideRouteImport.update({
+  id: '/decide',
+  path: '/decide',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HealthRoute = HealthRouteImport.update({
   id: '/health',
   path: '/health',
@@ -72,9 +90,24 @@ const ImportRoute = ImportRouteImport.update({
   path: '/import',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JournalRoute = JournalRouteImport.update({
+  id: '/journal',
+  path: '/journal',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NewRoute = NewRouteImport.update({
   id: '/new',
   path: '/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PermissionsRoute = PermissionsRouteImport.update({
+  id: '/permissions',
+  path: '/permissions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PlanningRoute = PlanningRouteImport.update({
+  id: '/planning',
+  path: '/planning',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RulesRoute = RulesRouteImport.update({
@@ -92,9 +125,24 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SummaryRoute = SummaryRouteImport.update({
+  id: '/summary',
+  path: '/summary',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UsageRoute = UsageRouteImport.update({
   id: '/usage',
   path: '/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WindowsRoute = WindowsRouteImport.update({
+  id: '/windows',
+  path: '/windows',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminDesignRoute = AdminDesignRouteImport.update({
+  id: '/admin_/design',
+  path: '/admin/design',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
@@ -119,16 +167,24 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/agents': typeof AgentsRoute
+  '/appearance': typeof AppearanceRoute
   '/authorize': typeof AuthorizeRoute
   '/catalog': typeof CatalogRoute
   '/connections': typeof ConnectionsRoute
+  '/decide': typeof DecideRoute
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
+  '/journal': typeof JournalRoute
   '/new': typeof NewRoute
+  '/permissions': typeof PermissionsRoute
+  '/planning': typeof PlanningRoute
   '/rules': typeof RulesRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
+  '/summary': typeof SummaryRoute
   '/usage': typeof UsageRoute
+  '/windows': typeof WindowsRoute
+  '/admin/design': typeof AdminDesignRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/handover': typeof ProjectsProjectIdHandoverRoute
@@ -138,16 +194,24 @@ export interface FileRoutesByTo {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/agents': typeof AgentsRoute
+  '/appearance': typeof AppearanceRoute
   '/authorize': typeof AuthorizeRoute
   '/catalog': typeof CatalogRoute
   '/connections': typeof ConnectionsRoute
+  '/decide': typeof DecideRoute
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
+  '/journal': typeof JournalRoute
   '/new': typeof NewRoute
+  '/permissions': typeof PermissionsRoute
+  '/planning': typeof PlanningRoute
   '/rules': typeof RulesRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
+  '/summary': typeof SummaryRoute
   '/usage': typeof UsageRoute
+  '/windows': typeof WindowsRoute
+  '/admin/design': typeof AdminDesignRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$projectId/handover': typeof ProjectsProjectIdHandoverRoute
@@ -158,16 +222,24 @@ export interface FileRoutesById {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/agents': typeof AgentsRoute
+  '/appearance': typeof AppearanceRoute
   '/authorize': typeof AuthorizeRoute
   '/catalog': typeof CatalogRoute
   '/connections': typeof ConnectionsRoute
+  '/decide': typeof DecideRoute
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
+  '/journal': typeof JournalRoute
   '/new': typeof NewRoute
+  '/permissions': typeof PermissionsRoute
+  '/planning': typeof PlanningRoute
   '/rules': typeof RulesRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
+  '/summary': typeof SummaryRoute
   '/usage': typeof UsageRoute
+  '/windows': typeof WindowsRoute
+  '/admin_/design': typeof AdminDesignRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId_/handover': typeof ProjectsProjectIdHandoverRoute
@@ -179,16 +251,24 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/agents'
+    | '/appearance'
     | '/authorize'
     | '/catalog'
     | '/connections'
+    | '/decide'
     | '/health'
     | '/import'
+    | '/journal'
     | '/new'
+    | '/permissions'
+    | '/planning'
     | '/rules'
     | '/servers'
     | '/settings'
+    | '/summary'
     | '/usage'
+    | '/windows'
+    | '/admin/design'
     | '/projects/$projectId'
     | '/projects/'
     | '/projects/$projectId/handover'
@@ -198,16 +278,24 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/agents'
+    | '/appearance'
     | '/authorize'
     | '/catalog'
     | '/connections'
+    | '/decide'
     | '/health'
     | '/import'
+    | '/journal'
     | '/new'
+    | '/permissions'
+    | '/planning'
     | '/rules'
     | '/servers'
     | '/settings'
+    | '/summary'
     | '/usage'
+    | '/windows'
+    | '/admin/design'
     | '/projects/$projectId'
     | '/projects'
     | '/projects/$projectId/handover'
@@ -217,16 +305,24 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/agents'
+    | '/appearance'
     | '/authorize'
     | '/catalog'
     | '/connections'
+    | '/decide'
     | '/health'
     | '/import'
+    | '/journal'
     | '/new'
+    | '/permissions'
+    | '/planning'
     | '/rules'
     | '/servers'
     | '/settings'
+    | '/summary'
     | '/usage'
+    | '/windows'
+    | '/admin_/design'
     | '/projects/$projectId'
     | '/projects/'
     | '/projects/$projectId_/handover'
@@ -237,16 +333,24 @@ export interface RootRouteChildren {
   AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRoute
   AgentsRoute: typeof AgentsRoute
+  AppearanceRoute: typeof AppearanceRoute
   AuthorizeRoute: typeof AuthorizeRoute
   CatalogRoute: typeof CatalogRoute
   ConnectionsRoute: typeof ConnectionsRoute
+  DecideRoute: typeof DecideRoute
   HealthRoute: typeof HealthRoute
   ImportRoute: typeof ImportRoute
+  JournalRoute: typeof JournalRoute
   NewRoute: typeof NewRoute
+  PermissionsRoute: typeof PermissionsRoute
+  PlanningRoute: typeof PlanningRoute
   RulesRoute: typeof RulesRoute
   ServersRoute: typeof ServersRoute
   SettingsRoute: typeof SettingsRoute
+  SummaryRoute: typeof SummaryRoute
   UsageRoute: typeof UsageRoute
+  WindowsRoute: typeof WindowsRoute
+  AdminDesignRoute: typeof AdminDesignRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   ProjectsProjectIdHandoverRoute: typeof ProjectsProjectIdHandoverRoute
@@ -282,6 +386,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/appearance': {
+      id: '/appearance'
+      path: '/appearance'
+      fullPath: '/appearance'
+      preLoaderRoute: typeof AppearanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/authorize': {
       id: '/authorize'
       path: '/authorize'
@@ -303,6 +414,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnectionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/decide': {
+      id: '/decide'
+      path: '/decide'
+      fullPath: '/decide'
+      preLoaderRoute: typeof DecideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/health': {
       id: '/health'
       path: '/health'
@@ -317,11 +435,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ImportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/journal': {
+      id: '/journal'
+      path: '/journal'
+      fullPath: '/journal'
+      preLoaderRoute: typeof JournalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/new': {
       id: '/new'
       path: '/new'
       fullPath: '/new'
       preLoaderRoute: typeof NewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/permissions': {
+      id: '/permissions'
+      path: '/permissions'
+      fullPath: '/permissions'
+      preLoaderRoute: typeof PermissionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/planning': {
+      id: '/planning'
+      path: '/planning'
+      fullPath: '/planning'
+      preLoaderRoute: typeof PlanningRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rules': {
@@ -345,11 +484,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/summary': {
+      id: '/summary'
+      path: '/summary'
+      fullPath: '/summary'
+      preLoaderRoute: typeof SummaryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/usage': {
       id: '/usage'
       path: '/usage'
       fullPath: '/usage'
       preLoaderRoute: typeof UsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/windows': {
+      id: '/windows'
+      path: '/windows'
+      fullPath: '/windows'
+      preLoaderRoute: typeof WindowsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/design': {
+      id: '/admin_/design'
+      path: '/admin/design'
+      fullPath: '/admin/design'
+      preLoaderRoute: typeof AdminDesignRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/': {
@@ -381,16 +541,24 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRoute: AccountRoute,
   AdminRoute: AdminRoute,
   AgentsRoute: AgentsRoute,
+  AppearanceRoute: AppearanceRoute,
   AuthorizeRoute: AuthorizeRoute,
   CatalogRoute: CatalogRoute,
   ConnectionsRoute: ConnectionsRoute,
+  DecideRoute: DecideRoute,
   HealthRoute: HealthRoute,
   ImportRoute: ImportRoute,
+  JournalRoute: JournalRoute,
   NewRoute: NewRoute,
+  PermissionsRoute: PermissionsRoute,
+  PlanningRoute: PlanningRoute,
   RulesRoute: RulesRoute,
   ServersRoute: ServersRoute,
   SettingsRoute: SettingsRoute,
+  SummaryRoute: SummaryRoute,
   UsageRoute: UsageRoute,
+  WindowsRoute: WindowsRoute,
+  AdminDesignRoute: AdminDesignRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   ProjectsProjectIdHandoverRoute: ProjectsProjectIdHandoverRoute,

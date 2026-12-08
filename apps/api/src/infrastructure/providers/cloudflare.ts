@@ -1,5 +1,6 @@
 import type { Connectable } from '../../features/connections/index.js';
 import type { Deployment, HostedSite, Hosting } from '../../features/projects/index.js';
+import type { KeyMinter } from '../../features/keys/ports.js';
 import { fetchJson, ProviderError, type Fetch } from '../../platform/http.js';
 
 const ID = 'cloudflare';
@@ -145,6 +146,68 @@ export function cloudflareHosting(fetchImpl: Fetch): Hosting & Connectable {
         method: 'POST',
         headers: headers(token),
       });
+    },
+    async restore(credential, ref, deployment) {
+      const { token, accountId } = parse(credential);
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/accounts/${accountId}/pages/projects/${ref}/deployments/${encodeURIComponent(deployment)}/rollback`,
+        method: 'POST',
+        headers: headers(token),
+      });
+    },
+  };
+}
+
+/**
+ * Cloudflare makes keys per project (079): an account token allowed Pages only (« Pages Write »),
+ * from the person's account token. Cloudflare cannot narrow a token to one Pages project: the
+ * least it offers is Pages on the account, which D-085 states.
+ */
+export function cloudflareKeys(fetchImpl: Fetch): KeyMinter {
+  const call = <T>(token: string, path: string, method = 'GET', body?: unknown) =>
+    fetchJson<Envelope<T>>(fetchImpl, {
+      provider: ID,
+      url: `${API}${path}`,
+      method,
+      headers: headers(token),
+      ...(body === undefined ? {} : { body }),
+    }).then((e) => e?.result);
+  return {
+    provider: ID,
+    variable: 'CLOUDFLARE_API_TOKEN',
+    async mint(credential, project) {
+      const { token, accountId } = parse(credential);
+      const groups = await call<{ id: string; name: string }[]>(
+        token,
+        `/accounts/${accountId}/tokens/permission_groups`,
+      );
+      const pages = groups.find((g) => g.name === 'Pages Write');
+      if (!pages) throw new ProviderError(ID, 403, 'The account token cannot grant Pages.');
+      const made = await call<{ id: string; value: string }>(
+        token,
+        `/accounts/${accountId}/tokens`,
+        'POST',
+        {
+          name: `pono-${project.name}`,
+          policies: [
+            {
+              effect: 'allow',
+              resources: { [`com.cloudflare.api.account.${accountId}`]: '*' },
+              permission_groups: [{ id: pages.id }],
+            },
+          ],
+        },
+      );
+      return { externalId: made.id, secret: made.value };
+    },
+    async revoke(credential, externalId) {
+      const { token, accountId } = parse(credential);
+      await call(
+        token,
+        `/accounts/${accountId}/tokens/${encodeURIComponent(externalId)}`,
+        'DELETE',
+      );
     },
   };
 }

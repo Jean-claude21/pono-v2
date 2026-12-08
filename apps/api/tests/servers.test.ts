@@ -16,7 +16,9 @@ async function workshop(
   count: number,
   plan: 'free' | 'solo' | 'pro' = 'free',
 ): Promise<{ cookie: string; projects: string[]; org: string }> {
-  const cookie = await signIn(t, `s${randomUUID().slice(0, 8)}`);
+  const login = `s${randomUUID().slice(0, 8)}`;
+  t.world.admins.push(login);
+  const cookie = await signIn(t, login);
   await call(t, cookie, '/v1/connections', {
     method: 'POST',
     body: { provider: 'code', fields: { token: 'good' } },
@@ -60,8 +62,9 @@ describe('project servers (D-004)', () => {
     expect(server).toMatchObject({
       status: 'running',
       agent: 'claude-code',
-      monthlyMicros: 4_760_000,
     });
+    // 095, D-101: a person never receives a price.
+    expect(server).not.toHaveProperty('monthlyMicros');
     const hosted = [...t.world.servers.values()].at(-1)!;
     expect(Object.keys(hosted.env)).toEqual(['PONO_PROJECT']);
     const list = await (await call(t, cookie, '/v1/servers')).json();

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { inject } from 'vitest';
 import { createApp, type AppDeps } from '../../src/app.js';
 import type { Connectable } from '../../src/features/connections/index.js';
+import type { KeyMinter } from '../../src/features/keys/index.js';
 import { loadCatalog } from '../../src/features/catalog/index.js';
 import { devIdentity } from '../../src/features/identity/index.js';
 import type {
@@ -18,6 +19,8 @@ import type {
   BranchComparison,
   DependencyAlert,
   Issue,
+  TaskTracker,
+  Milestone,
   Proposal,
 } from '../../src/features/projects/ports.js';
 import type { SiteAnalytics } from '../../src/features/analytics/index.js';
@@ -47,6 +50,59 @@ export function fakeConnectable(id: string, kind: Connectable['kind']): Connecta
       if (fields.token === 'down') throw new ProviderError(id, null, 'No answer');
       if (fields.token !== 'good') throw new ProviderError(id, 401, 'Answered 401');
       return { account: `${id}-account`, credential: `${id}:${fields.token}` };
+    },
+  };
+}
+
+/** A service making keys per project in memory (079): `world.madeKeys`. */
+export function fakeKeys(w: World, provider: string, variable: string): KeyMinter {
+  return {
+    provider,
+    variable,
+    async mint(credential, project) {
+      if (credential !== `${provider}:good`) throw new ProviderError(provider, 401, 'Answered 401');
+      if (w.keysRefused) throw new ProviderError(provider, 403, 'Answered 403');
+      const id = `${provider}-key-${w.madeKeys.size + 1}`;
+      w.madeKeys.set(id, { provider, project: project.name, revoked: false });
+      return { externalId: id, secret: `secret-${id}` };
+    },
+    async revoke(_credential, externalId) {
+      const key = w.madeKeys.get(externalId);
+      if (!key) throw new ProviderError(provider, 404, 'Answered 404');
+      key.revoked = true;
+    },
+  };
+}
+
+/** A task tracker in memory (080): one team « PRO », issues in `world.trackerIssues`. */
+export function fakeTracker(w: World): TaskTracker {
+  return {
+    ...fakeConnectable('tracker', 'tasks'),
+    async teams(credential) {
+      if (credential !== 'tracker:good') throw new ProviderError('tracker', 401, 'Answered 401');
+      return [{ id: 'team-1', name: 'Produit', key: 'PRO' }];
+    },
+    async listIssues(_c, team, label) {
+      return (w.trackerIssues.get(team) ?? []).filter((i) => i.labels.includes(label));
+    },
+    async createIssue(_c, team, input) {
+      const list = w.trackerIssues.get(team) ?? [];
+      const number = list.length + 1;
+      const made: Issue = {
+        number,
+        ref: `PRO-${number}`,
+        title: input.title,
+        body: input.body,
+        url: `https://tracker.test/PRO-${number}`,
+        labels: input.labels,
+        due: null,
+        createdAt: new Date(),
+      };
+      w.trackerIssues.set(team, [...list, made]);
+      return made;
+    },
+    async commentIssue(_c, team, number, body) {
+      w.trackerComments.push({ team, number, body });
     },
   };
 }
@@ -243,7 +299,9 @@ export interface World {
   checkouts: Parameters<LicenceProvider['checkout']>[1][];
   sales: Map<string, StoreSale>;
   proposalFiles: Map<string, ChangedFile[]>;
-  statuses: { fullName: string; sha: string; state: string }[];
+  statuses: { fullName: string; sha: string; state: string; description?: string }[];
+  /** Pono's administrators; a test adds a login to read amounts (095). */
+  admins: string[];
   merged: string[];
   /** Commands sent to project servers, and how the fake shell answers them. */
   commands: { id: string; command: string; background: boolean }[];
@@ -257,6 +315,8 @@ export interface World {
   /** Pull requests Pono opened with files: `fullName` → the last one. */
   opened: Map<string, { branch: string; title: string; files: Record<string, string> }>;
   rollbacks: string[];
+  /** 098: `ref:deployment` put back online. */
+  restores: string[];
   /** How dev stands against production per repository (034); absent: one new commit, one file. */
   comparisons: Map<string, BranchComparison>;
   realigned: string[];
@@ -271,6 +331,8 @@ export interface World {
   usage: Reading[] | null;
   repositories: Repository[];
   sites: Map<string, HostedSite & { repository: string }>;
+  /** 093: how the hosting's picture CDN answers. */
+  fetchPicture?: (url: string, init?: RequestInit) => Promise<Response>;
   deployments: Map<string, Deployment[]>;
   databases: Map<string, string>;
   links: Map<string, 'up' | 'down'>;
@@ -290,8 +352,18 @@ export interface World {
   restored: string[];
   /** Issues by repository (056), comments written on them, and Dependabot alerts. */
   issues: Map<string, Issue[]>;
+  milestones: Map<string, Milestone[]>;
   comments: { fullName: string; number: number; body: string }[];
   alerts: Map<string, DependencyAlert[]>;
+  /** The person's own MCP servers (078), as Pono reaches them; a test sets the handler. */
+  outside: ((url: string | URL, init?: RequestInit) => Promise<Response>) | null;
+  /** Keys made per project at a service (079), by id; `revoked` once cut there. */
+  madeKeys: Map<string, { provider: string; project: string; revoked: boolean }>;
+  /** The service refuses to make keys (a key without that right). */
+  keysRefused: boolean;
+  /** A tracker's issues by team (080), and what Pono wrote on them. */
+  trackerIssues: Map<string, Issue[]>;
+  trackerComments: { team: string; number: number; body: string }[];
 }
 
 export function world(): World {
@@ -308,6 +380,7 @@ export function world(): World {
     branchBuilds: [],
     proposalFiles: new Map(),
     statuses: [],
+    admins: ['operator'],
     merged: [],
     commands: [],
     idle: new Map(),
@@ -316,6 +389,7 @@ export function world(): World {
     templates: new Set(),
     opened: new Map(),
     rollbacks: [],
+    restores: [],
     comparisons: new Map(),
     realigned: [],
     fastForwards: [],
@@ -337,6 +411,12 @@ export function world(): World {
     backups: new Map(),
     restored: [],
     issues: new Map(),
+    milestones: new Map(),
+    outside: null,
+    madeKeys: new Map(),
+    keysRefused: false,
+    trackerIssues: new Map(),
+    trackerComments: [],
     comments: [],
     alerts: new Map(),
   };
@@ -348,6 +428,12 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async listRepositories(credential) {
       w.seen.push(credential);
       return w.repositories;
+    },
+    async repositoryAccess() {
+      return {
+        install: 'https://code.test/apps/pono/installations/new',
+        manage: [{ account: 'jc', url: 'https://code.test/settings/installations/1' }],
+      };
     },
     async createRepository(credential, input) {
       w.seen.push(credential);
@@ -390,8 +476,14 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async markAsTemplate(_c, fullName) {
       w.templates.add(fullName);
     },
+    async addEventHook(_c, fullName, url) {
+      w.hooks.push(`events:${fullName}:${url}`);
+    },
     async listProposals(_c, fullName) {
       return w.proposals.get(fullName) ?? [];
+    },
+    async listMilestones(_c, fullName) {
+      return w.milestones.get(fullName) ?? [];
     },
     async listIssues(_c, fullName, label) {
       return (w.issues.get(fullName) ?? []).filter((i) => i.labels.includes(label));
@@ -413,11 +505,20 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async commentIssue(_c, fullName, number, body) {
       w.comments.push({ fullName, number, body });
     },
+    async closeIssue(_c, fullName, number) {
+      w.issues.set(
+        fullName,
+        (w.issues.get(fullName) ?? []).filter((i) => i.number !== number),
+      );
+    },
     async dependencyAlerts(_c, fullName) {
       return w.alerts.get(fullName) ?? [];
     },
     async proposalFiles(_c, fullName, number) {
       return w.proposalFiles.get(`${fullName}#${number}`) ?? [];
+    },
+    async commitFiles(_c, fullName, sha) {
+      return w.proposalFiles.get(`${fullName}@${sha}`) ?? [];
     },
     async fileAt(_c, fullName, path) {
       return w.files.get(fullName)?.[path] ?? null;
@@ -443,8 +544,8 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       w.proposals.set(fullName, [...open, proposal]);
       return { number: proposal.number, url: proposal.url };
     },
-    async setReleaseStatus(_c, fullName, sha, state) {
-      w.statuses.push({ fullName, sha, state });
+    async setReleaseStatus(_c, fullName, sha, state, description) {
+      w.statuses.push({ fullName, sha, state, description });
     },
     async proposalState(_c, fullName, number) {
       return w.proposalStates.get(`${fullName}#${number}`) ?? 'clean';
@@ -503,6 +604,9 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       w.rollbacks.push(ref);
       return { commitSha: 'previous000' };
     },
+    async restore(_credential, ref, deployment) {
+      w.restores.push(`${ref}:${deployment}`);
+    },
     async newDeployKey() {
       return { id: `key${w.keys.length + 1}`, publicKey: `ssh-ed25519 PUB${w.keys.length + 1}` };
     },
@@ -545,7 +649,13 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     },
   };
   const links: LinkChecker = { check: async (url) => w.links.get(url) ?? 'up' };
-  return { codeHosts: [codeHost], hostings: [hosting], databases: [database], links };
+  return {
+    codeHosts: [codeHost],
+    hostings: [hosting],
+    databases: [database],
+    links,
+    trackers: [fakeTracker(w)],
+  };
 }
 
 export interface TestApp {
@@ -571,13 +681,25 @@ export function testApp(): TestApp {
       fakeConnectable('host', 'hosting'),
       fakeConnectable('db', 'database'),
       fakeConnectable('umami', 'analytics'),
+      fakeConnectable('mail', 'mail'),
+      fakeConnectable('tracker', 'tasks'),
+      fakeConnectable('shop', 'sales'),
     ],
+    keyMinters: [fakeKeys(w, 'mail', 'MAIL_API_KEY'), fakeKeys(w, 'db', 'DB_API_KEY')],
     analytics: [fakeAnalytics(w)],
     adapters: fakeAdapters(w),
     usageSources: [fakeUsage(w)],
     serverHost: fakeServerHost(w),
     serverBudgetMicros: 5_000_000,
     serverIdleSeconds: 1800,
+    fetchPicture: ((url: string | URL | Request, init?: RequestInit) =>
+      w.fetchPicture
+        ? w.fetchPicture(String(url), init)
+        : Promise.reject(new Error('No pictures in this test.'))) as typeof fetch,
+    outsideFetch: (url, init) =>
+      w.outside
+        ? w.outside(url, init)
+        : Promise.reject(new Error('No outside server in this test.')),
     networkBase: ['registry.npmjs.org'],
     serviceDomains: { code: ['code.test'], db: ['*.db.test'] },
     catalog: loadCatalog(),
@@ -593,7 +715,7 @@ export function testApp(): TestApp {
     licences: fakeLicences(w),
     settingsEnv: {},
     wait: async () => undefined,
-    admins: ['operator'],
+    admins: w.admins,
     rateLimits: { auth: 100_000, v1: 100_000, mcp: 100_000 },
     now: () => now.value,
     previewWaitMs: 0,

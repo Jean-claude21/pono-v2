@@ -1,6 +1,7 @@
 import type { Connectable } from '../../features/connections/index.js';
 import type { Database } from '../../features/projects/index.js';
-import { fetchJson, type Fetch } from '../../platform/http.js';
+import type { KeyMinter } from '../../features/keys/ports.js';
+import { fetchJson, ProviderError, type Fetch } from '../../platform/http.js';
 
 const ID = 'neon';
 const API = 'https://console.neon.tech/api/v2';
@@ -41,6 +42,49 @@ export function neonDatabase(fetchImpl: Fetch): Database & Connectable {
       const wanted = name.toLowerCase();
       const match = (await projects(token, name)).find((p) => p.name.toLowerCase() === wanted);
       return match ? { ref: match.id } : null;
+    },
+  };
+}
+
+/**
+ * Neon makes keys per project (079): an organization key limited to one Neon project, from the
+ * person's personal key. A Neon project outside an organization cannot have one: said plainly.
+ */
+export function neonKeys(fetchImpl: Fetch): KeyMinter {
+  return {
+    provider: ID,
+    variable: 'NEON_API_KEY',
+    async mint(credential, project) {
+      if (!project.databaseRef)
+        throw new ProviderError(ID, 404, 'This project has no Neon database found.');
+      const found = await fetchJson<{ project: { id: string; org_id?: string | null } }>(
+        fetchImpl,
+        {
+          provider: ID,
+          url: `${API}/projects/${encodeURIComponent(project.databaseRef)}`,
+          headers: headers(credential),
+        },
+      );
+      const org = found.project.org_id;
+      if (!org) throw new ProviderError(ID, 403, 'Keys per project need a Neon organization.');
+      const made = await fetchJson<{ id: number | string; key: string }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/organizations/${encodeURIComponent(org)}/api_keys`,
+        method: 'POST',
+        headers: headers(credential),
+        body: { key_name: `pono-${project.name}`, project_id: found.project.id },
+      });
+      // The organization goes with the id: revoking needs both.
+      return { externalId: `${org}/${made.id}`, secret: made.key };
+    },
+    async revoke(credential, externalId) {
+      const [org, id] = externalId.split('/');
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/organizations/${encodeURIComponent(org!)}/api_keys/${encodeURIComponent(id!)}`,
+        method: 'DELETE',
+        headers: headers(credential),
+      });
     },
   };
 }

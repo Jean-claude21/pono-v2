@@ -1,0 +1,406 @@
+import type { DeskView } from '../desk/index.js';
+import type { PlanningView } from '../planning/index.js';
+import type { TaskView } from '../tasks/index.js';
+import type { TodoItem } from '../todo/index.js';
+import { sayItem } from '../todo/index.js';
+
+/**
+ * Cards in the chat (086, D-092): one view for the desk, what waits, a task and the plan. Hosts that
+ * show apps (MCP Apps, ChatGPT) draw it with its buttons; every other assistant reads the same facts
+ * in the tool's text, with the tool to call for each gesture. A button calls a Pono tool with the
+ * person's gesture, never more than the text allows.
+ */
+
+export const CARD_VIEW_URI = 'ui://pono/card.html';
+export const CARD_VIEW_URI_OPENAI = 'ui://pono/card.skybridge.html';
+
+export type Tone = 'healthy' | 'active' | 'warning' | 'failing' | 'idle';
+
+export interface CardAction {
+  label: string;
+  /** The Pono tool the button calls, with its arguments. */
+  tool: string;
+  args: Record<string, unknown>;
+}
+export interface CardItem {
+  text: string;
+  sub?: string;
+  tone?: Tone;
+  href?: string;
+  actions?: CardAction[];
+}
+export interface Card {
+  title: string;
+  lead?: string;
+  tone?: Tone;
+  sections: { title: string; items: CardItem[]; empty?: string }[];
+  open?: { label: string; href: string };
+}
+
+const KIND_TONE: Partial<Record<TodoItem['kind'], Tone>> = {
+  release_not_live: 'failing',
+  rollback_requested: 'failing',
+  production_rolled_back: 'failing',
+  launch_paused: 'failing',
+  minutes_reached: 'failing',
+};
+
+/** A decision in the person's words, for the card (the text keeps the assistant's sentence). */
+export function phrase(i: TodoItem): string {
+  const p = i.projectName ?? 'Ton compte';
+  const d = i.detail as Record<string, unknown>;
+  const n = String(d.number ?? '');
+  const title = d.title ? ` « ${String(d.title)} »` : '';
+  switch (i.kind) {
+    case 'release_waiting':
+      return `${p} : la mise en ligne n° ${n} attend ta validation`;
+    case 'release_not_live':
+      return `${p} : la dernière mise en ligne n'est pas servie en production`;
+    case 'rollback_requested':
+      return `${p} : un retour arrière est demandé`;
+    case 'production_rolled_back':
+      return `${p} : la production est revenue à la version d'avant`;
+    case 'task_to_decide':
+      return `${p} : la tâche n° ${n}${title} est faite, à toi de décider`;
+    case 'task_handed_back':
+      return `${p} : la tâche n° ${n}${title} t'a été rendue`;
+    case 'task_due_soon':
+      return `${p} : la tâche n° ${n}${title} est pour bientôt et n'est pas finie`;
+    case 'launch_paused':
+      return `${p} : Pono a arrêté les lancements après plusieurs échecs`;
+    case 'key_missing':
+      return `${p} : une clé manque dans les variables du projet`;
+    case 'minutes_warning':
+      return 'Tes minutes de sandbox sont bientôt épuisées';
+    case 'minutes_reached':
+      return 'Tes minutes de sandbox sont épuisées ce mois-ci';
+    case 'agent_stale':
+      return `${String(d.agent ?? 'Ton IA')} utilise une ancienne liste d'outils de Pono`;
+    case 'outside_proposal':
+      return `${p} : un appel à ${String(d.server ?? 'un outil')} attend ton accord`;
+    case 'loop_proposal':
+      return d.action === 'rollback'
+        ? `${p} : la mise en ligne n° ${String(d.release ?? '')} a cassé la production`
+        : `${p} : ${String(d.title ?? '')}`;
+    case 'business_proposal':
+      return `${p} : une proposition de la semaine`;
+    case 'note_proposal':
+      return `${p} : note proposée pour les consignes, « ${String(d.text ?? '')} »`;
+    case 'quota_warning':
+      return `${String(d.provider ?? '')} à ${Math.round(Number(d.ratio ?? 0) * 100)} % du palier gratuit${d.subject ? ` (${String(d.subject)})` : ''}`;
+    default:
+      return sayItem(i);
+  }
+}
+
+/** A decision as a card line: its sentence, and the buttons a chat may press for it. */
+function decisionItem(i: TodoItem, base: string, chatRelease = false): CardItem {
+  const d = i.detail as Record<string, unknown>;
+  const actions: CardAction[] =
+    // 087: a waiting release, once the person lets a chat decide it (D-093).
+    i.kind === 'release_waiting' && chatRelease && i.projectId
+      ? [
+          {
+            label: 'Mettre en ligne',
+            tool: 'decide_release',
+            args: { projectId: i.projectId, number: d.number, verdict: 'approve' },
+          },
+          {
+            label: 'Refuser',
+            tool: 'decide_release',
+            args: { projectId: i.projectId, number: d.number, verdict: 'decline' },
+          },
+        ]
+      : i.kind === 'task_to_decide' && i.projectId
+        ? [
+            {
+              label: 'Accepter',
+              tool: 'decide_task',
+              args: { projectId: i.projectId, number: d.number, verdict: 'accept' },
+            },
+            {
+              label: 'Plus tard',
+              tool: 'decide_task',
+              args: { projectId: i.projectId, number: d.number, verdict: 'later' },
+            },
+          ]
+        : [];
+  return {
+    text: phrase(i),
+    tone: KIND_TONE[i.kind] ?? 'warning',
+    href: `${base}${i.href}`,
+    ...(actions.length ? { actions } : {}),
+  };
+}
+
+export function decisionsCard(items: TodoItem[], base: string, chatRelease = false): Card {
+  return {
+    title: 'À décider',
+    lead: items.length
+      ? `${items.length} chose(s) t'attendent, de la plus pressée à la moins pressée.`
+      : 'Rien ne t’attend.',
+    tone: items.length ? 'warning' : 'healthy',
+    sections: [
+      { title: 'En attente', items: items.map((i) => decisionItem(i, base, chatRelease)) },
+    ],
+    open: { label: 'Ouvrir À décider', href: `${base}/decide` },
+  };
+}
+
+/** A project's state (healthy, active, warning, failing, idle) is already a tone. */
+const PROJECT_STATE: Record<string, string> = {
+  healthy: 'en ligne',
+  active: 'en cours',
+  warning: 'à surveiller',
+  failing: 'en panne',
+  idle: 'au repos',
+};
+
+export function deskCard(d: DeskView, base: string, chatRelease = false): Card {
+  const away = [
+    ...d.away.done.map((t) => ({ t, sub: 'faite, à valider', tone: 'healthy' as Tone })),
+    ...d.away.tried.map((t) => ({ t, sub: 'essayée', tone: 'active' as Tone })),
+    ...d.away.handedBack.map((t) => ({ t, sub: 'rendue', tone: 'warning' as Tone })),
+  ];
+  const missing = [
+    !d.autonomy.sandbox && { text: 'Donner un sandbox à un projet', href: `${base}/servers` },
+    !d.autonomy.window && { text: 'Choisir un créneau de travail', href: `${base}/windows` },
+    d.autonomy.tools === 0 && { text: 'Brancher tes outils', href: `${base}/connections` },
+  ].filter(Boolean) as CardItem[];
+  return {
+    title: 'Bureau',
+    lead: d.decisions.length
+      ? `${d.decisions.length} chose(s) attendent ta décision.`
+      : 'Rien ne t’attend. Tout tourne.',
+    tone: d.decisions.length ? 'warning' : 'healthy',
+    sections: [
+      {
+        title: 'À décider',
+        items: d.decisions.slice(0, 5).map((i) => decisionItem(i, base, chatRelease)),
+        empty: 'Rien à décider.',
+      },
+      {
+        title: 'Pendant ton absence',
+        items: away.slice(0, 6).map(({ t, sub, tone }) => ({
+          text: `${t.project} : #${t.number}${t.title ? ` « ${t.title} »` : ''}`,
+          sub,
+          tone,
+        })),
+        empty: 'Rien de neuf depuis hier.',
+      },
+      {
+        title: 'Projets',
+        items: d.projects.map((p) => ({
+          text: p.name,
+          sub: p.productionUrl ?? PROJECT_STATE[p.state] ?? '',
+          tone: (p.state in PROJECT_STATE ? p.state : 'idle') as Tone,
+          href: `${base}/projects/${p.id}`,
+        })),
+        empty: 'Aucun projet encore.',
+      },
+      ...(missing.length ? [{ title: 'Pour que ça avance sans toi', items: missing }] : []),
+    ],
+    open: { label: 'Ouvrir le Bureau', href: `${base}/` },
+  };
+}
+
+const TASK_STATE: Record<string, string> = {
+  ready: 'prête',
+  scheduled: 'prévue',
+  running: 'en cours',
+  verifying: 'en vérification',
+  to_decide: 'à décider',
+  accepted: 'acceptée',
+  returned: 'renvoyée',
+  handed_back: 'rendue',
+  later: 'plus tard',
+};
+
+const TASK_TONE: Record<string, Tone> = {
+  to_decide: 'warning',
+  running: 'active',
+  verifying: 'active',
+  handed_back: 'warning',
+  accepted: 'healthy',
+};
+
+export function taskCard(task: TaskView, base: string): Card {
+  const r = task.report;
+  return {
+    title: `${task.project} · ${task.ref} ${task.title}`,
+    lead: `${TASK_STATE[task.state] ?? task.state}${task.attempts ? ` · ${task.attempts} essai(s)` : ''}`,
+    tone: TASK_TONE[task.state] ?? 'idle',
+    sections: [
+      {
+        title: 'Critères',
+        items: task.criteria.map((c) => ({
+          text: c.text,
+          tone: c.done ? ('healthy' as Tone) : ('idle' as Tone),
+        })),
+        empty: 'Aucun critère écrit.',
+      },
+      {
+        title: 'Rapport de l’agent',
+        items: [
+          r.done && { text: r.done, sub: 'Fait' },
+          r.doubts && { text: r.doubts, sub: 'Doutes', tone: 'warning' as Tone },
+          r.notDone && { text: r.notDone, sub: 'Non fait' },
+        ].filter(Boolean) as CardItem[],
+        empty: 'Pas encore de rapport.',
+      },
+      ...(task.state === 'to_decide'
+        ? [
+            {
+              title: 'Ta décision',
+              items: [
+                {
+                  text: 'Accepter le travail, ou le garder pour plus tard. Pour le renvoyer, dis ce qu’il faut changer.',
+                  actions: [
+                    {
+                      label: 'Accepter',
+                      tool: 'decide_task',
+                      args: { projectId: task.projectId, number: task.number, verdict: 'accept' },
+                    },
+                    {
+                      label: 'Plus tard',
+                      tool: 'decide_task',
+                      args: { projectId: task.projectId, number: task.number, verdict: 'later' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ]
+        : []),
+    ],
+    open: {
+      label: 'Ouvrir la tâche',
+      href: `${base}/projects/${task.projectId}?tache=${task.number}`,
+    },
+  };
+}
+
+/** The next seven days of the plan: what is due or starts, the windows, the pauses. */
+export function planningCard(p: PlanningView, base: string): Card {
+  const end = new Date(`${p.today}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + 7);
+  const horizon = end.toISOString().slice(0, 10);
+  const soon = p.tasks.filter((t) => {
+    const day = t.plan.due ?? t.plan.notBefore ?? t.plan.periodStart ?? null;
+    return day !== null && day <= horizon && !['accepted', 'later'].includes(t.state);
+  });
+  const next = p.tasks.filter((t) => ['ready', 'scheduled'].includes(t.state)).slice(0, 5);
+  const day = (t: TaskView) =>
+    t.plan.due
+      ? `pour le ${t.plan.due}`
+      : t.plan.notBefore
+        ? `pas avant le ${t.plan.notBefore}`
+        : '';
+  return {
+    title: 'Planning',
+    lead: `Aujourd’hui ${p.today}${p.timezone ? ` (${p.timezone})` : ''}.`,
+    sections: [
+      {
+        title: 'Les 7 prochains jours',
+        items: soon.map((t) => ({
+          text: `${t.project} · ${t.ref} ${t.title}`,
+          sub: day(t),
+          tone: t.plan.due && t.plan.due <= p.today ? ('failing' as Tone) : ('idle' as Tone),
+        })),
+        empty: 'Rien de daté cette semaine.',
+      },
+      {
+        title: 'Ce que l’agent prendra ensuite',
+        items: next.map((t) => ({
+          text: `${t.project} · ${t.ref} ${t.title}`,
+          sub: TASK_STATE[t.state] ?? t.state,
+        })),
+        empty: 'Aucune tâche prête.',
+      },
+      {
+        title: 'Créneaux',
+        items: p.windows.map((w) => ({
+          text: w.name,
+          sub:
+            w.startHour !== null && w.endHour !== null
+              ? `${w.startHour} h – ${w.endHour} h`
+              : (w.endsAt ?? ''),
+          tone: w.enabled ? ('active' as Tone) : ('idle' as Tone),
+        })),
+        empty: 'Aucun créneau : Pono ne lance rien seul.',
+      },
+      ...(p.pauses.length
+        ? [
+            {
+              title: 'Pauses',
+              items: p.pauses.map((x) => ({
+                text: `${x.startsOn} → ${x.endsOn}`,
+                sub: x.note ?? '',
+              })),
+            },
+          ]
+        : []),
+    ],
+    open: { label: 'Ouvrir le Planning', href: `${base}/planning` },
+  };
+}
+
+/** The view: draws `structuredContent.card`; its buttons call Pono's tools through the host. */
+export const CARD_VIEW_HTML = `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pono</title>
+<style>
+:root{--bg:#f8f6f2;--paper:#fff;--ink:#1d1c1a;--soft:#5f5c56;--line:#e3e1dc;--accent:#4553cf;
+--ok:#1f7a4d;--run:#2f5f9e;--warn:#8a5a0e;--bad:#a3261c;--idle:#8a8f95;font-family:Geist,"Inter Tight",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--paper:#1f1f1e;--ink:#ecebe7;--soft:#a8a59f;--line:#2e2d2b;--accent:#8b93ff;
+--ok:#5cc28e;--run:#7aa7e0;--warn:#d9a645;--bad:#e3715f;--idle:#6e7176}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);padding:14px;font-size:14px;line-height:1.45}
+h1{font-size:17px;margin:0 0 2px}.lead{color:var(--soft);margin:0 0 12px}
+section{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:0 0 6px;font-weight:600}
+ul{list-style:none;margin:0;padding:0}li{padding:7px 0;border-top:1px solid var(--line)}li:first-child{border-top:0}
+.row{display:flex;gap:8px;align-items:baseline}.dot{width:8px;height:8px;border-radius:50%;background:var(--idle);flex:none;transform:translateY(-1px)}
+.healthy .dot{background:var(--ok)}.active .dot{background:var(--run)}.warning .dot{background:var(--warn)}.failing .dot{background:var(--bad)}
+.sub{color:var(--soft);font-size:12.5px}.empty{color:var(--soft);font-size:13px;margin:0}
+a{color:inherit}.acts{display:flex;gap:6px;margin:6px 0 0 16px;flex-wrap:wrap}
+button{font:inherit;font-size:13px;font-weight:600;border-radius:7px;border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:5px 10px;cursor:pointer}
+button.p{background:var(--accent);border-color:var(--accent);color:#fff}button:disabled{opacity:.55;cursor:default}
+.done{color:var(--ok);font-size:12.5px;margin-left:16px}.err{color:var(--bad);font-size:12.5px;margin-left:16px}
+.open{display:inline-block;margin-top:2px;font-weight:600;color:var(--accent)}
+</style></head><body><div id="root"></div>
+<script>
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var acts=[];var seq=1;var pending={};
+function send(m,p){var id=++seq;window.parent.postMessage({jsonrpc:"2.0",id:id,method:m,params:p},"*");return id}
+function callTool(name,args){
+ if(window.openai&&window.openai.callTool)return window.openai.callTool(name,args);
+ return new Promise(function(ok,ko){var id=send("tools/call",{name:name,arguments:args});pending[id]={ok:ok,ko:ko};
+  setTimeout(function(){if(pending[id]){delete pending[id];ko(new Error("timeout"))}},20000)})}
+function openLink(href){if(window.openai&&window.openai.openExternal)return window.openai.openExternal({href:href});
+ send("ui/open-link",{url:href})}
+function render(d){var c=d&&d.card;if(!c)return;acts=[];
+ var h='<h1>'+esc(c.title)+'</h1>'+(c.lead?'<p class="lead">'+esc(c.lead)+'</p>':'');
+ c.sections.forEach(function(s){h+='<section><h2>'+esc(s.title)+'</h2>';
+  if(!s.items.length){h+='<p class="empty">'+esc(s.empty||"")+'</p></section>';return}
+  h+='<ul>';s.items.forEach(function(i){h+='<li class="'+esc(i.tone||"idle")+'"><div class="row"><span class="dot"></span><span>'+
+   (i.href?'<a href="#" data-href="'+esc(i.href)+'">'+esc(i.text)+'</a>':esc(i.text))+(i.sub?' <span class="sub">· '+esc(i.sub)+'</span>':'')+'</span></div>';
+   if(i.actions&&i.actions.length){h+='<div class="acts">';i.actions.forEach(function(a,k){var n=acts.push(a)-1;
+    h+='<button data-act="'+n+'"'+(k===0?' class="p"':'')+'>'+esc(a.label)+'</button>'});h+='</div>'}
+   h+='</li>'});h+='</ul></section>'});
+ if(c.open)h+='<a class="open" href="#" data-href="'+esc(c.open.href)+'">'+esc(c.open.label)+' →</a>';
+ document.getElementById("root").innerHTML=h}
+document.addEventListener("click",function(e){var t=e.target;
+ var l=t.closest&&t.closest("[data-href]");if(l){e.preventDefault();openLink(l.getAttribute("data-href"));return}
+ var b=t.closest&&t.closest("[data-act]");if(!b)return;var a=acts[+b.getAttribute("data-act")];
+ var box=b.parentNode;Array.prototype.forEach.call(box.querySelectorAll("button"),function(x){x.disabled=true});
+ callTool(a.tool,a.args).then(function(r){var bad=r&&(r.isError||(r.result&&r.result.isError));
+  box.outerHTML=bad?'<p class="err">Refusé : regarde le message dans la conversation.</p>':'<p class="done">✓ '+esc(a.label)+' : fait.</p>'},
+  function(){box.outerHTML='<p class="err">Pas de réponse : dis-le à ton IA, elle le fera.</p>'})});
+window.addEventListener("message",function(e){var m=e.data||{};
+ if(m.id&&pending[m.id]){var p=pending[m.id];delete pending[m.id];if(m.error)p.ko(m.error);else p.ok(m.result);return}
+ if(m.method==="ui/notifications/tool-result"&&m.params)render(m.params.structuredContent);
+ if(m.id===2&&m.result)window.parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/initialized",params:{}},"*")});
+send("ui/initialize",{appInfo:{name:"pono",version:"1"},appCapabilities:{},protocolVersion:"2025-11-21"});
+if(window.openai&&window.openai.toolOutput)render(window.openai.toolOutput);
+window.addEventListener("openai:set_globals",function(){if(window.openai)render(window.openai.toolOutput)});
+</script></body></html>`;

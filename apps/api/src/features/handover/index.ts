@@ -140,11 +140,16 @@ export async function projectPath(
       : rule.status === 'refused' || rule.status === 'failed'
         ? 'failing'
         : 'healthy';
+  // Not read yet since the site was made (091): the path looks now rather than say « unknown ».
+  const link =
+    p.link_status === 'unknown' && p.production_url
+      ? await deps.adapters.links.check(p.production_url).catch(() => 'unknown')
+      : p.link_status;
   const hostingTone: Tone = !p.hosting_provider
     ? 'idle'
-    : p.link_status === 'down'
+    : link === 'down'
       ? 'failing'
-      : p.link_status === 'up'
+      : link === 'up'
         ? 'healthy'
         : 'warning';
   const steps: PathStep[] = [
@@ -160,11 +165,8 @@ export async function projectPath(
       tone: serverTone,
       service: null,
       state: facts.server?.status ?? 'none',
-      facts: {
-        budgetMicros: facts.server?.budget_micros
-          ? Number(facts.server.budget_micros)
-          : deps.serverBudgetMicros,
-      },
+      // 098: no amount for a person (D-101); the sandbox's money budget stays in Administration.
+      facts: {},
     },
     {
       id: 'code',
@@ -190,7 +192,7 @@ export async function projectPath(
       id: 'hosting',
       tone: hostingTone,
       service: p.hosting_provider,
-      state: p.hosting_provider ? p.link_status : 'none',
+      state: p.hosting_provider ? link : 'none',
       facts: {
         url: p.production_url,
         lastDeployAt: facts.production?.created_at.toISOString() ?? null,
@@ -215,7 +217,9 @@ export async function projectPath(
           ? 'release_not_live'
           : !p.hosting_provider
             ? 'not_online'
-            : 'all_good';
+            : hostingTone === 'warning'
+              ? 'not_checked'
+              : 'all_good';
   return { steps, canRollBack, verdict };
 }
 
@@ -480,6 +484,30 @@ export async function retireProject(
   return { released: servers.length };
 }
 
+/**
+ * Takes a project out of the workshop (091): its sandboxes are released, then the project leaves
+ * Pono. The repository and the site stay with their owner; the journal keeps the gesture, by name.
+ */
+export async function removeProject(
+  deps: HandoverDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ released: number }> {
+  const p = await projectRow(deps, actor, projectId);
+  const { released } = await retireProject(deps, actor, projectId);
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    await client.query('DELETE FROM projects WHERE id = $1', [projectId]);
+    await record(client, {
+      organizationId: actor.organizationId,
+      action: 'project.removed',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { name: p.name, repository: p.repository },
+    });
+  });
+  return { released };
+}
+
 const lang = (value: string | undefined): 'fr' | 'en' => (value === 'en' ? 'en' : 'fr');
 
 export function handoverRoutes(deps: HandoverDeps): Hono<AppEnv> {
@@ -513,5 +541,8 @@ export function handoverRoutes(deps: HandoverDeps): Hono<AppEnv> {
     })
     .post('/projects/:id/retire', async (c) =>
       c.json(await retireProject(deps, c.var.actor, c.req.param('id'))),
+    )
+    .post('/projects/:id/remove', async (c) =>
+      c.json(await removeProject(deps, c.var.actor, c.req.param('id'))),
     );
 }

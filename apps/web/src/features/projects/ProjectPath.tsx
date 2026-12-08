@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useApi } from '@/lib/api';
+import { ToolMark, toolName } from '@/features/shell/ToolMark';
 import { ago, label } from '@/lib/labels';
 import { Card } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
@@ -18,7 +19,13 @@ interface Step {
 interface PathView {
   steps: Step[];
   canRollBack: boolean;
-  verdict: 'release_waiting' | 'production_down' | 'release_not_live' | 'not_online' | 'all_good';
+  verdict:
+    | 'release_waiting'
+    | 'production_down'
+    | 'release_not_live'
+    | 'not_online'
+    | 'not_checked'
+    | 'all_good';
 }
 
 /** Where each step sits: its column, and its lane (the person's accounts above, Pono's below). */
@@ -64,6 +71,7 @@ const VERDICT: Record<PathView['verdict'], () => string> = {
   production_down: m.path_verdict_production_down,
   release_not_live: m.path_verdict_release_not_live,
   not_online: m.path_verdict_not_online,
+  not_checked: m.path_verdict_not_checked,
   all_good: m.path_verdict_all_good,
 };
 
@@ -76,12 +84,7 @@ function lines(s: Step): string[] {
         ? [m.path_ai_none()]
         : [f.lastAt ? m.path_last_gesture({ when: ago(String(f.lastAt)) }) : m.path_ai_never()];
     case 'sandbox':
-      return [
-        s.state === 'none' ? m.path_sandbox_none() : label('serverStatus', s.state),
-        typeof f.budgetMicros === 'number'
-          ? m.path_budget({ amount: (f.budgetMicros / 1_000_000).toFixed(2) })
-          : '',
-      ].filter(Boolean);
+      return [s.state === 'none' ? m.path_sandbox_none() : label('serverStatus', s.state)];
     case 'code':
       return [m.path_branch({ branch: String(f.branch ?? 'dev') })];
     case 'rule':
@@ -101,6 +104,14 @@ function lines(s: Step): string[] {
   }
 }
 
+const ELLIPSIS = '…';
+
+/** A line cut to its box with an ellipsis (091): SVG text does not wrap nor clip by itself. */
+function fit(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return text.slice(0, max - 1).trimEnd() + ELLIPSIS;
+}
+
 /** One step: its box, its icon, its name, its service and its facts. */
 function Node({
   step,
@@ -108,6 +119,8 @@ function Node({
   onSelect,
 }: Readonly<{ step: Step; selected: boolean; onSelect: () => void }>) {
   const { col, lane } = LAYOUT[step.id];
+  // The hosting and the database show their brand's mark (092).
+  const branded = (step.id === 'hosting' || step.id === 'database') && !!step.service;
   const x = colX(col);
   const y = laneY(lane);
   const keys = (e: KeyboardEvent<SVGGElement>) => {
@@ -143,14 +156,25 @@ function Node({
       <text className="path-title" x={42} y={29}>
         {TITLE[step.id]()}
       </text>
-      <text className="path-service" x={12} y={56}>
-        {(step.service ?? '').slice(0, 22)}
-      </text>
+      {branded ? (
+        <>
+          <foreignObject x={12} y={44} width={16} height={16}>
+            <ToolMark name={step.service!} size={16} />
+          </foreignObject>
+          <text className="path-service path-brand" x={34} y={56}>
+            {fit(toolName(step.service!), 17)}
+          </text>
+        </>
+      ) : (
+        <text className="path-service" x={12} y={56}>
+          {fit((step.service ?? '').split('/').at(-1) ?? '', 20)}
+        </text>
+      )}
       {lines(step)
         .slice(0, 2)
         .map((t, i) => (
           <text key={i} className="path-fact" x={12} y={78 + i * 17}>
-            {t.slice(0, 24)}
+            {fit(t, 21)}
           </text>
         ))}
     </g>

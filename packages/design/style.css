@@ -1,106 +1,148 @@
-/* Pono — design system, validated on 2026-09-22 (D-011).
-   Single source: the console (`apps/web`) and the mockups (`design/`) both import this file.
-   Same discipline as Firmo, the studio's brand family:
-   achromatic base, Inter Tight + JetBrains Mono, horizontal hairlines only,
-   right-aligned tabular figures, and the verdict banner that answers before it explains.
-   Pono has no brand colour: colour only states a project's condition.
-   Two moods, one system: the public page is light, the console is dark. */
+/* Pono — design system (D-011, renewed by D-075 on 2026-12-07).
+   Single source: the console (`apps/web`) and the public page import this file.
+   Warm greys, Geist and Geist Mono, horizontal hairlines, tabular figures, the verdict banner.
+   One action colour (--accent, the marker orange since 093), changed in one line; state colours
+   only say how a thing is doing. Square corners everywhere (093, D-099).
+   Light, dark, or the computer's choice (D-022). */
 
-@font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-400.ttf") format("truetype"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-600.ttf") format("truetype"); font-weight: 600 700; font-display: swap; }
-@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-400.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("fonts/geist-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Geist"; src: url("fonts/geist-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
-/* ── Tokens: light (public page) ─────────────────────────────── */
+/* ── Tokens: light ─────────────────────────────────────────────── */
 
 :root {
   color-scheme: light;
-  --canvas: #f8f6f2;
-  --canvas-alt: #efece6;
+  --canvas: #f2f2ef;
+  --canvas-alt: #eaeae6;
   --paper: #ffffff;
-  --ink: #15171a;
-  --ink-soft: #3c4248;
-  --ink-mute: #787f86;
-  --hairline: #dcd8d0;
-  --hairline-strong: #cfcac0;
-  --paper-2: #fbfaf8;
-  --track: #ece9e3;
+  --paper-2: #f7f7f5;
+  --surface-3: #ecece8;
+  --track: #e1e1dc;
+  --ink: #121211;
+  --ink-soft: #45453f;
+  --ink-mute: #5b5b56;
+  --hairline: #e1e1dc;
+  --hairline-strong: #c9c9c3;
 
-  /* Project states — the only colour in the system. */
-  --healthy: #1d6b45;
-  --active: #2f5f9e;
-  --warning: #93600f;
-  --failing: #a3261c;
-  --idle: #8a8f95;
-  --wash-failing: rgb(163 38 28 / 7%);
-  --wash-healthy: rgb(29 107 69 / 7%);
-  --wash-warning: rgb(147 96 15 / 9%);
-  --wash-active: rgb(47 95 158 / 8%);
+  /* The one action colour: primary buttons, selection, counters. Change it here only. */
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
+  --on-accent: #ffffff;
+  --accent-soft: rgb(242 80 11 / 9%);
 
-  --sans: "Inter Tight", system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, monospace;
+  /* States: colour only says how something is doing. "Active" is teal, never the accent. */
+  --healthy: #12813d;
+  --active: #c2410c;
+  --warning: #c2410c;
+  --failing: #cf1a1f;
+  --idle: #7a7a74;
+  --wash-failing: rgb(207 26 31 / 7%);
+  --wash-healthy: rgb(18 129 61 / 7%);
+  --wash-warning: rgb(242 80 11 / 8%);
+  --wash-active: rgb(242 80 11 / 8%);
 
-  /* Elevation and scrim: one source, so every floating surface casts the same light (046). */
-  --shadow-float: 0 10px 28px rgb(0 0 0 / 14%);
-  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 22%);
+  --shadow-card: none;
+  --shadow-float: 0 12px 32px -8px rgb(28 25 20 / 18%), 0 2px 6px -2px rgb(28 25 20 / 6%);
+  --shadow-dialog: 0 24px 60px rgb(28 25 20 / 22%);
   --shadow-proof: 0 24px 60px rgb(21 23 26 / 10%);
-  --scrim: rgb(15 15 14 / 42%);
+  --shadow-sheet: -24px 0 48px -24px rgb(28 25 20 / 22%);
+  --scrim: rgb(24 22 19 / 28%);
 
-  --r-sm: 5px;
+  --sans: "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, monospace;
+
+  /* 093: the contact sheet. Square corners everywhere (D-099); the marker draws what waits. */
+  --r-sm: 0; --r: 0; --r-lg: 0; --r-full: 0;
+  --mark: #f2500b;
+  --gutter: 28px;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur: 150ms;
   --s-xs: 4px; --s-sm: 8px; --s-md: 16px; --s-lg: 24px; --s-xl: 40px; --s-section: 88px;
 }
 
-/* ── Tokens: dark (D-022: follows the computer, or the person's choice) ── */
+/* ── Tokens: dark (the person's choice, or the computer's) ─────── */
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #131416;
-  --canvas-alt: #1a1b1e;
-  --paper: #1b1c1f;
-  --paper-2: #202124;
-  --track: #2a2c30;
-  --ink: #ecebe7;
-  --ink-soft: #c2c2bf;
-  --ink-mute: #8b8e93;
-  --hairline: #2b2d31;
-  --hairline-strong: #3a3d42;
+  --mark: #ff6a26;
+  --canvas: #0b0b0a;
+  --canvas-alt: #121211;
+  --paper: #151514;
+  --paper-2: #1b1b19;
+  --surface-3: #242422;
+  --track: #2a2a27;
+  --ink: #efefe9;
+  --ink-soft: #c4c4bd;
+  --ink-mute: #a5a59e;
+  --hairline: #2a2a27;
+  --hairline-strong: #3d3d39;
 
-  --healthy: #5fb183;
-  --active: #7aa7e0;
-  --warning: #d9a645;
-  --failing: #e3715f;
-  --idle: #6e7176;
-  --wash-failing: rgb(227 113 95 / 11%);
-  --wash-healthy: rgb(95 177 131 / 11%);
-  --wash-warning: rgb(217 166 69 / 11%);
-  --wash-active: rgb(122 167 224 / 11%);
+  --accent: #ff6a26;
+  --accent-hover: #ff8a52;
+  --on-accent: #121211;
+  --accent-soft: rgb(255 106 38 / 12%);
+
+  --healthy: #3fbf6c;
+  --active: #ff6a26;
+  --warning: #ff6a26;
+  --failing: #ff5a52;
+  --idle: #8a8a84;
+  --wash-failing: rgb(255 90 82 / 11%);
+  --wash-healthy: rgb(63 191 108 / 11%);
+  --wash-warning: rgb(255 106 38 / 11%);
+  --wash-active: rgb(255 106 38 / 11%);
+
+  --shadow-card: none;
+  --shadow-float: 0 16px 40px -10px rgb(0 0 0 / 60%), 0 0 0 1px var(--hairline-strong);
+  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 55%);
+  --shadow-sheet: -24px 0 48px -20px rgb(0 0 0 / 60%);
+  --scrim: rgb(0 0 0 / 50%);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
   color-scheme: dark;
-  --canvas: #131416;
-  --canvas-alt: #1a1b1e;
-  --paper: #1b1c1f;
-  --paper-2: #202124;
-  --track: #2a2c30;
-  --ink: #ecebe7;
-  --ink-soft: #c2c2bf;
-  --ink-mute: #8b8e93;
-  --hairline: #2b2d31;
-  --hairline-strong: #3a3d42;
+  --mark: #ff6a26;
+  --canvas: #0b0b0a;
+  --canvas-alt: #121211;
+  --paper: #151514;
+  --paper-2: #1b1b19;
+  --surface-3: #242422;
+  --track: #2a2a27;
+  --ink: #efefe9;
+  --ink-soft: #c4c4bd;
+  --ink-mute: #a5a59e;
+  --hairline: #2a2a27;
+  --hairline-strong: #3d3d39;
 
-  --healthy: #5fb183;
-  --active: #7aa7e0;
-  --warning: #d9a645;
-  --failing: #e3715f;
-  --idle: #6e7176;
-  --wash-failing: rgb(227 113 95 / 11%);
-  --wash-healthy: rgb(95 177 131 / 11%);
-  --wash-warning: rgb(217 166 69 / 11%);
-  --wash-active: rgb(122 167 224 / 11%);
+  --accent: #ff6a26;
+  --accent-hover: #ff8a52;
+  --on-accent: #121211;
+  --accent-soft: rgb(255 106 38 / 12%);
+
+  --healthy: #3fbf6c;
+  --active: #ff6a26;
+  --warning: #ff6a26;
+  --failing: #ff5a52;
+  --idle: #8a8a84;
+  --wash-failing: rgb(255 90 82 / 11%);
+  --wash-healthy: rgb(63 191 108 / 11%);
+  --wash-warning: rgb(255 106 38 / 11%);
+  --wash-active: rgb(255 106 38 / 11%);
+
+  --shadow-card: none;
+  --shadow-float: 0 16px 40px -10px rgb(0 0 0 / 60%), 0 0 0 1px var(--hairline-strong);
+  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 55%);
+  --shadow-sheet: -24px 0 48px -20px rgb(0 0 0 / 60%);
+  --scrim: rgb(0 0 0 / 50%);
   }
 }
 
 /* ── Base ──────────────────────────────────────────────────────── */
+
+/* 093 (D-099): nothing round. Literal radii in older rules, dots, knobs and avatars included. */
+*, *::before, *::after { border-radius: 0 !important; }
+
 
 * { box-sizing: border-box; }
 html { background: var(--canvas); }
@@ -112,7 +154,7 @@ body {
 h1, h2, h3, p { margin: 0; }
 a { color: inherit; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
-:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .mono-label {
   font-family: var(--mono); font-size: 12px; line-height: 16px;
@@ -138,8 +180,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
   font-weight: 600; font-size: 16px; line-height: 20px; text-decoration: none;
   transition: background .15s, border-color .15s;
 }
-.btn-primary { background: var(--ink); color: var(--canvas); }
-.btn-primary:hover { background: var(--ink-soft); }
+.btn-primary { background: var(--accent); color: var(--on-accent); }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-secondary { background: var(--paper); border: 1px solid var(--hairline-strong); color: var(--ink); box-shadow: var(--shadow-card); }
+.btn-secondary:hover { background: var(--paper-2); }
 .btn-ghost { border: 1.5px solid var(--hairline); color: var(--ink-soft); }
 .btn-ghost:hover { border-color: var(--ink-mute); color: var(--ink); }
 .btn-sm { padding: 8px 14px; font-size: 14px; }
@@ -147,10 +191,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 /* ── Verdict banner — the founding component of the family ────── */
 
 .verdict {
-  background: var(--wash-failing); border-left: 3px solid var(--failing);
-  padding: var(--s-md) var(--s-md) var(--s-md) 18px;
+  background: var(--wash-failing); border: 1px solid color-mix(in oklab, var(--failing) 35%, var(--hairline));
+  border-radius: var(--r); padding: var(--s-md);
 }
-.verdict.healthy { background: var(--wash-healthy); border-left-color: var(--healthy); }
+.verdict.healthy { background: var(--wash-healthy); border-color: color-mix(in oklab, var(--healthy) 35%, var(--hairline)); }
 .verdict .mono-label { color: var(--failing); }
 .verdict.healthy .mono-label { color: var(--healthy); }
 .verdict h3 { font-size: 20px; line-height: 26px; font-weight: 600; margin-top: 6px; }
@@ -284,7 +328,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 }
 .console .verdict h3 { font-size: 15px; line-height: 21px; margin-top: 2px; }
 .console .verdict p { font-size: 13px; line-height: 19px; margin-top: 2px; }
-.verdict.warning { background: var(--wash-warning); border-left-color: var(--warning); }
+.verdict.warning { background: var(--wash-warning); border-color: color-mix(in oklab, var(--warning) 38%, var(--hairline)); }
 .verdict.warning .mono-label { color: var(--warning); }
 
 /* Tabs and filters: the same underline. */
@@ -353,12 +397,13 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 /* ── Guarded release (002): attempts, guards, protection ─────────── */
 
 .topline-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.topline-actions { min-width: 0; max-width: 100%; }
 .topline:has(.topline-actions) { flex-wrap: wrap; }
 .topline:has(.topline-actions) > div:first-child { flex: 1 1 540px; min-width: 0; }
 .console .verdict[role="alertdialog"] { flex-wrap: wrap; }
-.release { margin-top: 16px; padding: 16px 18px; border: 1px solid var(--hairline); border-left: 3px solid var(--idle); }
-.release-failing { border-left-color: var(--failing); background: var(--wash-failing); }
-.release-healthy { border-left-color: var(--healthy); background: var(--wash-healthy); }
+.release { margin-top: 16px; padding: 16px 18px; border: 1px solid var(--hairline); border-radius: var(--r); }
+.release-failing { border-color: color-mix(in oklab, var(--failing) 35%, var(--hairline)); background: var(--wash-failing); }
+.release-healthy { border-color: color-mix(in oklab, var(--healthy) 35%, var(--hairline)); background: var(--wash-healthy); }
 .release-failing .mono-label { color: var(--failing); }
 .release-healthy .mono-label { color: var(--healthy); }
 .release-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
@@ -393,7 +438,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
   font: inherit; font-size: 15px; color: var(--ink); background: var(--paper);
   border: 1px solid var(--hairline); border-radius: var(--r-sm); padding: 9px 12px;
 }
-.field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .field small { font-size: 13px; color: var(--ink-mute); }
 .btn[disabled] { opacity: .55; cursor: not-allowed; filter: grayscale(1); }
 .btn:active:not([disabled]) { transform: translateY(1px); }

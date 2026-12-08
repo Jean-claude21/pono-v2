@@ -19,6 +19,8 @@ export interface Offer {
   licenceProduct: string | null;
   /** The days a licence without its own end buys. */
   licenceDays: number;
+  /** Sandbox minutes a month (074); null while the operator has not set them. */
+  monthlyMinutes: number | null;
 }
 
 interface OfferRow {
@@ -28,6 +30,7 @@ interface OfferRow {
   active_servers: number;
   licence_product: string | null;
   licence_days: number;
+  monthly_minutes: number | null;
 }
 
 type Queryable = Pick<Pool, 'query'>;
@@ -36,7 +39,7 @@ export const PLAN_ORDER: Plan[] = ['free', 'solo', 'pro'];
 
 export async function readOffers(db: Queryable): Promise<Offer[]> {
   const { rows } = await db.query<OfferRow>(
-    'SELECT plan, availability, price_micros, active_servers, licence_product, licence_days FROM plan_offers',
+    'SELECT plan, availability, price_micros, active_servers, licence_product, licence_days, monthly_minutes FROM plan_offers',
   );
   return rows
     .map((r) => ({
@@ -46,6 +49,7 @@ export async function readOffers(db: Queryable): Promise<Offer[]> {
       activeServers: r.active_servers,
       licenceProduct: r.licence_product,
       licenceDays: r.licence_days,
+      monthlyMinutes: r.monthly_minutes,
     }))
     .sort((a, b) => PLAN_ORDER.indexOf(a.plan) - PLAN_ORDER.indexOf(b.plan));
 }
@@ -63,6 +67,7 @@ export function publicOffer(o: Offer, contactUrl: string | null) {
     availability: o.availability,
     priceMicros: o.availability === 'available' || o.plan === 'free' ? o.priceMicros : null,
     activeServers: o.activeServers,
+    monthlyMinutes: o.monthlyMinutes,
     contactUrl: o.availability === 'on_request' ? contactUrl : null,
   };
 }

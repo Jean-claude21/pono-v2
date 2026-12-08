@@ -170,7 +170,10 @@ export function summaryText(
   r: NightReport,
   alerts: number,
   publicUrl: string,
+  options: { away?: boolean } = {},
 ): { subject: string; text: string } {
+  // 071: at the end of a window the same summary says « while you were away », not « tonight ».
+  const away = options.away ?? false;
   const part = (lang: 'fr' | 'en') => {
     const fr = lang === 'fr';
     const lines: string[] = [];
@@ -182,7 +185,16 @@ export function summaryText(
       fr ? 'À valider (rien ne part sans toi)' : 'To validate (nothing ships without you)',
       r.waiting.map((w) => `${w.project} : ${w.title}`),
     );
-    block(fr ? 'Fait cette nuit' : 'Done tonight', r.done.map(task));
+    block(
+      away
+        ? fr
+          ? 'Fait pendant ton absence'
+          : 'Done while you were away'
+        : fr
+          ? 'Fait cette nuit'
+          : 'Done tonight',
+      r.done.map(task),
+    );
     block(fr ? 'Rendu, il te faut décider' : 'Handed back, your call', r.handedBack.map(task));
     block(fr ? 'Essayé, ton IA réessaiera' : 'Tried, your AI will try again', r.tried.map(task));
     block(
@@ -203,8 +215,12 @@ export function summaryText(
   return {
     subject:
       count > 0
-        ? `Pono : ${count} à valider ce matin · ${count} to validate this morning`
-        : 'Pono : ta nuit · your night',
+        ? away
+          ? `Pono : ${count} à valider · ${count} to validate`
+          : `Pono : ${count} à valider ce matin · ${count} to validate this morning`
+        : away
+          ? 'Pono : pendant ton absence · while you were away'
+          : 'Pono : ta nuit · your night',
     text: [...part('fr'), '', 'In English', '', ...part('en')].join('\n'),
   };
 }

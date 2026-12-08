@@ -1,7 +1,7 @@
 import { glitchtipErrors, sentryErrors } from './infrastructure/providers/errors.js';
 import { osvDatabase } from './infrastructure/providers/osv.js';
 import { coolifyHosting } from './infrastructure/providers/coolify.js';
-import { resendNotifier } from './infrastructure/providers/resend.js';
+import { resendMail, resendNotifier } from './infrastructure/providers/resend.js';
 import { startJobs } from './features/operations/index.js';
 import { githubBackupStore } from './infrastructure/providers/github-backup.js';
 import { serversUsage } from './features/servers/index.js';
@@ -21,14 +21,16 @@ import {
   unavailableBilling,
 } from './infrastructure/providers/stripe.js';
 import { chariowLicences } from './infrastructure/providers/chariow.js';
+import { chariowSales, stripeSales } from './infrastructure/providers/sales.js';
 import { monerooBilling } from './infrastructure/providers/moneroo.js';
 import { unavailableServerHost } from './infrastructure/providers/no-server-host.js';
-import { cloudflareHosting } from './infrastructure/providers/cloudflare.js';
+import { cloudflareHosting, cloudflareKeys } from './infrastructure/providers/cloudflare.js';
 import { githubCodeHost } from './infrastructure/providers/github.js';
 import { httpLinkChecker } from './infrastructure/providers/links.js';
 import { netlifyHosting } from './infrastructure/providers/netlify.js';
 import { vercelHosting } from './infrastructure/providers/vercel.js';
-import { neonDatabase } from './infrastructure/providers/neon.js';
+import { linearTracker } from './infrastructure/providers/linear.js';
+import { neonDatabase, neonKeys } from './infrastructure/providers/neon.js';
 import {
   cloudflareUsage,
   githubUsage,
@@ -82,11 +84,15 @@ const vercel = vercelHosting(fetch);
 const coolify = coolifyHosting(fetch);
 const cloudflare = cloudflareHosting(fetch);
 const neon = neonDatabase(fetch);
+const resend = resendMail(fetch);
+const linear = linearTracker(fetch);
 const umami = umamiCloud(fetch);
 const umamiSelf = umamiSelfHosted(fetch);
 const posthog = posthogAnalytics(fetch);
 const glitchtip = glitchtipErrors(fetch);
 const sentry = sentryErrors(fetch);
+const stripeSalesReader = stripeSales(fetch);
+const chariowSalesReader = chariowSales(fetch);
 
 const connectable = [
   github,
@@ -100,6 +106,10 @@ const connectable = [
   posthog,
   glitchtip,
   sentry,
+  resend,
+  linear,
+  stripeSalesReader,
+  chariowSalesReader,
 ];
 
 /**
@@ -135,17 +145,20 @@ const deps: AppDeps = {
   secureCookies: config.NODE_ENV === 'production',
   identity,
   connectable,
+  keyMinters: [resend, neonKeys(fetch), cloudflareKeys(fetch)],
   networkBase: NETWORK_BASE,
   serviceDomains: Object.fromEntries(
     connectable.flatMap((p) => (p.serverDomains ? [[p.id, p.serverDomains]] : [])),
   ),
   analytics: [umami, umamiSelf, posthog],
+  sales: [stripeSalesReader, chariowSalesReader],
   errorTrackers: [glitchtip, sentry],
   usageSources: [githubUsage(fetch), netlifyUsage(fetch), cloudflareUsage(fetch), neonUsage(fetch)],
   adapters: {
     codeHosts: [github],
     hostings: [netlify, vercel, cloudflare, coolify],
     databases: [neon],
+    trackers: [linear],
     links: httpLinkChecker(fetch),
     vulnerabilities: osvDatabase(fetch),
   },
