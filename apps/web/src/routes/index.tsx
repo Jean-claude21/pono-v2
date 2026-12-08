@@ -1,10 +1,15 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
 import { SignalsCard } from '@/features/capabilities/Uses';
+import { ReleaseCompare } from '@/features/home/ReleaseCompare';
+import { SitePicture } from '@/features/home/SitePicture';
 import { Shell } from '@/features/shell/Shell';
+import { ToolMark } from '@/features/shell/ToolMark';
+import { useToast } from '@/features/shell/toast';
 import { Start } from '@/features/start/Start';
 import { PageHead } from '@/features/shell/ui';
-import { useApi, type ConnectionView, type Me } from '@/lib/api';
-import { ago, label, money } from '@/lib/labels';
+import { api, useApi, type ConnectionView } from '@/lib/api';
+import { ago, hour, label, money } from '@/lib/labels';
 import { say, TONE, type TodoItem } from '@/lib/todo';
 import * as m from '@/paraglide/messages.js';
 import { ProjectMark, StateDot, StateText, type Tone } from '@/ui/kit';
@@ -33,6 +38,8 @@ interface DeskView {
     state: string;
     productionUrl: string | null;
     lastCommitAt: string | null;
+    /** 093: the hosting took a picture of the live site. */
+    picture?: boolean;
   }[];
   activity: {
     id: string;
@@ -52,13 +59,24 @@ interface DeskView {
   };
   /** 085: what the work needs to go on without the person. */
   autonomy?: { sandbox: boolean; window: boolean; tools: number };
+  /** 093: the work running now. */
+  running?: {
+    projectId: string;
+    project: string | null;
+    number: number;
+    title: string | null;
+    startedAt: string;
+  }[];
+  /** 093: for each release that waits, the live deployment and the draft, as pictures. */
+  compares?: { projectId: string; before: string | null; after: string | null }[];
 }
-interface Slots {
-  active: number;
-  limit: number;
-}
-
 const DECISIONS_SHOWN = 5;
+
+/** Today's moments by their hour, older ones by how long ago. */
+function sameDay(iso: string): boolean {
+  return new Date(iso).toDateString() === new Date().toDateString();
+}
+const VIEW_KEY = 'pono.desk.view';
 
 function host(url: string | null): string {
   if (!url) return label('link', 'missing');
@@ -69,71 +87,74 @@ function host(url: string | null): string {
   }
 }
 
-function Tile({
-  label: name,
-  value,
-  href,
-  tone,
-  hint,
-}: Readonly<{
-  label: string;
-  value: string;
-  href: string;
-  tone?: Tone | undefined;
-  hint?: string | undefined;
-}>) {
-  return (
-    <a className="tile" href={href}>
-      <span className="tile-label">
-        {tone && <StateDot tone={tone} />}
-        {name}
-      </span>
-      <strong className="tile-value">{value}</strong>
-      {hint && <span className="tile-hint">{hint}</span>}
-    </a>
-  );
+/** The tool a decision is about, when it names one (a key, a service): its mark leads the row. */
+function toolOf(item: TodoItem): string | null {
+  const d = item.detail;
+  const v = d.provider ?? d.service ?? d.tool ?? null;
+  if (typeof v === 'string' && v) return v;
+  // A missing key names its variable: « RESEND_API_KEY » is Resend's.
+  const variable = typeof d.example === 'string' ? d.example.match(/^([A-Z0-9]+)_/u)?.[1] : null;
+  return variable ? variable.toLowerCase() : null;
 }
 
 /**
- * Bureau (066): « tout va bien ? qu'est-ce qui m'attend ? » at a glance. The verdict in one line,
- * four tiles, what waits, what happened while the person was away, the projects, the activity.
+ * Bureau (066, redrawn by 093 as a contact sheet): the state in one sentence; what runs and what
+ * the month costs, each figure with its source; what waits, a release as two pictures; the sites
+ * as pictures, what needs a look first; the activity.
  */
 function Desk() {
-  const me = useApi<Me>('/v1/me');
   const desk = useApi<DeskView>('/v1/desk');
-  const servers = useApi<Slots>('/v1/servers');
   const connections = useApi<{ connections: ConnectionView[] }>('/v1/connections');
-  const name = me.result?.ok
-    ? (me.result.data.person.name ?? me.result.data.person.login).split(' ')[0]!
-    : '';
+  const toast = useToast();
+  const [view, setView] = useState<'sheet' | 'list'>('sheet');
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(VIEW_KEY) === 'list') setView('list');
+    } catch {
+      /* no storage: the sheet */
+    }
+  }, []);
+  const choose = (v: 'sheet' | 'list') => {
+    setView(v);
+    try {
+      window.localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* no storage */
+    }
+  };
 
   if (!desk.result) return <p className="mute">{m.loading()}</p>;
   if (!desk.result.ok) return <p className="error">{label('error', desk.result.error.code)}</p>;
   const d = desk.result.data;
   const failing = d.projects.filter((p) => p.state === 'failing');
-  const live = d.projects.filter((p) => p.productionUrl);
-  const slots = servers.result?.ok ? servers.result.data : null;
   const verdict =
     failing.length > 0
-      ? {
-          tone: 'failing' as const,
-          text: m.desk_verdict_failing({ count: String(failing.length) }),
-        }
+      ? m.desk_verdict_failing({ count: String(failing.length) })
       : d.decisions.length > 0
-        ? {
-            tone: 'warning' as const,
-            text: m.desk_verdict_waiting({ count: String(d.decisions.length) }),
-          }
-        : { tone: 'healthy' as const, text: m.desk_verdict_calm() };
-  const away = [...d.away.done, ...d.away.tried, ...d.away.handedBack];
+        ? m.desk_verdict_waiting({ count: String(d.decisions.length) })
+        : m.desk_verdict_calm();
+  const compares = (d.compares ?? []).flatMap((c) => {
+    const item = d.decisions.find(
+      (x) => x.kind === 'release_waiting' && x.projectId === c.projectId,
+    );
+    return item ? [{ ...c, item }] : [];
+  });
+  const compared = new Set(compares.map((c) => c.item.id));
+  const others = d.decisions.filter((x) => !compared.has(x.id)).slice(0, DECISIONS_SHOWN);
+  const waitingOn = new Set(d.decisions.map((x) => x.projectId).filter(Boolean));
+  const rank = (p: DeskView['projects'][number]) =>
+    p.state === 'failing' ? 0 : waitingOn.has(p.id) ? 1 : 2;
+  const sites = [...d.projects].sort((a, b) => rank(a) - rank(b));
+  const stop = async (projectId: string, number: number) => {
+    const r = await api(`/v1/projects/${projectId}/tasks/${number}/stop`, { method: 'POST' });
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(m.desk_stopped());
+    desk.reload();
+  };
 
   return (
     <>
-      <PageHead title={m.desk_hello({ name })}>
-        <p className="desk-verdict">
-          <StateText tone={verdict.tone}>{verdict.text}</StateText>
-        </p>
-      </PageHead>
+      <PageHead title={verdict} />
 
       {connections.result?.ok && (
         <Start
@@ -142,122 +163,149 @@ function Desk() {
         />
       )}
 
-      {d.autonomy && d.projects.length !== 0 && <Autonomy a={d.autonomy} />}
-
-      <div className="tiles">
-        <Tile
-          label={m.desk_tile_live()}
-          value={`${live.length}/${d.projects.length}`}
-          href="#projects"
-          tone={failing.length ? 'failing' : live.length ? 'healthy' : 'idle'}
-        />
-        <Tile
-          label={m.nav_decide()}
-          value={String(d.decisions.length)}
-          href="/decide"
-          tone={d.decisions.length ? 'warning' : undefined}
-        />
-        <Tile
-          label={m.desk_tile_running()}
-          value={slots ? `${slots.active}/${slots.limit}` : '—'}
-          href="/servers"
-          tone={slots?.active ? 'active' : 'idle'}
-        />
-        {/* 074: the month's sandbox minutes, left when there is a ceiling; the money below. */}
-        <Tile
-          label={m.desk_tile_month()}
-          value={
-            d.minutes.left !== null
-              ? m.minutes_left({ count: String(d.minutes.left) })
-              : m.minutes_used({ count: String(d.minutes.used) })
-          }
-          hint={money(d.monthMicros)}
-          href="/usage"
-          tone={
-            d.minutes.level === 'reached'
-              ? 'failing'
-              : d.minutes.level === 'warning'
-                ? 'warning'
-                : undefined
-          }
-        />
-      </div>
-
-      <div className="desk-grid">
-        <section className="panel" aria-labelledby="desk-decide">
-          <header className="panel-head">
-            <h2 id="desk-decide">{m.nav_decide()}</h2>
-            {d.decisions.length > 0 && (
-              <a className="link small" href="/decide">
-                {m.desk_see_all({ count: String(d.decisions.length) })}
+      <div className="desk-rows">
+        {(d.running ?? []).map((r) => (
+          <div className="desk-row" key={`${r.projectId}-${r.number}`}>
+            <span className="desk-row-label">{m.desk_now()}</span>
+            <span className="desk-row-body">
+              <StateDot tone="active" />
+              <a href={`/projects/${r.projectId}`}>
+                <b>{r.project ?? ''}</b>
               </a>
+              <span>· {r.title ?? m.desk_now_task({ number: String(r.number) })}</span>
+              <span className="mute">· {m.desk_now_since({ time: hour(r.startedAt) })}</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => void stop(r.projectId, r.number)}
+            >
+              {m.live_stop()}
+            </button>
+          </div>
+        ))}
+        <div className="desk-row">
+          <span className="desk-row-label">{m.desk_month()}</span>
+          <span className="desk-row-body">
+            <span className="figures">{money(d.monthMicros)}</span>
+            <span className="src">{m.source_measured()}</span>
+            <span className="mute">·</span>
+            <span>{m.desk_month_sandbox({ count: String(d.minutes.used) })}</span>
+            <span className="src">{m.source_measured()}</span>
+            {d.minutes.level !== 'ok' && (
+              <StateText tone={d.minutes.level === 'reached' ? 'failing' : 'warning'}>
+                {d.minutes.left !== null
+                  ? m.minutes_left({ count: String(d.minutes.left) })
+                  : m.minutes_used({ count: String(d.minutes.used) })}
+              </StateText>
             )}
-          </header>
-          {d.decisions.length === 0 ? (
-            <p className="mute small">{m.todo_none()}</p>
-          ) : (
-            <ul className="desk-list">
-              {d.decisions.slice(0, DECISIONS_SHOWN).map((item) => (
-                <li key={item.id}>
-                  <span className="decide-dot">
-                    {!item.seen && <span className="ui-unseen" title={m.decide_unseen()} />}
-                  </span>
-                  <StateDot tone={TONE[item.kind]} />
-                  <a href={`/decide?d=${encodeURIComponent(item.id)}`}>{say(item).what}</a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="panel" aria-labelledby="desk-away">
-          <header className="panel-head">
-            <h2 id="desk-away">{m.desk_away()}</h2>
-          </header>
-          {away.length === 0 ? (
-            <p className="mute small">{m.desk_away_none()}</p>
-          ) : (
-            <ul className="desk-list">
-              {d.away.done.map((t) => (
-                <li key={`d${t.projectId}${t.number}`}>
-                  <StateDot tone="healthy" />
-                  <a href={`?tache=${t.projectId}-${t.number}`}>
-                    {m.desk_away_done({ project: t.project, title: t.title ?? `#${t.number}` })}
-                  </a>
-                </li>
-              ))}
-              {d.away.tried.map((t) => (
-                <li key={`t${t.projectId}${t.number}`}>
-                  <StateDot tone="warning" />
-                  <a href={`?tache=${t.projectId}-${t.number}`}>
-                    {m.desk_away_tried({ project: t.project, title: t.title ?? `#${t.number}` })}
-                  </a>
-                </li>
-              ))}
-              {d.away.handedBack.map((t) => (
-                <li key={`h${t.projectId}${t.number}`}>
-                  <StateDot tone="failing" />
-                  <a href={`/decide?tache=${t.projectId}-${t.number}`}>
-                    {m.desk_away_back({ project: t.project, title: t.title ?? `#${t.number}` })}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+          </span>
+          <a className="link small" href="/usage">
+            {m.desk_month_detail()}
+          </a>
+        </div>
       </div>
+
+      <section className="desk-section" aria-labelledby="desk-decide">
+        <header className="desk-head">
+          <h2 id="desk-decide">{m.nav_decide()}</h2>
+          <span className="figures mute">{d.decisions.length}</span>
+          {d.decisions.length > 0 && (
+            <a className="link small" href="/decide">
+              {m.desk_see_all({ count: String(d.decisions.length) })}
+            </a>
+          )}
+        </header>
+        {d.decisions.length === 0 ? (
+          <p className="mute small">{m.todo_none()}</p>
+        ) : (
+          <>
+            {compares.map((c) => (
+              <ReleaseCompare
+                key={c.item.id}
+                projectId={c.projectId}
+                projectName={c.item.projectName ?? ''}
+                number={Number(c.item.detail.number ?? 0)}
+                before={c.before}
+                after={c.after}
+                onDone={desk.reload}
+              />
+            ))}
+            {others.length > 0 && (
+              <ul className="asks">
+                {others.map((item) => {
+                  const tool = toolOf(item);
+                  return (
+                    <li key={item.id}>
+                      <span className="ask-mark">
+                        {tool ? <ToolMark name={tool} /> : <StateDot tone={TONE[item.kind]} />}
+                      </span>
+                      <a href={`/decide?d=${encodeURIComponent(item.id)}`}>
+                        {!item.seen && <span className="ui-unseen" title={m.decide_unseen()} />}
+                        {say(item).what}
+                      </a>
+                      <a
+                        className="btn btn-ghost btn-xs"
+                        href={`/decide?d=${encodeURIComponent(item.id)}`}
+                      >
+                        {say(item).action}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </section>
 
       <SignalsCard />
 
-      <section className="panel" id="projects" aria-labelledby="desk-projects">
-        <header className="panel-head">
-          <h2 id="desk-projects">{m.home_projects()}</h2>
-          <a className="link small" href="/new">
-            {m.new_title()}
-          </a>
+      <section className="desk-section" id="projects" aria-labelledby="desk-projects">
+        <header className="desk-head">
+          <h2 id="desk-projects">{m.desk_sites()}</h2>
+          <span className="figures mute">
+            {d.projects.length}
+            {sites.length > 0 && rank(sites[0]!) < 2 ? ` · ${m.desk_sites_first()}` : ''}
+          </span>
+          <div className="segs" role="group" aria-label={m.view_label()}>
+            <button type="button" aria-pressed={view === 'sheet'} onClick={() => choose('sheet')}>
+              {m.view_sheet()}
+            </button>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => choose('list')}>
+              {m.view_list()}
+            </button>
+          </div>
         </header>
         {d.projects.length === 0 ? (
           <p className="mute small">{m.home_no_project()}</p>
+        ) : view === 'sheet' ? (
+          <div className="sheet">
+            {sites.map((p, i) => (
+              <a
+                key={p.id}
+                className={`frame${p.state === 'failing' ? ' frame-failing' : ''}${waitingOn.has(p.id) ? ' frame-waiting' : ''}${p.state === 'idle' ? ' frame-asleep' : ''}`}
+                href={`/projects/${p.id}`}
+              >
+                {waitingOn.has(p.id) && <span className="frame-tag">{m.nav_decide()}</span>}
+                <SitePicture
+                  projectId={p.id}
+                  name={p.name}
+                  available={!!p.picture}
+                  alt={m.picture_site({ name: p.name })}
+                />
+                <span className="frame-meta">
+                  <span className="frame-index">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="frame-name">{p.name}</span>
+                  <span className="frame-when">{ago(p.lastCommitAt)}</span>
+                  <span className="frame-url">{host(p.productionUrl)}</span>
+                  <span className="frame-state">
+                    <StateText tone={p.state as Tone}>{label('state', p.state)}</StateText>
+                  </span>
+                </span>
+              </a>
+            ))}
+          </div>
         ) : (
           <table className="desk-table">
             <thead>
@@ -269,7 +317,7 @@ function Desk() {
               </tr>
             </thead>
             <tbody>
-              {d.projects.map((p) => (
+              {sites.map((p) => (
                 <tr key={p.id}>
                   <td>
                     <a className="desk-project" href={`/projects/${p.id}`}>
@@ -290,8 +338,8 @@ function Desk() {
       </section>
 
       {d.activity.length > 0 && (
-        <section className="panel" aria-labelledby="desk-activity">
-          <header className="panel-head">
+        <section className="desk-section" aria-labelledby="desk-activity">
+          <header className="desk-head">
             <h2 id="desk-activity">{m.desk_activity()}</h2>
             <a className="link small" href="/journal">
               {m.nav_journal()}
@@ -300,7 +348,9 @@ function Desk() {
           <ul className="activity">
             {d.activity.map((j) => (
               <li key={j.id}>
-                <span className="figures">{ago(j.createdAt)}</span>
+                <span className="figures">
+                  {sameDay(j.createdAt) ? hour(j.createdAt) : ago(j.createdAt)}
+                </span>
                 <span>
                   {label('action', j.action)}
                   {j.project && <span className="mute"> · {j.project}</span>}
@@ -311,51 +361,5 @@ function Desk() {
         </section>
       )}
     </>
-  );
-}
-
-/**
- * « Pour que ça avance sans toi » (085): a sandbox for the agent, a window, the tools. Each line
- * says what is set or where to set it; the card leaves once all three are there.
- */
-function Autonomy({ a }: Readonly<{ a: { sandbox: boolean; window: boolean; tools: number } }>) {
-  const rows = [
-    {
-      done: a.sandbox,
-      title: m.autonomy_sandbox(),
-      todo: m.autonomy_sandbox_todo(),
-      href: '/servers',
-    },
-    {
-      done: a.window,
-      title: m.autonomy_window(),
-      todo: m.autonomy_window_todo(),
-      href: '/windows',
-    },
-    {
-      done: a.tools > 0,
-      title: m.autonomy_tools({ count: String(a.tools) }),
-      todo: m.autonomy_tools_todo(),
-      href: '/connections',
-    },
-  ];
-  if (rows.every((r) => r.done)) return null;
-  return (
-    <section className="card autonomy" aria-labelledby="autonomy-title">
-      <h2 id="autonomy-title">{m.autonomy_title()}</h2>
-      <p className="small soft">{m.autonomy_body()}</p>
-      <ul>
-        {rows.map((r) => (
-          <li key={r.href}>
-            <StateText tone={r.done ? 'healthy' : 'idle'}>{r.done ? r.title : r.todo}</StateText>
-            {!r.done && (
-              <a className="btn btn-ghost btn-xs" href={r.href}>
-                {m.autonomy_set()}
-              </a>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

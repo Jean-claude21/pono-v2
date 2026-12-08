@@ -56,11 +56,8 @@ export function IconButton({
 }
 
 export function StateDot({ tone }: Readonly<{ tone: Tone }>) {
-  return tone === 'active' ? (
-    <span className="ui-spin" aria-hidden="true" />
-  ) : (
-    <span className="ui-dot" data-state={tone} aria-hidden="true" />
-  );
+  // 093: every state is a square; « active » breathes instead of spinning.
+  return <span className="ui-dot" data-state={tone} aria-hidden="true" />;
 }
 
 export function StateText({ tone, children }: Readonly<{ tone: Tone; children: ReactNode }>) {

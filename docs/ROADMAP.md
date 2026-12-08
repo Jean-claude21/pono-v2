@@ -262,13 +262,15 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | G · Entrée et chats       | 085 à 087 | 085 fait : dépôts compris, import multiple, choix des dépôts sur GitHub, « Pour que ça avance sans toi » (D-091 ; preuve chronométrée en attente) ; 086 fait (cartes, D-092 ; tours réels en attente) ; 087 fait : mise en ligne depuis un chat, coupée par défaut (D-093). Phase G terminée                                                                                                                                                                                                                                |
 | H · Finition et preuve    | 088 à 090 | 088 fait : journal avec l’origine et filtres, réglages en sections, consommation en trois lignes (D-094) ; 089 fait : menaces écrites avec leurs preuves, injection par ticket corrigée, architecture expliquée (D-095) ; 090 fait : mesures de la semaine, page publique à jour, /health sans base (D-096 ; tour réel après la mise en production)                                                                                                                                                                         |
 
-## Après le vrai test (091 à 093)
+## Après le vrai test (091 à 095)
 
 > Décidé le 2026-12-08 après le vrai test de la console (D-097). Même cycle : une spec, une
 > branche, une PR vers `staging`.
 
-| Spec | But                                                          | État         |
-| ---- | ------------------------------------------------------------ | ------------ |
-| 091  | Corriger ce que le vrai test a cassé                         | fait (D-097) |
-| 092  | Outils et usages libres, avec consigne ; vrais logos         | fait (D-098) |
-| 093  | Design system : composants forts, images, Réglages regroupés | à faire      |
+| Spec | But                                                           | État         |
+| ---- | ------------------------------------------------------------- | ------------ |
+| 091  | Corriger ce que le vrai test a cassé                          | fait (D-097) |
+| 092  | Outils et usages libres, avec consigne ; vrais logos          | fait (D-098) |
+| 093  | Planche-contact : système visuel, captures, Bureau en images  | fait (D-099) |
+| 094  | À décider sur deux colonnes, remarque à l'agent, zone changée | à faire      |
+| 095  | Projet en versions, revenir, Premier jour, Planning, quota    | à faire      |

@@ -1862,3 +1862,20 @@ ligne qui l'attend.
   de tâche et `get_capabilities`. Elle tient sur une ligne et n'ouvre jamais de section.
 - **Un outil se reconnaît à son logo** : marques de Simple Icons (CC0) et celles déjà en place ;
   sinon l'initiale sur sa teinte. Le nom s'écrit comme la marque l'écrit.
+
+## D-099 — La planche-contact : système visuel et Bureau en images (093)
+
+**Tranché le 2026-12-08.**
+
+- **Rien de rond** : rayon 0 partout, états en carrés de 8 px toujours suivis d'un mot ; ce qui
+  tourne respire au lieu de tourner.
+- **Une couleur de marquage**, l'orange : ce qui attend la personne et l'action principale d'un
+  écran, rien d'autre. `#F2500B` pour les traits, `#C2410C` pour les boutons (texte blanc, 5,2:1),
+  `#FF6A26` en sombre (texte noir). Le bleu de 064 est remplacé.
+- **Un site se montre en image** : la capture que l'hébergeur prend lui-même, gardée par adresse,
+  relayée par Pono depuis les seuls hôtes que l'adaptateur déclare. Le navigateur ne parle jamais
+  au CDN de l'hébergeur. Sans capture, l'initiale du projet sur sa teinte garde la place.
+- **Une mise en ligne se décide en regardant** : en ligne et brouillon côte à côte, validés ou
+  refusés sur place.
+- **Chaque chiffre du Bureau dit sa source** (mesuré, estimé, déclaré) ; plus de tuiles.
+- Mots de la personne : En ligne, Brouillon, Revenir ; la suite (094, 095) les étend partout.

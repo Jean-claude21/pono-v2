@@ -1,7 +1,8 @@
 /* Pono — design system (D-011, renewed by D-075 on 2026-12-07).
    Single source: the console (`apps/web`) and the public page import this file.
    Warm greys, Geist and Geist Mono, horizontal hairlines, tabular figures, the verdict banner.
-   One action colour (--accent), changed in one line; state colours only say how a thing is doing.
+   One action colour (--accent, the marker orange since 093), changed in one line; state colours
+   only say how a thing is doing. Square corners everywhere (093, D-099).
    Light, dark, or the computer's choice (D-022). */
 
 @font-face { font-family: "Geist"; src: url("fonts/geist-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -12,36 +13,36 @@
 
 :root {
   color-scheme: light;
-  --canvas: #fbfaf8;
-  --canvas-alt: #f4f3f0;
+  --canvas: #f2f2ef;
+  --canvas-alt: #eaeae6;
   --paper: #ffffff;
-  --paper-2: #f6f5f2;
-  --surface-3: #eeede9;
-  --track: #eeede9;
-  --ink: #1d1c1a;
-  --ink-soft: #4f4c46;
-  --ink-mute: #6b6760;
-  --hairline: #e7e5e0;
-  --hairline-strong: #d8d5ce;
+  --paper-2: #f7f7f5;
+  --surface-3: #ecece8;
+  --track: #e1e1dc;
+  --ink: #121211;
+  --ink-soft: #45453f;
+  --ink-mute: #5b5b56;
+  --hairline: #e1e1dc;
+  --hairline-strong: #c9c9c3;
 
   /* The one action colour: primary buttons, selection, counters. Change it here only. */
-  --accent: #4553cf;
-  --accent-hover: #3a47b8;
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
   --on-accent: #ffffff;
-  --accent-soft: rgb(69 83 207 / 9%);
+  --accent-soft: rgb(242 80 11 / 9%);
 
   /* States: colour only says how something is doing. "Active" is teal, never the accent. */
-  --healthy: #24774c;
-  --active: #1b7487;
-  --warning: #93600c;
-  --failing: #b23a2e;
-  --idle: #8a867e;
-  --wash-failing: rgb(178 58 46 / 7%);
-  --wash-healthy: rgb(36 119 76 / 7%);
-  --wash-warning: rgb(147 96 12 / 9%);
-  --wash-active: rgb(27 116 135 / 8%);
+  --healthy: #12813d;
+  --active: #c2410c;
+  --warning: #c2410c;
+  --failing: #cf1a1f;
+  --idle: #7a7a74;
+  --wash-failing: rgb(207 26 31 / 7%);
+  --wash-healthy: rgb(18 129 61 / 7%);
+  --wash-warning: rgb(242 80 11 / 8%);
+  --wash-active: rgb(242 80 11 / 8%);
 
-  --shadow-card: 0 1px 2px rgb(28 25 20 / 4%);
+  --shadow-card: none;
   --shadow-float: 0 12px 32px -8px rgb(28 25 20 / 18%), 0 2px 6px -2px rgb(28 25 20 / 6%);
   --shadow-dialog: 0 24px 60px rgb(28 25 20 / 22%);
   --shadow-proof: 0 24px 60px rgb(21 23 26 / 10%);
@@ -51,7 +52,9 @@
   --sans: "Geist", system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
 
-  --r-sm: 6px; --r: 8px; --r-lg: 10px; --r-full: 999px;
+  /* 093: the contact sheet. Square corners everywhere (D-099); the marker draws what waits. */
+  --r-sm: 0; --r: 0; --r-lg: 0; --r-full: 0;
+  --mark: #f2500b;
   --gutter: 28px;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --dur: 150ms;
@@ -62,32 +65,33 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #19191a;
-  --canvas-alt: #141414;
-  --paper: #1e1e1f;
-  --paper-2: #252526;
-  --surface-3: #2e2e2f;
-  --track: #2e2e2f;
-  --ink: #ecebe7;
-  --ink-soft: #bdbab3;
-  --ink-mute: #a29f98;
-  --hairline: #2d2c2b;
-  --hairline-strong: #3c3b39;
+  --mark: #ff6a26;
+  --canvas: #0b0b0a;
+  --canvas-alt: #121211;
+  --paper: #151514;
+  --paper-2: #1b1b19;
+  --surface-3: #242422;
+  --track: #2a2a27;
+  --ink: #efefe9;
+  --ink-soft: #c4c4bd;
+  --ink-mute: #a5a59e;
+  --hairline: #2a2a27;
+  --hairline-strong: #3d3d39;
 
-  --accent: #8d98f2;
-  --accent-hover: #a3acf5;
-  --on-accent: #11131f;
-  --accent-soft: rgb(141 152 242 / 12%);
+  --accent: #ff6a26;
+  --accent-hover: #ff8a52;
+  --on-accent: #121211;
+  --accent-soft: rgb(255 106 38 / 12%);
 
-  --healthy: #5cba86;
-  --active: #5bc0d0;
-  --warning: #d8a443;
-  --failing: #e8806f;
-  --idle: #8f8b84;
-  --wash-failing: rgb(232 128 111 / 11%);
-  --wash-healthy: rgb(92 186 134 / 11%);
-  --wash-warning: rgb(216 164 67 / 11%);
-  --wash-active: rgb(91 192 208 / 11%);
+  --healthy: #3fbf6c;
+  --active: #ff6a26;
+  --warning: #ff6a26;
+  --failing: #ff5a52;
+  --idle: #8a8a84;
+  --wash-failing: rgb(255 90 82 / 11%);
+  --wash-healthy: rgb(63 191 108 / 11%);
+  --wash-warning: rgb(255 106 38 / 11%);
+  --wash-active: rgb(255 106 38 / 11%);
 
   --shadow-card: none;
   --shadow-float: 0 16px 40px -10px rgb(0 0 0 / 60%), 0 0 0 1px var(--hairline-strong);
@@ -98,32 +102,33 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
   color-scheme: dark;
-  --canvas: #19191a;
-  --canvas-alt: #141414;
-  --paper: #1e1e1f;
-  --paper-2: #252526;
-  --surface-3: #2e2e2f;
-  --track: #2e2e2f;
-  --ink: #ecebe7;
-  --ink-soft: #bdbab3;
-  --ink-mute: #a29f98;
-  --hairline: #2d2c2b;
-  --hairline-strong: #3c3b39;
+  --mark: #ff6a26;
+  --canvas: #0b0b0a;
+  --canvas-alt: #121211;
+  --paper: #151514;
+  --paper-2: #1b1b19;
+  --surface-3: #242422;
+  --track: #2a2a27;
+  --ink: #efefe9;
+  --ink-soft: #c4c4bd;
+  --ink-mute: #a5a59e;
+  --hairline: #2a2a27;
+  --hairline-strong: #3d3d39;
 
-  --accent: #8d98f2;
-  --accent-hover: #a3acf5;
-  --on-accent: #11131f;
-  --accent-soft: rgb(141 152 242 / 12%);
+  --accent: #ff6a26;
+  --accent-hover: #ff8a52;
+  --on-accent: #121211;
+  --accent-soft: rgb(255 106 38 / 12%);
 
-  --healthy: #5cba86;
-  --active: #5bc0d0;
-  --warning: #d8a443;
-  --failing: #e8806f;
-  --idle: #8f8b84;
-  --wash-failing: rgb(232 128 111 / 11%);
-  --wash-healthy: rgb(92 186 134 / 11%);
-  --wash-warning: rgb(216 164 67 / 11%);
-  --wash-active: rgb(91 192 208 / 11%);
+  --healthy: #3fbf6c;
+  --active: #ff6a26;
+  --warning: #ff6a26;
+  --failing: #ff5a52;
+  --idle: #8a8a84;
+  --wash-failing: rgb(255 90 82 / 11%);
+  --wash-healthy: rgb(63 191 108 / 11%);
+  --wash-warning: rgb(255 106 38 / 11%);
+  --wash-active: rgb(255 106 38 / 11%);
 
   --shadow-card: none;
   --shadow-float: 0 16px 40px -10px rgb(0 0 0 / 60%), 0 0 0 1px var(--hairline-strong);
@@ -134,6 +139,10 @@
 }
 
 /* ── Base ──────────────────────────────────────────────────────── */
+
+/* 093 (D-099): nothing round. Literal radii in older rules, dots, knobs and avatars included. */
+*, *::before, *::after { border-radius: 0 !important; }
+
 
 * { box-sizing: border-box; }
 html { background: var(--canvas); }

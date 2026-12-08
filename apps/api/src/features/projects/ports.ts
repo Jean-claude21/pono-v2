@@ -234,6 +234,8 @@ export interface HostedSite {
   productionBranch: string | null;
   /** When the provider last deployed it, to choose between two sites of one repository. */
   updatedAt: Date | null;
+  /** 093: a picture of the live site the hosting took itself, when it takes one. */
+  pictureUrl?: string | null;
 }
 
 export interface Deployment {
@@ -243,10 +245,14 @@ export interface Deployment {
   url: string | null;
   commitSha: string | null;
   createdAt: Date;
+  /** 093: a picture of this deployment, when the hosting takes one. */
+  pictureUrl?: string | null;
 }
 
 export interface Hosting {
   readonly id: string;
+  /** 093: hosts the hosting serves its pictures from; Pono relays only those (`*.` = subdomains). */
+  readonly pictureHosts?: readonly string[];
   /** The site built from this repository, or null when none is. */
   findSite(credential: string, repository: Repository): Promise<HostedSite | null>;
   site(credential: string, ref: string): Promise<HostedSite | null>;

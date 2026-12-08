@@ -327,6 +327,8 @@ export interface World {
   usage: Reading[] | null;
   repositories: Repository[];
   sites: Map<string, HostedSite & { repository: string }>;
+  /** 093: how the hosting's picture CDN answers. */
+  fetchPicture?: (url: string, init?: RequestInit) => Promise<Response>;
   deployments: Map<string, Deployment[]>;
   databases: Map<string, string>;
   links: Map<string, 'up' | 'down'>;
@@ -681,6 +683,10 @@ export function testApp(): TestApp {
     serverHost: fakeServerHost(w),
     serverBudgetMicros: 5_000_000,
     serverIdleSeconds: 1800,
+    fetchPicture: ((url: string | URL | Request, init?: RequestInit) =>
+      w.fetchPicture
+        ? w.fetchPicture(String(url), init)
+        : Promise.reject(new Error('No pictures in this test.'))) as typeof fetch,
     outsideFetch: (url, init) =>
       w.outside
         ? w.outside(url, init)

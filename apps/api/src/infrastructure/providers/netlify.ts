@@ -11,6 +11,7 @@ interface SiteAnswer {
   url: string | null;
   ssl_url: string | null;
   updated_at: string | null;
+  screenshot_url?: string | null;
   build_settings?: { repo_url?: string | null; repo_branch?: string | null } | null;
 }
 
@@ -21,6 +22,7 @@ interface DeployAnswer {
   deploy_ssl_url: string | null;
   commit_ref: string | null;
   created_at: string;
+  screenshot_url?: string | null;
 }
 
 const headers = (token: string) => ({ authorization: `Bearer ${token}`, 'user-agent': 'pono' });
@@ -37,6 +39,7 @@ function site(s: SiteAnswer): HostedSite {
     productionUrl: s.ssl_url ?? s.url,
     productionBranch: s.build_settings?.repo_branch ?? null,
     updatedAt: s.updated_at ? new Date(s.updated_at) : null,
+    pictureUrl: s.screenshot_url ?? null,
   };
 }
 
@@ -70,6 +73,8 @@ export function netlifyHosting(
     fields: ['token'],
     keyUrl: 'https://app.netlify.com/user/applications#personal-access-tokens',
     serverDomains: ['api.netlify.com', '*.netlify.app'],
+    // Netlify serves the pictures it takes of sites and deploys from its CloudFront CDN.
+    pictureHosts: ['*.cloudfront.net'],
     keyScopes: 'A personal access token (no expiry, or the longest you accept)',
     ...(app
       ? {
@@ -200,6 +205,7 @@ export function netlifyHosting(
         url: d.deploy_ssl_url,
         commitSha: d.commit_ref,
         createdAt: new Date(d.created_at),
+        pictureUrl: d.screenshot_url ?? null,
       }));
     },
     async rollback(token, ref) {

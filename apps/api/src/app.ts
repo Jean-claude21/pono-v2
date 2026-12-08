@@ -96,6 +96,8 @@ export interface AppDeps {
   /** Services that make one key per project (079). */
   keyMinters?: KeyMinter[];
   outsideFetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
+  /** 093: reads the pictures a hosting takes of sites; the global fetch by default. */
+  fetchPicture?: typeof fetch;
   /** Requests per minute and per caller; tests raise them. */
   rateLimits?: { auth: number; v1: number; mcp: number };
   /** How long a proposal waits for its preview (ms); tests: none. */
