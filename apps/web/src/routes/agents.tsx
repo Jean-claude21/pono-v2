@@ -76,8 +76,7 @@ const CAN: readonly { title: () => string; body: () => string; tools: string }[]
  * give an access, and what an agent may and may never do.
  */
 function Agents() {
-  const data = useApi<{ agents: AgentView[]; chatRelease: boolean }>('/v1/agents');
-  const [busy, setBusy] = useState(false);
+  const data = useApi<{ agents: AgentView[] }>('/v1/agents');
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState<'read' | 'act'>('read');
@@ -109,14 +108,6 @@ function Agents() {
     await api(`/v1/agents/${id}`, { method: 'DELETE' });
     data.reload();
   };
-  // 087: the person lets a chat validate or decline a release; off by default (D-093).
-  const chatRelease = data.result?.ok ? data.result.data.chatRelease : false;
-  const flip = async () => {
-    setBusy(true);
-    await api('/v1/agents/chat-release', { method: 'PUT', body: { on: !chatRelease } });
-    setBusy(false);
-    data.reload();
-  };
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const agents = data.result?.ok ? data.result.data.agents : [];
   const now = Date.now();
@@ -130,30 +121,6 @@ function Agents() {
       </Card>
 
       <RoutineCard />
-
-      {data.result?.ok && (
-        <Card title={m.chat_release_title()} icon="rocket" foot={m.chat_release_foot()}>
-          <ul className="rules-list">
-            <li className="rule-row">
-              <div className="uses-text">
-                <span id="chat-release" className="uses-label">
-                  {m.chat_release_on()}
-                </span>
-                <span className="tiny mute">{m.chat_release_help()}</span>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                className="switch"
-                aria-checked={chatRelease}
-                aria-labelledby="chat-release"
-                disabled={busy}
-                onClick={() => void flip()}
-              />
-            </li>
-          </ul>
-        </Card>
-      )}
 
       <Card
         title={m.agents_linked({ count: String(agents.length) })}

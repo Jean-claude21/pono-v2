@@ -66,7 +66,7 @@ function store(key: string, value: string) {
 }
 
 /** Light, dark or the computer's choice (D-022, 065), kept for the person. */
-function useTheme() {
+export function useTheme() {
   const [theme, setTheme] = useState<Theme>('system');
   useEffect(() => {
     const stored = readStored(THEME_KEY);

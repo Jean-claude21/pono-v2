@@ -138,6 +138,12 @@ describe('loop engine (081)', () => {
     const journal = JSON.stringify(await (await call(t, p.cookie, '/v1/journal')).json());
     expect(journal).toContain('loop.acted');
     expect(journal).toContain('loop.set');
+    // 088: the task it made and its line say which loop did it.
+    const byLoop = (await (await call(t, p.cookie, '/v1/journal?from=loop')).json()).lines;
+    expect(byLoop.map((l: { action: string }) => l.action)).toEqual(
+      expect.arrayContaining(['loop.acted', 'task.added']),
+    );
+    expect(byLoop.every((l: { origin: string }) => l.origin === 'loop:site_down')).toBe(true);
   });
 
   it('refuses to act alone where nothing can be undone, and bounds the thresholds', async () => {

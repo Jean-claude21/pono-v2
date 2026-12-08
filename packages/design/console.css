@@ -2016,3 +2016,11 @@ select.rule-number { width: auto; text-align: left; }
 .signin-guide .how { margin-top: 10px; grid-template-columns: 1fr; gap: 6px; }
 .signin-guide .how li { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; }
 .signin-guide .how li::before { margin: 0; flex: none; }
+
+/* 088: the journal's filters, origin first, then the project. */
+.journal-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.journal-filters select { font: inherit; font-size: 13px; height: 32px; padding: 0 10px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); }
+.three-lines li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.three-lines .three-value { font-variant-numeric: tabular-nums; font-weight: 500; }
+.three-lines + .tiny { margin-top: 12px; }
+.journal-filters > :first-child { max-width: 100%; overflow-x: auto; scrollbar-width: none; }

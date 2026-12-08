@@ -4,7 +4,6 @@ import { SubNav } from '@/features/shell/SubNav';
 import { Shell } from '@/features/shell/Shell';
 import { PageHead } from '@/features/shell/ui';
 import { BaseRules, InstructionsCard, PersonRules, type PolicyEntry } from '@/features/rules/Rules';
-import { SummaryCard } from '@/features/night/Night';
 import { useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -36,7 +35,6 @@ function Rules() {
       />
       <PersonRules criteria={criteria ?? data.result.data.criteria} onChange={setCriteria} />
       <Loops />
-      <SummaryCard />
       <BaseRules base={data.result.data.base} />
     </>
   );

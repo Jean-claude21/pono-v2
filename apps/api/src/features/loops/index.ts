@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { withOrigin } from '../../platform/origin.js';
 import { z } from 'zod';
 import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
 import { withOrganization, type Client } from '../../platform/db.js';
@@ -230,19 +231,23 @@ export async function loopCycle(deps: ProjectsDeps, organizationId: string): Pro
   );
   let made = 0;
   for (const s of due) {
-    const number = await taskFrom(deps, actor, s).catch(() => null);
-    if (number === null) continue;
-    made++;
-    await withOrganization(deps.pool, organizationId, (client) =>
-      record(client, {
-        organizationId,
-        projectId: s.project_id,
-        action: 'loop.acted',
-        actorPerson: actor.personId,
-        channel: 'system',
-        detail: { loop: s.loop.id, signal: s.id, task: number },
-      }),
-    );
+    // 088: what a loop does is journaled under its name.
+    const acted = await withOrigin(`loop:${s.loop.id}`, async () => {
+      const number = await taskFrom(deps, actor, s).catch(() => null);
+      if (number === null) return false;
+      await withOrganization(deps.pool, organizationId, (client) =>
+        record(client, {
+          organizationId,
+          projectId: s.project_id,
+          action: 'loop.acted',
+          actorPerson: actor.personId,
+          channel: 'system',
+          detail: { loop: s.loop.id, signal: s.id, task: number },
+        }),
+      );
+      return true;
+    });
+    if (acted) made++;
   }
   return made;
 }

@@ -78,6 +78,7 @@ import {
 import { readUsage, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { deskView } from '../desk/index.js';
+import { withOrigin } from '../../platform/origin.js';
 import { planningView } from '../planning/index.js';
 import {
   CARD_VIEW_HTML,
@@ -1852,7 +1853,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'decide_release',
     {
       description:
-        "The person's verdict on a release waiting for them (whats_waiting lists it, with its proposal number): approve puts exactly the evaluated version in production, decline refuses it. Only on the person's own words in this conversation (« mets-la en ligne », « refuse »), never on your own initiative, and never for a version you just proposed without asking them. Refused unless the person opened « releasing from a chat » in the console (Assistants); then tell them where. The guards stay the same: a version that changed since its evaluation is refused.",
+        "The person's verdict on a release waiting for them (whats_waiting lists it, with its proposal number): approve puts exactly the evaluated version in production, decline refuses it. Only on the person's own words in this conversation (« mets-la en ligne », « refuse »), never on your own initiative, and never for a version you just proposed without asking them. Refused unless the person opened « releasing from a chat » in the console (Settings → Permissions); then tell them where. The guards stay the same: a version that changed since its evaluation is refused.",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
@@ -2092,7 +2093,8 @@ export function mcpHandler(deps: McpDeps) {
       );
       const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
       await server.connect(transport);
-      return transport.handleRequest(c.req.raw);
+      // 088: what the launched agent does through the gateway is journaled as the agent.
+      return withOrigin('agent', () => transport.handleRequest(c.req.raw));
     }
     const bearer = c.req.header('authorization')?.match(/^Bearer pono_(\S+)$/)?.[1];
     if (!bearer) return mcpUnauthorized(deps.publicUrl);
@@ -2129,6 +2131,7 @@ export function mcpHandler(deps: McpDeps) {
       enableJsonResponse: true,
     });
     await server.connect(transport);
-    return transport.handleRequest(c.req.raw);
+    // 088: every line this request writes names the assistant (« ChatGPT », « Claude »…).
+    return withOrigin(`chat:${agent.name}`, () => transport.handleRequest(c.req.raw));
   };
 }
