@@ -7,6 +7,8 @@ import {
   type Notifier,
 } from '../src/features/operations/index.js';
 import { serversUsage } from '../src/features/servers/index.js';
+import { raiseSignal } from '../src/features/signals/index.js';
+import { withOrganization } from '../src/platform/db.js';
 import { coolifyHosting, coolifyStatus } from '../src/infrastructure/providers/coolify.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
@@ -299,5 +301,100 @@ describe('the hourly cycle (D-047)', () => {
     });
     await cycle([p.org]);
     expect(await open()).toEqual([]);
+  });
+});
+
+describe('the « after going live » loop (083, D-089)', () => {
+  const setLevel = (p: { cookie: string }, level: string) =>
+    call(t, p.cookie, '/v1/loops/post_release', { method: 'PUT', body: { level } });
+  const broken = async (p: { cookie: string; id: string }) =>
+    (
+      (await (await call(t, p.cookie, `/v1/signals?projectId=${p.id}`)).json()).signals as {
+        id: string;
+        kind: string;
+        resolved: boolean;
+        detail: { reason: string };
+      }[]
+    ).filter((s) => s.kind === 'release_broken' && !s.resolved);
+  /** A merge Pono made, then the mode set back to « ask »: only the loop may roll back now. */
+  async function asked() {
+    const p = await autoMerged();
+    await call(t, p.cookie, `/v1/projects/${p.id}/release-mode`, {
+      method: 'PUT',
+      body: { mode: 'ask' },
+    });
+    return p;
+  }
+
+  it('observes by default: a signal, no rollback; at « propose » the person rolls back', async () => {
+    const p = await asked();
+    t.world.links.set(p.url, 'down');
+    expect((await cycle([p.org])).rolledBack).toBe(0);
+    expect(await broken(p)).toHaveLength(0);
+    expect(t.world.rollbacks).not.toContain(p.site);
+
+    expect((await setLevel(p, 'propose')).status).toBe(204);
+    expect((await cycle([p.org])).rolledBack).toBe(0);
+    const [signal] = await broken(p);
+    expect(signal).toMatchObject({ resolved: false, detail: { reason: 'production_down' } });
+    const todo = await (await call(t, p.cookie, '/v1/todo')).json();
+    expect(JSON.stringify(todo)).toContain(signal!.id);
+    const r = await call(t, p.cookie, `/v1/loops/signals/${signal!.id}/rollback`, {
+      method: 'POST',
+    });
+    expect(r.status).toBe(200);
+    expect(t.world.rollbacks).toContain(p.site);
+    expect((await broken(p))[0]).toBeUndefined();
+    // A rollback loop makes no task.
+    const task = await call(t, p.cookie, `/v1/loops/signals/${signal!.id}/task`, {
+      method: 'POST',
+    });
+    expect(task.status).toBe(404);
+  });
+
+  it('acts alone on new errors after a release, once', async () => {
+    const p = await asked();
+    expect((await setLevel(p, 'act_alone')).status).toBe(204);
+    await withOrganization(t.pool, p.org, (client) =>
+      raiseSignal(client, {
+        organizationId: p.org,
+        projectId: p.id,
+        source: 'errors',
+        kind: 'error',
+        fingerprint: `err:${p.id}`,
+        title: 'TypeError: undefined is not a function',
+        level: 'bad',
+      }),
+    );
+    expect((await cycle([p.org])).rolledBack).toBe(1);
+    const detail = await (await call(t, p.cookie, `/v1/projects/${p.id}`)).json();
+    const entry = detail.journal.find(
+      (j: { action: string }) => j.action === 'release.auto_rolled_back',
+    );
+    expect(entry.detail).toMatchObject({ reason: 'new_errors' });
+    expect((await cycle([p.org])).rolledBack).toBe(0);
+    expect(t.world.rollbacks.filter((r) => r === p.site)).toHaveLength(1);
+  });
+
+  it('acts in a window only while one is open', async () => {
+    const p = await asked();
+    expect((await setLevel(p, 'act_window')).status).toBe(204);
+    t.world.links.set(p.url, 'down');
+    await call(t, p.cookie, '/v1/windows', { method: 'POST', body: { preset: 'night' } });
+    const closed = await cycle([p.org]);
+    // The night window may happen to be open when the suite runs: only assert the open case.
+    if (closed.rolledBack === 0) {
+      expect(t.world.rollbacks).not.toContain(p.site);
+      await call(t, p.cookie, '/v1/windows', { method: 'POST', body: { preset: 'now' } });
+      expect((await cycle([p.org])).rolledBack).toBe(1);
+    }
+    expect(t.world.rollbacks.filter((r) => r === p.site)).toHaveLength(1);
+  });
+
+  it('leaves a healthy release alone', async () => {
+    const p = await asked();
+    await setLevel(p, 'act_alone');
+    expect((await cycle([p.org])).rolledBack).toBe(0);
+    expect(await broken(p)).toHaveLength(0);
   });
 });

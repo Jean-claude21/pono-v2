@@ -6,6 +6,7 @@ import { AppError } from '../../platform/errors.js';
 import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/index.js';
 import type { SignalKind } from '../signals/index.js';
+import { rollbackProduction } from '../releases/index.js';
 import { addTask } from '../tasks/index.js';
 
 /**
@@ -27,6 +28,8 @@ export interface Loop {
   trigger: 'hourly' | 'daily' | 'webhook';
   /** Its own threshold, when the person may move it. */
   threshold?: { unit: 'percent' | 'count'; default: number; min: number; max: number };
+  /** What acting means: a repair task, or putting the previous version back online (083). */
+  action: 'task' | 'rollback';
   /** « Act alone » is offered only when what the loop does can be undone (083: a rollback). */
   reversible: boolean;
   /** What « done » means for the task it makes, written in the task. */
@@ -39,6 +42,7 @@ export const LOOPS: readonly Loop[] = [
     kinds: ['uptime'],
     source: 'hosting',
     trigger: 'hourly',
+    action: 'task',
     reversible: false,
     criteria: ['Production answers again at its address'],
   },
@@ -47,6 +51,7 @@ export const LOOPS: readonly Loop[] = [
     kinds: ['deploy_failed'],
     source: 'hosting',
     trigger: 'hourly',
+    action: 'task',
     reversible: false,
     criteria: ['The production build succeeds again'],
   },
@@ -55,6 +60,7 @@ export const LOOPS: readonly Loop[] = [
     kinds: ['dependency'],
     source: 'code_host',
     trigger: 'daily',
+    action: 'task',
     reversible: false,
     criteria: ['The vulnerable package is updated or removed', 'The checks are green'],
   },
@@ -64,6 +70,7 @@ export const LOOPS: readonly Loop[] = [
     source: 'analytics',
     trigger: 'daily',
     threshold: { unit: 'percent', default: 40, min: 10, max: 95 },
+    action: 'task',
     reversible: false,
     criteria: ['The cause of the drop is found and written in the task'],
   },
@@ -73,6 +80,7 @@ export const LOOPS: readonly Loop[] = [
     source: 'errors',
     trigger: 'webhook',
     threshold: { unit: 'count', default: 1, min: 1, max: 1000 },
+    action: 'task',
     reversible: false,
     criteria: ['The error no longer happens', 'A test covers it'],
   },
@@ -81,8 +89,20 @@ export const LOOPS: readonly Loop[] = [
     kinds: ['ci_failed'],
     source: 'code_host',
     trigger: 'webhook',
+    action: 'task',
     reversible: false,
     criteria: ['The workflow passes again on the default branch'],
+  },
+  {
+    // 083: in the hour after a merge, production down or new errors; the answer is a rollback,
+    // which a later release undoes, so this loop alone may act without asking.
+    id: 'post_release',
+    kinds: ['release_broken'],
+    source: 'hosting',
+    trigger: 'hourly',
+    action: 'rollback',
+    reversible: true,
+    criteria: ['The previous version is back online', 'The cause is fixed in a new release'],
   },
 ];
 
@@ -136,7 +156,10 @@ async function actionable(
   level: LoopLevel,
 ): Promise<(OpenSignal & { loop: Loop })[]> {
   const settings = await loopSettings(client);
-  const kinds = LOOPS.filter((l) => settings.get(l.id)?.level === level).flatMap((l) => l.kinds);
+  // Above « propose », only the task loops act here; the rollback loop acts in the releases (083).
+  const kinds = LOOPS.filter(
+    (l) => settings.get(l.id)?.level === level && (level === 'propose' || l.action === 'task'),
+  ).flatMap((l) => l.kinds);
   if (!kinds.length) return [];
   const { rows } = await client.query<OpenSignal>(
     `SELECT s.id, s.project_id, p.name, s.kind, s.title, s.occurrences, s.detail
@@ -165,10 +188,12 @@ export async function loopProposals(client: Client) {
   return (await actionable(client, 'propose')).map((s) => ({
     signal: s.id,
     loop: s.loop.id,
+    action: s.loop.action,
     projectId: s.project_id,
     projectName: s.name,
     title: bare(s.title, s.name),
     occurrences: s.occurrences,
+    release: typeof s.detail.release === 'number' ? s.detail.release : null,
   }));
 }
 
@@ -226,6 +251,7 @@ export interface LoopView {
   id: string;
   source: Loop['source'];
   trigger: Loop['trigger'];
+  action: Loop['action'];
   level: LoopLevel;
   threshold: { value: number; unit: 'percent' | 'count'; min: number; max: number } | null;
   reversible: boolean;
@@ -246,6 +272,7 @@ export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopV
         id: l.id,
         source: l.source,
         trigger: l.trigger,
+        action: l.action,
         level: s.level,
         threshold: l.threshold
           ? {
@@ -328,33 +355,48 @@ const levelInput = z.object({
 
 /** `/v1/loops`: the cards, their levels, and the person's answer to a proposal. */
 export function loopRoutes(deps: ProjectsDeps): Hono<AppEnv> {
-  return new Hono<AppEnv>()
-    .get('/loops', async (c) => c.json({ loops: await listLoops(deps, c.var.actor) }))
-    .put('/loops/:id', async (c) => {
-      const body = levelInput.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) throw new AppError('request.invalid', 400, 'Expected a level.');
-      await setLoop(deps, c.var.actor, c.req.param('id'), body.data);
-      return c.body(null, 204);
-    })
-    .post('/loops/signals/:id/task', async (c) => {
-      personOnly(c.var.actor);
-      const s = await openSignal(deps, c.var.actor, c.req.param('id'));
-      return c.json({ number: await taskFrom(deps, c.var.actor, s) }, 201);
-    })
-    .post('/loops/signals/:id/dismiss', async (c) => {
-      personOnly(c.var.actor);
-      const s = await openSignal(deps, c.var.actor, c.req.param('id'));
-      await withOrganization(deps.pool, c.var.actor.organizationId, async (client) => {
-        await client.query('UPDATE signals SET resolved_at = now() WHERE id = $1', [s.id]);
-        await record(client, {
-          organizationId: c.var.actor.organizationId,
-          projectId: s.project_id,
-          action: 'loop.dismissed',
-          actorPerson: c.var.actor.personId,
-          channel: c.var.actor.channel,
-          detail: { loop: s.loop.id, signal: s.id },
+  return (
+    new Hono<AppEnv>()
+      .get('/loops', async (c) => c.json({ loops: await listLoops(deps, c.var.actor) }))
+      .put('/loops/:id', async (c) => {
+        const body = levelInput.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) throw new AppError('request.invalid', 400, 'Expected a level.');
+        await setLoop(deps, c.var.actor, c.req.param('id'), body.data);
+        return c.body(null, 204);
+      })
+      .post('/loops/signals/:id/task', async (c) => {
+        personOnly(c.var.actor);
+        const s = await openSignal(deps, c.var.actor, c.req.param('id'));
+        if (s.loop.action !== 'task')
+          throw new AppError('loops.wrong_action', 409, 'This loop rolls back; it makes no task.');
+        return c.json({ number: await taskFrom(deps, c.var.actor, s) }, 201);
+      })
+      // 083: the person answers « roll back » to the « after » loop's proposal.
+      .post('/loops/signals/:id/rollback', async (c) => {
+        const s = await openSignal(deps, c.var.actor, c.req.param('id'));
+        if (s.loop.action !== 'rollback')
+          throw new AppError(
+            'loops.wrong_action',
+            409,
+            'This loop makes a task; it rolls nothing back.',
+          );
+        return c.json(await rollbackProduction(deps, c.var.actor, s.project_id));
+      })
+      .post('/loops/signals/:id/dismiss', async (c) => {
+        personOnly(c.var.actor);
+        const s = await openSignal(deps, c.var.actor, c.req.param('id'));
+        await withOrganization(deps.pool, c.var.actor.organizationId, async (client) => {
+          await client.query('UPDATE signals SET resolved_at = now() WHERE id = $1', [s.id]);
+          await record(client, {
+            organizationId: c.var.actor.organizationId,
+            projectId: s.project_id,
+            action: 'loop.dismissed',
+            actorPerson: c.var.actor.personId,
+            channel: c.var.actor.channel,
+            detail: { loop: s.loop.id, signal: s.id },
+          });
         });
-      });
-      return c.body(null, 204);
-    });
+        return c.body(null, 204);
+      })
+  );
 }

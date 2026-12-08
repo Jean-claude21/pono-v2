@@ -1769,5 +1769,13 @@
   "incidents_again": "Rebrancher",
   "incidents_connected": "GitHub préviendra Pono",
   "incidents_loops": "Régler les boucles",
-  "action_incidents_hook_set": "Incidents GitHub branchés"
+  "action_incidents_hook_set": "Incidents GitHub branchés",
+  "loop_when_post_release": "Dans l'heure après une mise en ligne, si la production ne répond plus ou si de nouvelles erreurs arrivent",
+  "loop_then_propose_rollback": "Pono te propose de revenir à la version précédente, dans À décider.",
+  "loop_then_act_window_rollback": "Pono revient à la version précédente si un créneau est ouvert.",
+  "loop_then_act_alone_rollback": "Pono revient seul à la version précédente, une fois, et te le dit.",
+  "todo_loop_rollback": "{project} : la mise en ligne n° {number} a cassé la production",
+  "todo_action_roll_back": "Revenir à la version précédente",
+  "decide_why_loop_rollback": "Dans l'heure après cette mise en ligne, la production a cessé de répondre ou de nouvelles erreurs sont arrivées. Revenir remet la version d'avant en ligne ; la suivante l'annulera.",
+  "decide_loop_rolled_back": "Version précédente remise en ligne"
 }

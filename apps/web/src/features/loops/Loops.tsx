@@ -12,6 +12,7 @@ interface LoopView {
   id: string;
   level: Level;
   threshold: { value: number; unit: 'percent' | 'count'; min: number; max: number } | null;
+  action: 'task' | 'rollback';
   reversible: boolean;
   open: number;
 }
@@ -24,6 +25,7 @@ const WHEN: Record<string, (n: string) => string> = {
   visits_drop: (n) => m.loop_when_visits_drop({ n }),
   error: (n) => m.loop_when_error({ n }),
   ci_failed: () => m.loop_when_ci_failed(),
+  post_release: () => m.loop_when_post_release(),
 };
 
 const THEN: Record<Level, () => string> = {
@@ -31,6 +33,14 @@ const THEN: Record<Level, () => string> = {
   propose: m.loop_then_propose,
   act_window: m.loop_then_act_window,
   act_alone: m.loop_then_act_alone,
+};
+
+/** The same levels for the loop whose answer is a rollback (083), not a task. */
+const THEN_ROLLBACK: Record<Level, () => string> = {
+  observe: m.loop_then_observe,
+  propose: m.loop_then_propose_rollback,
+  act_window: m.loop_then_act_window_rollback,
+  act_alone: m.loop_then_act_alone_rollback,
 };
 
 /**
@@ -73,7 +83,7 @@ function LoopRow({ loop, onChange }: Readonly<{ loop: LoopView; onChange: () => 
       <p className="loop-sentence">
         {WHEN[loop.id]?.(threshold || String(loop.threshold?.value ?? '')) ?? loop.id}
         {', '}
-        <strong>{THEN[loop.level]()}</strong>
+        <strong>{(loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}</strong>
       </p>
       <div className="loop-controls">
         <Segments<Level>

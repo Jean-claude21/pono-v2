@@ -1769,5 +1769,13 @@
   "incidents_again": "Connect again",
   "incidents_connected": "GitHub will tell Pono",
   "incidents_loops": "Set the loops",
-  "action_incidents_hook_set": "GitHub incidents connected"
+  "action_incidents_hook_set": "GitHub incidents connected",
+  "loop_when_post_release": "In the hour after a release, if production stops answering or new errors arrive",
+  "loop_then_propose_rollback": "Pono offers to go back to the previous version, in To decide.",
+  "loop_then_act_window_rollback": "Pono goes back to the previous version if a window is open.",
+  "loop_then_act_alone_rollback": "Pono goes back to the previous version on its own, once, and tells you.",
+  "todo_loop_rollback": "{project}: release #{number} broke production",
+  "todo_action_roll_back": "Go back to the previous version",
+  "decide_why_loop_rollback": "In the hour after this release, production stopped answering or new errors arrived. Going back puts the previous version online; the next release undoes it.",
+  "decide_loop_rolled_back": "Previous version back online"
 }
