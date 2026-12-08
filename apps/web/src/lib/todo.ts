@@ -157,3 +157,13 @@ export function say(item: TodoItem): { what: string; action: string } {
       };
   }
 }
+
+/** The tool a decision is about, when it names one (a key, a service): its mark leads the row. */
+export function toolOf(item: TodoItem): string | null {
+  const d = item.detail;
+  const v = d.provider ?? d.service ?? d.tool ?? null;
+  if (typeof v === 'string' && v) return v;
+  // A missing key names its variable: « RESEND_API_KEY » is Resend's.
+  const variable = typeof d.example === 'string' ? d.example.match(/^([A-Z0-9]+)_/u)?.[1] : null;
+  return variable ? variable.toLowerCase() : null;
+}

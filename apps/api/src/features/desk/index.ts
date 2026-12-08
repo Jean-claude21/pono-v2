@@ -78,22 +78,6 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
       title: r.title,
       startedAt: r.started_at.toISOString(),
     }));
-    // 093: for each release that waits, the live deployment and the preview, as pictures.
-    const compares: { projectId: string; before: string | null; after: string | null }[] = [];
-    for (const projectId of new Set(
-      waiting.filter((w) => w.kind === 'release_waiting' && w.projectId).map((w) => w.projectId!),
-    )) {
-      const pick = async (environment: 'production' | 'preview') =>
-        (
-          await client.query<{ external_id: string }>(
-            `SELECT external_id FROM deployments
-              WHERE project_id = $1 AND environment = $2 AND status = 'succeeded' AND picture_url IS NOT NULL
-              ORDER BY created_at DESC LIMIT 1`,
-            [projectId, environment],
-          )
-        ).rows[0]?.external_id ?? null;
-      compares.push({ projectId, before: await pick('production'), after: await pick('preview') });
-    }
     return {
       projects,
       activity,
@@ -102,7 +86,6 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
       minutes,
       autonomy,
       running,
-      compares,
     };
   });
   return { decisions: waiting, ...rest };

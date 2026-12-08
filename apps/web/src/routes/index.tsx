@@ -10,7 +10,7 @@ import { Start } from '@/features/start/Start';
 import { PageHead } from '@/features/shell/ui';
 import { api, useApi, type ConnectionView } from '@/lib/api';
 import { ago, hour, label, money } from '@/lib/labels';
-import { say, TONE, type TodoItem } from '@/lib/todo';
+import { say, toolOf, TONE, type TodoItem } from '@/lib/todo';
 import * as m from '@/paraglide/messages.js';
 import { ProjectMark, StateDot, StateText, type Tone } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
@@ -68,7 +68,6 @@ interface DeskView {
     startedAt: string;
   }[];
   /** 093: for each release that waits, the live deployment and the draft, as pictures. */
-  compares?: { projectId: string; before: string | null; after: string | null }[];
 }
 const DECISIONS_SHOWN = 5;
 
@@ -85,16 +84,6 @@ function host(url: string | null): string {
   } catch {
     return url;
   }
-}
-
-/** The tool a decision is about, when it names one (a key, a service): its mark leads the row. */
-function toolOf(item: TodoItem): string | null {
-  const d = item.detail;
-  const v = d.provider ?? d.service ?? d.tool ?? null;
-  if (typeof v === 'string' && v) return v;
-  // A missing key names its variable: « RESEND_API_KEY » is Resend's.
-  const variable = typeof d.example === 'string' ? d.example.match(/^([A-Z0-9]+)_/u)?.[1] : null;
-  return variable ? variable.toLowerCase() : null;
 }
 
 /**
@@ -133,12 +122,19 @@ function Desk() {
       : d.decisions.length > 0
         ? m.desk_verdict_waiting({ count: String(d.decisions.length) })
         : m.desk_verdict_calm();
-  const compares = (d.compares ?? []).flatMap((c) => {
-    const item = d.decisions.find(
-      (x) => x.kind === 'release_waiting' && x.projectId === c.projectId,
-    );
-    return item ? [{ ...c, item }] : [];
-  });
+  // 094: a waiting release carries its two pictures; it shows as a comparison, not a row.
+  const compares = d.decisions.flatMap((item) =>
+    item.kind === 'release_waiting' && item.projectId
+      ? [
+          {
+            item,
+            projectId: item.projectId,
+            before: typeof item.detail.before === 'string' ? item.detail.before : null,
+            after: typeof item.detail.after === 'string' ? item.detail.after : null,
+          },
+        ]
+      : [],
+  );
   const compared = new Set(compares.map((c) => c.item.id));
   const others = d.decisions.filter((x) => !compared.has(x.id)).slice(0, DECISIONS_SHOWN);
   const waitingOn = new Set(d.decisions.map((x) => x.projectId).filter(Boolean));

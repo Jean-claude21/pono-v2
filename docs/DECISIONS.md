@@ -1879,3 +1879,22 @@ ligne qui l'attend.
   refusés sur place.
 - **Chaque chiffre du Bureau dit sa source** (mesuré, estimé, déclaré) ; plus de tuiles.
 - Mots de la personne : En ligne, Brouillon, Revenir ; la suite (094, 095) les étend partout.
+
+## D-100 — Une mise en ligne se refuse avec une remarque, et ce qui change se voit (094)
+
+**Tranché le 2026-12-08.**
+
+- **La zone changée se calcule dans le navigateur**, en comparant les deux captures déjà relayées
+  par Pono : une grille de 32 × 20 cases, la couleur moyenne de chacune, un écart au-delà de 10
+  marque la case. Les rangées voisines forment une zone ; deux changements éloignés restent deux
+  zones. Rien n'est envoyé ni gardé côté serveur.
+- **Le badge de l'hébergeur ne compte pas** : une zone qui tient dans le coin bas-droit est le
+  badge que certaines versions portent et d'autres non.
+- **La zone se dit aussi en mots** (« en haut », « au milieu », « en bas ») : l'encadré est
+  décoratif, la phrase porte l'information.
+- **Refuser ouvre une remarque**, préremplie avec l'endroit qui change. Elle est gardée avec la
+  mise en ligne (500 caractères au plus), écrite au journal, posée sur l'état du commit chez
+  l'hébergeur de code (140 caractères), et rendue à l'agent par `list_releases` (`declineNote`).
+  `decide_release` accepte la même remarque depuis un chat. Sans remarque, le refus reste possible.
+- **À décider montre la mise en ligne en images** comme le Bureau ; chaque ligne commence par la
+  capture du brouillon, ou par la marque de l'outil en cause, sinon son état.

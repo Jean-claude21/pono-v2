@@ -81,8 +81,17 @@ export async function todo(
         number: number;
         status: string;
         live: string | null;
+        before: string | null;
+        after: string | null;
       }>(
-        `SELECT DISTINCT ON (r.project_id, r.number) r.project_id, p.name, r.number, r.status, r.live
+        // 094: a release that waits carries the live deployment and the preview, as pictures.
+        `SELECT DISTINCT ON (r.project_id, r.number) r.project_id, p.name, r.number, r.status, r.live,
+           (SELECT external_id FROM deployments d WHERE d.project_id = r.project_id
+              AND d.environment = 'production' AND d.status = 'succeeded' AND d.picture_url IS NOT NULL
+              ORDER BY d.created_at DESC LIMIT 1) AS before,
+           (SELECT external_id FROM deployments d WHERE d.project_id = r.project_id
+              AND d.environment = 'preview' AND d.status = 'succeeded' AND d.picture_url IS NOT NULL
+              ORDER BY d.created_at DESC LIMIT 1) AS after
          FROM releases r JOIN projects p ON p.id = r.project_id
          WHERE (r.status = 'waiting' OR r.live = 'not_live')
          ORDER BY r.project_id, r.number, r.created_at DESC`,
@@ -93,7 +102,10 @@ export async function todo(
         kind: r.status === 'waiting' ? 'release_waiting' : 'release_not_live',
         projectId: r.project_id,
         projectName: r.name,
-        detail: { number: r.number },
+        detail:
+          r.status === 'waiting'
+            ? { number: r.number, before: r.before, after: r.after }
+            : { number: r.number },
         href: `/projects/${r.project_id}#releases`,
       });
 
