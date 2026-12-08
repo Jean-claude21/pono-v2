@@ -16,6 +16,9 @@ import {
 } from '../src/features/devloop/agent.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
+/** A made-up long-lived token, shaped like `claude setup-token`'s. */
+const TOKEN = `sk-ant-oat01-${'A1b2_C3d4-'.repeat(8)}`;
+
 /** What the agents printed on a real server (2026-12-03), codes and states replaced. */
 const CLAUDE_OUT = `<<<claude>>>{  "loggedIn": true,  "authMethod": "claude.ai",  "apiProvider": "firstParty"}
 <<<codex>>>
@@ -174,20 +177,19 @@ describe("connecting the person's coding agent, in the console only (063, D-073)
     const p = await project();
     let signedIn = false;
     t.world.shell = (command) => {
-      if (command.includes('claude auth login --claudeai'))
+      if (command.includes('claude setup-token'))
         return { exitCode: 0, stdout: CLAUDE_LOGIN, stderr: '' };
       if (command.includes('> login.in')) {
         signedIn = command.includes("'good-code#state'");
+        // 100: the long-lived token is printed, never left on the sandbox (not signed in there).
         return {
           exitCode: 0,
           stdout: signedIn
-            ? `<<<log>>>\nLogin successful\n${CLAUDE_OUT}`
-            : "<<<log>>>\nLogin failed: That code wasn't accepted.\n<<<claude>>>{}<<<codex>>>\n<<<end>>>",
+            ? `<<<log>>>\nYour OAuth token: ${TOKEN}\nStore this token securely.\n<<<claude>>>{"loggedIn":false}<<<codex>>>\n<<<end>>>`
+            : `<<<log>>>\nLogin failed: That code wasn't accepted.\n<<<claude>>>{}<<<codex>>>\n<<<end>>>`,
           stderr: '',
         };
       }
-      if (command.includes('claude auth status'))
-        return { exitCode: 0, stdout: signedIn ? CLAUDE_OUT : '', stderr: '' };
       return { exitCode: 0, stdout: '', stderr: '' };
     };
 
@@ -217,14 +219,23 @@ describe("connecting the person's coding agent, in the console only (063, D-073)
       method: 'POST',
       body: { code: 'good-code#state' },
     });
-    expect(await good.json()).toMatchObject({
+    const answer = await good.text();
+    expect(JSON.parse(answer)).toMatchObject({
       failure: null,
-      accounts: { 'claude-code': { connected: true } },
+      accounts: { 'claude-code': { connected: true, shared: true } },
     });
+    expect(answer).not.toContain(TOKEN);
+    const kept = await (await call(t, p.cookie, '/v1/agent-accounts')).text();
+    expect(JSON.parse(kept).accounts).toEqual([
+      { agent: 'claude-code', method: 'claude.ai', since: expect.any(String) },
+    ]);
+    expect(kept).not.toContain(TOKEN);
 
     const journal = JSON.stringify(await (await call(t, p.cookie, `/v1/projects/${p.id}`)).json());
     expect(journal).toContain('agent.connected');
+    expect(journal).toContain('agent.shared');
     expect(journal).not.toContain('good-code');
+    expect(journal).not.toContain(TOKEN);
   });
 
   it('gives Codex its page and one-time code', async () => {

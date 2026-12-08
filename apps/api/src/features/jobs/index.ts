@@ -19,6 +19,7 @@ import {
 import { redact } from '../devloop/domain.js';
 import { readRun } from '../devloop/code.js';
 import { pushChanges, target, type DevLoopDeps } from '../devloop/index.js';
+import { readyAgents } from '../devloop/shared.js';
 import { verifyProject } from '../devloop/verify.js';
 import { record } from '../journal/index.js';
 import { addTokens, isStopped, readTokens, stoppedProjects } from '../minutes/index.js';
@@ -189,14 +190,20 @@ async function startAttempt(
       if (!(error instanceof AppError && error.code === 'server.backup_too_soon')) throw error;
     });
     const t = await target(deps, actor, projectId);
-    const accounts = readAccounts(
-      (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
+    // 100: the agent connected once for every project is put in this sandbox for the work.
+    const { accounts, env: signIn } = await readyAgents(
+      deps,
+      actor,
+      { externalId: t.externalId, projectId },
+      readAccounts(
+        (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
+      ),
     );
     const agent = CODING_AGENTS.find((a) => accounts[a].connected);
     if (!agent)
       return fail(
         'blocked',
-        "Aucun agent de code n'est connecté sur le sandbox de ce projet : connecte le tien depuis la page du projet.",
+        "Aucun agent de code n'est connecté : connecte le tien une fois, depuis l'onglet Sandbox d'un projet.",
       );
     const ends = window.endsAt ? new Date(window.endsAt).getTime() : Number.POSITIVE_INFINITY;
     const minutes = Math.max(
@@ -238,7 +245,11 @@ async function startAttempt(
         files: job.files,
         minutes,
         hook: { url: `${deps.publicUrl}/hooks/jobs/${job.id}`, token },
-        env: { PONO_GATEWAY_URL: `${deps.publicUrl}/mcp`, PONO_WORK_TOKEN: job.work },
+        env: {
+          PONO_GATEWAY_URL: `${deps.publicUrl}/mcp`,
+          PONO_WORK_TOKEN: job.work,
+          ...(agent === 'claude-code' ? signIn : {}),
+        },
       }),
       { timeoutMs: 30_000 },
     );

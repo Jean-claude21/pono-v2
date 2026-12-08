@@ -47,6 +47,18 @@
   montrée ; un agent demande un nom, ne pose jamais de valeur ; fichiers vérifiés avant un commit
   sans répéter la valeur) ; `gateway.test.ts` (la clé d'un serveur MCP n'est jamais rendue).
 
+### 3.2 bis La connexion de l'agent de code fuit (D-106)
+
+- **Protection** : une seule connexion par agent et par compte, scellée comme une clé ; posée dans
+  un sandbox seulement pour le travail (le jeton de Claude Code dans l'environnement de l'agent,
+  jamais sur le disque ; le fichier de Codex lisible par son seul utilisateur) ; le journal de
+  connexion du sandbox est effacé dès que Pono a lu le jeton ; un message d'échec ne peut pas
+  contenir de jeton ; la console et l'API ne la rendent jamais ; un jeton d'IA ne peut ni la poser
+  ni l'effacer. « Déconnecter partout » la retire de Pono et des sandboxes éveillés.
+- **Reste** : le code qui tourne dans un sandbox pendant une tâche peut lire l'environnement de
+  l'agent. C'est le cas de toute connexion d'un agent sur une machine.
+- **Preuve** : `agent-shared.test.ts`, `agent.test.ts`.
+
 ### 3.3 Un secret part dans le code ou en production
 
 - **Protection** : avant une mise en ligne, les garde-fous lisent le changement : une clé

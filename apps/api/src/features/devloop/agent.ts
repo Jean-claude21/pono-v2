@@ -1,11 +1,12 @@
 import { q, workdir } from './domain.js';
 
 /**
- * The coding agent on the project's server (063, D-073): the official command line of Claude Code
- * or Codex, signed in by the person themself with their own account, working alone on a task the
- * chat hands over. Pono starts the agent's own sign-in and passes the person's code to it; the
- * account's token stays on the server, Pono never reads nor keeps it. Pure shell builders and
- * readers: the application runs them on the server.
+ * The coding agent on the project's server (063, D-073, D-106): the official command line of
+ * Claude Code or Codex, signed in by the person themself with their own account, working alone on
+ * a task the chat hands over. Pono starts the agent's own sign-in and passes the person's code to
+ * it. Since 100 the sign-in is made once for every project: Claude Code's long-lived token
+ * (`claude setup-token`) and Codex's sign-in file are kept sealed by Pono and put in each sandbox
+ * only for the work. Pure shell builders and readers: the application runs them on the server.
  */
 
 export const CODING_AGENTS = ['claude-code', 'codex'] as const;
@@ -18,6 +19,8 @@ export interface AgentAccount {
   connected: boolean;
   /** How it is signed in, in the agent's words (`claude.ai`, `ChatGPT`…), when it is. */
   method: string | null;
+  /** Connected once for every project (100), not only on this sandbox. */
+  shared?: boolean;
 }
 
 export type AgentAccounts = Record<CodingAgent, AgentAccount>;
@@ -47,7 +50,21 @@ const CLEAN =
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007|\u001b[78]/g;
-export const plain = (text: string): string => text.replace(ANSI, '');
+// A terminal page (setup-token) draws its spaces as cursor moves: they become spaces again.
+// eslint-disable-next-line no-control-regex
+const FORWARD = /\u001b\[(\d*)C/g;
+export const plain = (text: string): string =>
+  text.replace(FORWARD, (_, n: string) => ' '.repeat(Number(n) || 1)).replace(ANSI, '');
+
+/** Claude Code's long-lived token, as `claude setup-token` prints it (100). */
+export const CLAUDE_TOKEN = /sk-ant-oat01-[A-Za-z0-9_-]{20,}/;
+const CLAUDE_TOKENS = new RegExp(CLAUDE_TOKEN.source, 'g');
+/** A text that may hold a token, with every token hidden: what can reach a person or a log. */
+export const hideTokens = (text: string): string => text.replace(CLAUDE_TOKENS, 'sk-ant-…');
+
+/** A terminal link (OSC 8) carries the whole address, where the screen shows it wrapped. */
+// eslint-disable-next-line no-control-regex
+const LINK = /\u001b\]8;[^;]*;(https:\/\/[^\u0007\u001b]+)/;
 
 /** Whether each agent is signed in. */
 export function accountsCommand(): string {
@@ -97,17 +114,24 @@ export function readAccounts(stdout: string): AgentAccounts {
  * the person to type its code on OpenAI's page, by itself.
  */
 export function loginCommand(agent: CodingAgent, mode: LoginMode): string {
-  const head = `mkdir -p ${HOME} && cd ${HOME} && for p in login.pid keeper.pid; do [ -f $p ] && kill $(cat $p) 2>/dev/null; rm -f $p; done; rm -f login.in login.log`;
+  const head = `mkdir -p ${HOME} && cd ${HOME} && for p in login.pid keeper.pid; do [ -f $p ] && kill $(cat $p) 2>/dev/null; rm -f $p; done; rm -f login.in login.log login.mode`;
   const wait = (ready: string) =>
     `for i in $(seq 1 40); do ${ready} && break; sleep 0.5; done; echo '<<<login>>>'; cat login.log`;
   if (agent === 'claude-code') {
-    const flag = mode === 'console' ? '--console' : '--claudeai';
+    // A subscription signs in once for every project (100): the official long-lived token, made
+    // for machines without a screen. It draws its page in a terminal, so it gets one (`script`),
+    // wide enough that nothing wraps. An API account (Console) stays on this sandbox.
+    const signIn =
+      mode === 'console'
+        ? `${CLEAN} claude auth login --console`
+        : `${CLEAN} script -qfec ${q('stty cols 2000 rows 50; claude setup-token')} /dev/null`;
     return [
       head,
+      ...(mode === 'console' ? [] : ['echo setup-token > login.mode']),
       'mkfifo login.in',
       // Keeps the pipe open until the code comes, so the agent does not read an empty answer.
       `(setsid nohup sh -c ${q('echo $$ > keeper.pid; exec sleep 900')} > login.in 2>/dev/null < /dev/null &)`,
-      `(setsid nohup sh -c ${q(`echo $$ > login.pid; exec timeout 900 ${CLEAN} claude auth login ${flag} < login.in`)} > login.log 2>&1 < /dev/null &)`,
+      `(setsid nohup sh -c ${q(`echo $$ > login.pid; exec timeout 900 ${signIn} < login.in`)} > login.log 2>&1 < /dev/null &)`,
       wait(`grep -q 'https://' login.log`),
     ].join('; ');
   }
@@ -119,8 +143,9 @@ export function loginCommand(agent: CodingAgent, mode: LoginMode): string {
 }
 
 export function readLogin(agent: CodingAgent, stdout: string): AgentLogin | null {
-  const log = plain(stdout.split('<<<login>>>')[1] ?? '');
-  const url = /https:\/\/[^\s"'<>]+/.exec(log)?.[0] ?? null;
+  const raw = stdout.split('<<<login>>>')[1] ?? '';
+  const log = plain(raw);
+  const url = LINK.exec(raw)?.[1] ?? /https:\/\/[^\s"'<>]+/.exec(log)?.[0] ?? null;
   if (!url) return null;
   if (agent === 'codex') {
     const code = /\b([A-Z0-9]{4}-[A-Z0-9]{4,5})\b/.exec(log)?.[1] ?? null;
@@ -139,19 +164,89 @@ export const PASTED_CODE = /^[A-Za-z0-9_\-#.~]{8,600}$/;
 export function pasteCodeCommand(code: string): string {
   return [
     `cd ${HOME} 2>/dev/null && [ -p login.in ] && [ -f login.pid ] && kill -0 $(cat login.pid) 2>/dev/null || { echo '<<<no_login>>>'; exit 0; }`,
-    `printf '%s\\n' ${q(code)} > login.in`,
-    `for i in $(seq 1 40); do kill -0 $(cat login.pid) 2>/dev/null || break; sleep 0.5; done`,
-    `[ -f keeper.pid ] && kill $(cat keeper.pid) 2>/dev/null; rm -f keeper.pid login.pid login.in`,
-    `echo '<<<log>>>'; tail -c 400 login.log`,
+    // A terminal reads Enter as a carriage return (the long-lived token's page, 100).
+    `if [ -f login.mode ]; then printf '%s\\r' ${q(code)} > login.in; else printf '%s\\n' ${q(code)} > login.in; fi`,
+    `for i in $(seq 1 40); do kill -0 $(cat login.pid) 2>/dev/null || break; grep -q 'sk-ant-oat01-' login.log 2>/dev/null && sleep 1 && break; sleep 0.5; done`,
+    `[ -f keeper.pid ] && kill $(cat keeper.pid) 2>/dev/null; [ -f login.pid ] && kill $(cat login.pid) 2>/dev/null; rm -f keeper.pid login.pid login.in login.mode`,
+    // The token, when there is one, is read once by Pono and never stays on the sandbox's disk.
+    `echo '<<<log>>>'; tail -c 4000 login.log; rm -f login.log`,
     accountsCommand(),
   ].join('; ');
+}
+
+/** The long-lived token `claude setup-token` printed, when the sign-in went through (100). */
+export function readClaudeToken(stdout: string): string | null {
+  const log = plain(stdout.split('<<<log>>>')[1]?.split('<<<claude>>>')[0] ?? '');
+  return CLAUDE_TOKEN.exec(log)?.[0] ?? null;
 }
 
 /** Why a sign-in did not take, in the agent's words, for the person. */
 export function loginFailure(stdout: string): string | null {
   const log = plain(stdout.split('<<<log>>>')[1]?.split('<<<claude>>>')[0] ?? '');
   const line = /(login failed[^\n]*|error[^\n]*)/i.exec(log)?.[1];
-  return line ? line.trim().slice(0, 300) : null;
+  // Its first sentence: what follows is the terminal's own way to retry, and a terminal page
+  // may draw it without its spaces. Retrying, in Pono, is starting the sign-in again.
+  const said = line?.trim().match(/^.*?[.!](?=\s|$)/)?.[0] ?? line?.trim();
+  return said ? hideTokens(said).slice(0, 300) : null;
+}
+
+/** Codex's sign-in file on a sandbox, and the mark saying Pono put it there (100). */
+const CODEX_AUTH = '$HOME/.codex/auth.json';
+const CODEX_MARK = '$HOME/.codex/.pono-shared';
+
+export function readCodexAuthCommand(): string {
+  return [
+    `echo '<<<auth>>>'`,
+    `[ -f ${CODEX_AUTH} ] && base64 -w0 ${CODEX_AUTH}`,
+    'echo',
+    `echo '<<<mark>>>'`,
+    `[ -f ${CODEX_MARK} ] && echo yes`,
+    `echo '<<<end>>>'`,
+  ].join('; ');
+}
+
+export function readCodexAuth(stdout: string): { auth: string | null; shared: boolean } {
+  const b64 = stdout.split('<<<auth>>>')[1]?.split('<<<mark>>>')[0]?.trim() ?? '';
+  const auth = b64 ? Buffer.from(b64, 'base64').toString('utf8') : null;
+  const shared = (stdout.split('<<<mark>>>')[1] ?? '').split('<<<end>>>')[0]!.includes('yes');
+  return { auth: auth && codexSignIn(auth) ? auth : null, shared };
+}
+
+/** A ChatGPT sign-in Codex wrote (tokens it refreshes itself), and when it last refreshed. */
+export function codexSignIn(auth: string): { refreshedAt: Date | null } | null {
+  try {
+    const parsed = JSON.parse(auth) as {
+      tokens?: { refresh_token?: string };
+      last_refresh?: string;
+    };
+    if (!parsed.tokens?.refresh_token) return null;
+    const at = parsed.last_refresh ? new Date(parsed.last_refresh) : null;
+    return { refreshedAt: at && !Number.isNaN(at.getTime()) ? at : null };
+  } catch {
+    return null;
+  }
+}
+
+/** Puts the shared Codex sign-in on the sandbox, readable by its user only, and marks it. */
+export function installCodexCommand(auth: string): string {
+  return [
+    'umask 077',
+    'mkdir -p $HOME/.codex',
+    `printf %s ${q(Buffer.from(auth).toString('base64'))} | base64 -d > ${CODEX_AUTH}.pono`,
+    `mv ${CODEX_AUTH}.pono ${CODEX_AUTH}`,
+    `touch ${CODEX_MARK}`,
+    'echo installed',
+  ].join(' && ');
+}
+
+/** Takes away a sign-in Pono put there, once the person forgot it; a sandbox's own one stays. */
+export function removeSharedCodexCommand(): string {
+  return `[ -f ${CODEX_MARK} ] && rm -f ${CODEX_AUTH} ${CODEX_MARK}; echo removed`;
+}
+
+/** Marks the sandbox's own Codex sign-in as the shared one, once Pono kept it (100). */
+export function markCodexCommand(): string {
+  return `[ -f ${CODEX_AUTH} ] && touch ${CODEX_MARK}; echo marked`;
 }
 
 export function logoutCommand(agent: CodingAgent): string {
@@ -177,8 +272,13 @@ export function taskCommand(
   agent: CodingAgent,
   task: string,
   minutes: number,
+  /** The shared sign-in (100: Claude Code's token), in the agent's environment, never on disk. */
+  env: Record<string, string> = {},
 ): string {
   const data = Buffer.from(taskPrompt(task)).toString('base64');
+  const vars = Object.entries(env)
+    .map(([k, v]) => `${k}=${q(v)} `)
+    .join('');
   const run =
     agent === 'claude-code'
       ? `${CLEAN} claude -p "$(cat "$PONO_TASK")" --dangerously-skip-permissions`
@@ -189,7 +289,7 @@ export function taskCommand(
     'J=$(date +%s%N)',
     `printf %s ${q(data)} | base64 -d > .pono/jobs/$J.task`,
     `echo ${agent} > .pono/jobs/$J.agent`,
-    `(PONO_TASK=.pono/jobs/$J.task setsid nohup sh -c ${q(`timeout ${minutes * 60} ${run}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
+    `(${vars}PONO_TASK=.pono/jobs/$J.task setsid nohup sh -c ${q(`timeout ${minutes * 60} ${run}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
     'echo "<<<job>>>$J"',
   ].join('; ');
 }
