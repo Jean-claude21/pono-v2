@@ -720,6 +720,148 @@ export async function rollbackProduction(
   return { commit };
 }
 
+export interface VersionView {
+  id: string;
+  createdAt: string;
+  commit: string | null;
+  status: 'building' | 'succeeded' | 'failed' | 'cancelled';
+  /** The hosting took a picture of it, relayed by `/projects/:id/picture?d=`. */
+  picture: boolean;
+  /** The one production serves now. */
+  live: boolean;
+  /** Where to open this version: the site for the live one, the preview for the draft. */
+  url: string | null;
+}
+
+/**
+ * The project's versions (098): its production deployments, newest first, the one online marked,
+ * and the draft that waits (the newest preview with a picture). Read from the database only.
+ */
+export async function versions(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ versions: VersionView[]; draft: VersionView | null; canRestore: boolean }> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await project(client, projectId);
+    const pinned = (
+      await client.query<{
+        live_deployment: string | null;
+        live_deployment_at: Date | null;
+        production_url: string | null;
+      }>('SELECT live_deployment, live_deployment_at, production_url FROM projects WHERE id = $1', [
+        projectId,
+      ])
+    ).rows[0];
+    const { rows } = await client.query<{
+      external_id: string;
+      environment: string;
+      status: VersionView['status'];
+      commit_sha: string | null;
+      created_at: Date;
+      picture: boolean;
+      url: string | null;
+    }>(
+      `SELECT external_id, environment, status, commit_sha, created_at, url, picture_url IS NOT NULL AS picture
+         FROM deployments WHERE project_id = $1 ORDER BY created_at DESC LIMIT 40`,
+      [projectId],
+    );
+    const view = (r: (typeof rows)[number], live: boolean): VersionView => ({
+      id: r.external_id,
+      createdAt: r.created_at.toISOString(),
+      commit: r.commit_sha?.slice(0, 7) ?? null,
+      status: r.status,
+      picture: r.picture,
+      live,
+      // A deployment's own address is often its branch's, which serves the newest build: only
+      // the live version and the draft get an address that really opens them.
+      url: live
+        ? (pinned?.production_url ?? null)
+        : r.environment === 'preview' && r.url?.startsWith('https://')
+          ? r.url
+          : null,
+    });
+    const production = rows.filter((r) => r.environment === 'production').slice(0, 20);
+    const succeeded = production.filter((r) => r.status === 'succeeded');
+    // A version put back stays online until a newer production deployment succeeds.
+    const restored =
+      pinned?.live_deployment &&
+      pinned.live_deployment_at &&
+      !succeeded.some((r) => r.created_at > pinned.live_deployment_at!)
+        ? pinned.live_deployment
+        : null;
+    const liveId = restored ?? succeeded[0]?.external_id ?? null;
+    const draft = rows.find(
+      (r) =>
+        r.environment === 'preview' &&
+        r.status === 'succeeded' &&
+        r.picture &&
+        r.created_at > (succeeded[0]?.created_at ?? new Date(0)),
+    );
+    const canRestore = Boolean(
+      p.hosting_ref && deps.adapters.hostings.find((h) => h.id === p.hosting_provider)?.restore,
+    );
+    return {
+      versions: production.map((r) => view(r, r.external_id === liveId)),
+      draft: draft ? view(draft, false) : null,
+      canRestore,
+    };
+  });
+}
+
+/**
+ * Puts one version back online (098): the person chooses it by its picture; the hosting serves it
+ * again, and it stays marked online until a newer production deployment succeeds.
+ */
+export async function restoreVersion(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  deployment: string,
+): Promise<{ commit: string | null }> {
+  personOnly(actor);
+  if (!/^[\w-]{1,80}$/.test(deployment))
+    throw new AppError('release.no_version', 404, 'No such version.');
+  const { p, row } = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await project(client, projectId);
+    const row = (
+      await client.query<{ commit_sha: string | null }>(
+        `SELECT commit_sha FROM deployments WHERE project_id = $1 AND external_id = $2
+           AND environment = 'production' AND status = 'succeeded'`,
+        [projectId, deployment],
+      )
+    ).rows[0];
+    return { p, row };
+  });
+  if (!row) throw new AppError('release.no_version', 404, 'No such version.');
+  const { hosting, hostingCred } = await tools(deps, actor, p);
+  if (!hosting?.restore || !hostingCred || !p.hosting_ref)
+    throw new AppError('release.no_hosting', 409, 'This project has no hosting to go back with.');
+  await hosting.restore(hostingCred, p.hosting_ref, deployment);
+  const commit = row.commit_sha?.slice(0, 7) ?? null;
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    await client.query(
+      'UPDATE projects SET live_deployment = $2, live_deployment_at = now() WHERE id = $1',
+      [projectId, deployment],
+    );
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'release.restored',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: commit ? { commit } : {},
+    });
+    // As with a rollback (083): the broken release is no longer online.
+    await client.query(
+      `UPDATE signals SET resolved_at = now()
+       WHERE project_id = $1 AND kind = 'release_broken' AND resolved_at IS NULL`,
+      [projectId],
+    );
+  });
+  return { commit };
+}
+
 /**
  * Whether production serves each merged release (034): a release is done when production builds
  * its merge commit, not when the code host merges it. Read from the hosting's deployments when the
@@ -1012,6 +1154,14 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
       })
       .post('/projects/:id/protect', async (c) =>
         c.json({ protection: await protectProduction(deps, c.var.actor, c.req.param('id')) }),
+      )
+      .get('/projects/:id/versions', async (c) =>
+        c.json(await versions(deps, c.var.actor, c.req.param('id'))),
+      )
+      .post('/projects/:id/versions/:deployment/restore', async (c) =>
+        c.json(
+          await restoreVersion(deps, c.var.actor, c.req.param('id'), c.req.param('deployment')),
+        ),
       )
       .post('/projects/:id/rollback', async (c) =>
         c.json(await rollbackProduction(deps, c.var.actor, c.req.param('id'))),

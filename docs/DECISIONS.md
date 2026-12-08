@@ -1949,3 +1949,30 @@ ligne qui l'attend.
 - Preuve réelle le 2026-12-08 avec Codex 0.173 : inscription de Codex auprès de Pono, page
   « Autoriser », retour « Successfully logged in », statut OAuth ; serveur d'essai retiré et
   configuration de Codex remise à l'identique.
+
+## D-104 — Les versions en images, revenir à l'une, le premier jour, la semaine, les paliers (098)
+
+**Tranché le 2026-12-08.**
+
+- **Un projet montre ses versions en images** : la capture que l'hébergeur prend de chaque mise en
+  ligne, les plus récentes d'abord, le brouillon qui attend devant. Une version qui ne change rien
+  à l'écran (comparée dans le navigateur à la précédente, comme 094) ne prend pas de place.
+- **Revenir à une version précise**, pas seulement à la précédente : Netlify la restaure,
+  Vercel et Cloudflare Pages la rétablissent, Coolify fixe son commit. Seule une personne, dans la
+  console, le fait, avec une confirmation sur place (pas de fenêtre). La version remise reste
+  marquée « En ligne » jusqu'à ce qu'une mise en ligne plus récente réussisse. Journal
+  `release.restored`. Une adresse n'est donnée que si elle ouvre vraiment la version (le site
+  pour celle en ligne, l'aperçu pour le brouillon) : l'adresse de branche d'une ancienne version
+  ouvrirait la dernière.
+- **Premier jour** : un compte sans projet ne voit pas un Bureau vide mais un seul écran : le
+  cadre où apparaîtra son site, le seul geste suivant (GitHub, puis l'assistant, puis la phrase à
+  lui dire) et quatre faits vrais pour tout compte. Le guide en trois étapes de 085 disparaît.
+- **Planning dit en une phrase quand l'agent travaille seul**, puis trois chiffres : minutes du
+  mois (mesurées), plafond en minutes, prochain créneau. La semaine montre les heures des
+  créneaux, une nuit lue dans la colonne du jour où elle s'ouvre, l'heure ouverte en orange.
+  Aucun montant (D-101).
+- **Palier gratuit d'un outil à 80 %** : les alertes des relevés (005) deviennent des décisions,
+  avec l'outil, son projet, le compteur, une barre et, pour un compteur qui se remet à zéro, la
+  date où il serait plein au rythme actuel. Au-delà de 100 % la ligne le dit. Deux choix : les
+  offres de l'outil chez lui, ou une tâche pour consommer moins.
+- **Retiré** : le budget en argent du sandbox sur la carte du chemin d'un projet (oubli de 096).

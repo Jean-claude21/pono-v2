@@ -315,6 +315,8 @@ export interface World {
   /** Pull requests Pono opened with files: `fullName` → the last one. */
   opened: Map<string, { branch: string; title: string; files: Record<string, string> }>;
   rollbacks: string[];
+  /** 098: `ref:deployment` put back online. */
+  restores: string[];
   /** How dev stands against production per repository (034); absent: one new commit, one file. */
   comparisons: Map<string, BranchComparison>;
   realigned: string[];
@@ -387,6 +389,7 @@ export function world(): World {
     templates: new Set(),
     opened: new Map(),
     rollbacks: [],
+    restores: [],
     comparisons: new Map(),
     realigned: [],
     fastForwards: [],
@@ -600,6 +603,9 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
         throw new ProviderError('host', 409, 'No previous production deploy.');
       w.rollbacks.push(ref);
       return { commitSha: 'previous000' };
+    },
+    async restore(_credential, ref, deployment) {
+      w.restores.push(`${ref}:${deployment}`);
     },
     async newDeployKey() {
       return { id: `key${w.keys.length + 1}`, publicKey: `ssh-ed25519 PUB${w.keys.length + 1}` };

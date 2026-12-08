@@ -51,8 +51,25 @@ export interface AlertCondition {
   detail: Record<string, unknown>;
 }
 
+const DAY = 86_400_000;
+
+/**
+ * When a meter that resets would be full at its current pace (098), or null: a stock (storage)
+ * does not reset, and a pace that fills it only after the reset says nothing useful. A period
+ * known only by its end is taken as the month before it.
+ */
+export function fullBy(r: Reading, now: Date): Date | null {
+  if (r.used === null || r.quota === null || r.used <= 0 || !r.periodEnd) return null;
+  if (r.meter.endsWith('.storage')) return null;
+  const start = r.periodStart ?? new Date(r.periodEnd.getTime() - 30 * DAY);
+  const elapsed = now.getTime() - start.getTime();
+  if (elapsed <= 0) return null;
+  const at = new Date(start.getTime() + (elapsed * r.quota) / r.used);
+  return at < r.periodEnd ? at : null;
+}
+
 /** The alerts that should be open now; every other open alert is resolved. */
-export function alertsFor(readings: Reading[]): AlertCondition[] {
+export function alertsFor(readings: Reading[], now = new Date()): AlertCondition[] {
   const out: AlertCondition[] = [];
   for (const r of readings) {
     if (r.used === null || r.quota === null || r.quota <= 0) continue;
@@ -70,6 +87,11 @@ export function alertsFor(readings: Reading[]): AlertCondition[] {
         quota: r.quota,
         unit: r.unit,
         ratio: Math.round(ratio * 100) / 100,
+        fullBy: fullBy(r, now)?.toISOString().slice(0, 10) ?? null,
+        resetAt:
+          r.periodEnd && !r.meter.endsWith('.storage')
+            ? r.periodEnd.toISOString().slice(0, 10)
+            : null,
       },
     });
   }

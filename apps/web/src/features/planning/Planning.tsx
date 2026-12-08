@@ -1,5 +1,13 @@
-import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type ReactNode,
+} from 'react';
 import { Icon, PageHead, Loading } from '@/features/shell/ui';
+import { AloneFacts, aloneSentence, HoursWeek } from './WindowsWeek';
 import { useToast } from '@/features/shell/toast';
 import { STATE, type TaskView } from '@/features/tasks/Tasks';
 import { api, useApi } from '@/lib/api';
@@ -103,7 +111,10 @@ function windowLabel(w: WindowLite): string {
  * pauses hatched, releases as markers. A task is dragged, or moved with Alt and the arrows, to
  * another day; an empty day offers a window or a pause. On a phone the week is a list by day.
  */
-export function Planning({ summaryHour }: Readonly<{ summaryHour: number | null }>) {
+export function Planning({
+  summaryHour,
+  setup,
+}: Readonly<{ summaryHour: number | null; setup?: ReactNode }>) {
   const data = useApi<PlanningData>('/v1/planning');
   const toast = useToast();
   const [view, setView] = useState<View>('week');
@@ -225,7 +236,7 @@ export function Planning({ summaryHour }: Readonly<{ summaryHour: number | null 
   return (
     <>
       <PageHead
-        title={m.nav_planning()}
+        title={plan ? aloneSentence(plan.windows, plan.timezone) : m.nav_planning()}
         intro={
           summaryHour === null
             ? m.planning_intro()
@@ -243,12 +254,14 @@ export function Planning({ summaryHour }: Readonly<{ summaryHour: number | null 
                 { value: 'milestones', label: m.planning_milestones() },
               ]}
             />
-            <a className="btn btn-primary" href="/windows">
-              <Icon name="plus" /> {m.planning_new_window()}
+            <a className="btn btn-secondary" href="/windows">
+              {m.planning_change_windows()}
             </a>
           </>
         }
       />
+      {plan && <AloneFacts windows={plan.windows} timezone={plan.timezone} />}
+      {setup}
       <p className="sr-only" aria-live="polite">
         {announce}
       </p>
@@ -315,6 +328,14 @@ export function Planning({ summaryHour }: Readonly<{ summaryHour: number | null 
           )}
           {view !== 'milestones' && placed.undated.length > 0 && (
             <Undated tasks={placed.undated} names={names} />
+          )}
+          {view === 'week' && (
+            <HoursWeek
+              monday={monday}
+              today={today}
+              windows={plan.windows}
+              timezone={plan.timezone}
+            />
           )}
           {view === 'week' && <Week monday={monday} ctx={ctx} />}
           {view === 'month' && <Month first={monthOf(cursor)} ctx={ctx} />}
@@ -461,7 +482,12 @@ function AddMenu({
   );
 }
 
-function Bands({ day, ctx }: Readonly<{ day: string; ctx: DayCtx }>) {
+/** Pauses, and the windows as bands (the week draws its windows by the hour instead, 098). */
+function Bands({
+  day,
+  ctx,
+  windowsShown = true,
+}: Readonly<{ day: string; ctx: DayCtx; windowsShown?: boolean }>) {
   const pauses = pausesOn(day, ctx.pauses);
   const windows = windowsOn(day, ctx.windows, ctx.timezone);
   return (
@@ -474,7 +500,8 @@ function Bands({ day, ctx }: Readonly<{ day: string; ctx: DayCtx }>) {
           {p.note ? ` · ${p.note}` : ''}
         </div>
       ))}
-      {pauses.every((p) => p.projectId) &&
+      {windowsShown &&
+        pauses.every((p) => p.projectId) &&
         windows.map((w) => (
           <div key={w.id} className="band">
             <Icon name="moon" /> {windowLabel(w)}
@@ -521,7 +548,7 @@ function WeekDay({ day, ctx }: Readonly<{ day: string; ctx: DayCtx }>) {
           <Chip key={keyOf(p.task)} p={p} ctx={ctx} />
         ))}
         <AddMenu day={day} ctx={ctx} className="day-add" />
-        <Bands day={day} ctx={ctx} />
+        <Bands day={day} ctx={ctx} windowsShown={false} />
       </div>
     </div>
   );

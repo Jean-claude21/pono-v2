@@ -147,6 +147,15 @@ export function cloudflareHosting(fetchImpl: Fetch): Hosting & Connectable {
         headers: headers(token),
       });
     },
+    async restore(credential, ref, deployment) {
+      const { token, accountId } = parse(credential);
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: `${API}/accounts/${accountId}/pages/projects/${ref}/deployments/${encodeURIComponent(deployment)}/rollback`,
+        method: 'POST',
+        headers: headers(token),
+      });
+    },
   };
 }
 
