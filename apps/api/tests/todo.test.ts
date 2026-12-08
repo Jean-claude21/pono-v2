@@ -81,7 +81,7 @@ describe('to do now (042)', () => {
         expect.objectContaining({
           kind: 'release_waiting',
           projectId: id,
-          detail: { number: 2 },
+          detail: { number: 2, before: null, after: null },
           href: `/projects/${id}#releases`,
         }),
         expect.objectContaining({ kind: 'agent_stale', href: '/agents' }),

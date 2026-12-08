@@ -2120,3 +2120,21 @@ select.rule-number { width: auto; text-align: left; }
   .frame-when, .frame-url { display: none; }
   .desk-head { flex-wrap: wrap; }
 }
+
+/* 094: what moved between the live site and the draft, outlined on the draft; the refusal's remark. */
+.zone { position: absolute; border: 2px solid var(--mark); background: color-mix(in srgb, var(--mark) 8%, transparent); pointer-events: none; }
+.compare-zones { margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
+.compare-refuse { display: grid; gap: 8px; padding: 14px 16px; border-top: 1px solid var(--hairline); background: var(--paper-2); }
+.compare-refuse label { font-weight: 500; font-size: 13.5px; }
+.compare-refuse textarea { width: 100%; font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); resize: vertical; }
+.compare-refuse textarea:focus-visible { outline: 2px solid var(--mark); outline-offset: 1px; }
+.compare-refuse p { margin: 0; }
+.decide-detail .compare { margin: 4px 0 0; }
+.decide-thumb { flex: none; width: 64px; }
+.decide-thumb .shot { aspect-ratio: 16 / 10; }
+.decide-thumb .shot-initial { width: 20px; height: 20px; font-size: 11px; }
+.decide-mark { flex: none; width: 64px; display: grid; justify-items: center; padding-top: 2px; }
+@media (max-width: 760px) { .decide-thumb, .decide-mark { width: 44px; } }
+.decide-detail .compare-under { grid-template-columns: 1fr; }
+.decide-detail .compare-guards { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.decide-detail .compare-actions { justify-content: flex-start; }

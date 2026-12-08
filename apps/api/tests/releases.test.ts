@@ -381,4 +381,31 @@ describe('releasing from a chat (087)', () => {
       setReleaseMode(t.deps as never, s.actor, s.id, 'bypass', 24),
     ).rejects.toMatchObject({ code: 'release.person_only' });
   });
+
+  it('carries the person remark on a refusal to the hosting, the journal and the agent (094)', async () => {
+    const s = await setup([additive]);
+    await call(t, s.cookie, `/v1/projects/${s.id}/releases/evaluate`, { method: 'POST' });
+    const waiting = (await (await call(t, s.cookie, `/v1/projects/${s.id}/releases`)).json())
+      .releases[0];
+    const note = 'Le nom a changé, mais les chiffres du bas sont faux : remets 120 clients.';
+    expect(
+      (
+        await call(t, s.cookie, `/v1/releases/${waiting.id}/decline`, {
+          method: 'POST',
+          body: { note },
+        })
+      ).status,
+    ).toBe(204);
+    expect(t.world.statuses.at(-1)).toMatchObject({
+      state: 'failure',
+      description: `Declined: ${note}`,
+    });
+    const after = (await (await call(t, s.cookie, `/v1/projects/${s.id}/releases`)).json())
+      .releases;
+    expect(after[0]).toMatchObject({ status: 'declined', declineNote: note });
+    const journal = await (await call(t, s.cookie, '/v1/journal')).json();
+    expect(
+      journal.lines.find((e: { action: string }) => e.action === 'release.declined')?.detail,
+    ).toMatchObject({ note });
+  });
 });

@@ -85,12 +85,11 @@ describe('pictures of sites (093)', () => {
     expect((await call(t, cookie, `/v1/projects/${none}/picture`)).status).toBe(404);
   });
 
-  it('gives the desk the pictures, the running work and the release compares', async () => {
+  it('gives the desk the pictures and the running work', async () => {
     const cookie = await signIn(t, `p${randomUUID().slice(0, 8)}`);
     await projectWith(cookie, 'https://d1.pics.test/site.webp');
     const desk = await (await call(t, cookie, '/v1/desk')).json();
     expect(desk.projects[0]).toMatchObject({ name: 'site-pic', picture: true });
     expect(desk.running).toEqual([]);
-    expect(desk.compares).toEqual([]);
   });
 });

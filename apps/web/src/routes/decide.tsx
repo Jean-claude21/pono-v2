@@ -3,12 +3,15 @@ import { useEffect, useState } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { PageHead } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
+import { ReleaseCompare } from '@/features/home/ReleaseCompare';
+import { SitePicture } from '@/features/home/SitePicture';
+import { ToolMark } from '@/features/shell/ToolMark';
 import { DecideTask } from '@/features/tasks/DecideTask';
 import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
-import { say, TONE, type TodoItem } from '@/lib/todo';
+import { say, toolOf, TONE, type TodoItem } from '@/lib/todo';
 import * as m from '@/paraglide/messages.js';
-import { Button, ProjectMark, StateText } from '@/ui/kit';
+import { Button, ProjectMark, StateDot, StateText } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
 
 export const Route = createFileRoute('/decide')({
@@ -170,7 +173,19 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
           <p>{String(d.doubts)}</p>
         </section>
       )}
-      {item.kind === 'task_to_decide' && item.projectId ? (
+      {item.kind === 'release_waiting' && item.projectId ? (
+        // 094: the release as two pictures, what moved outlined, a refusal with a remark.
+        <ReleaseCompare
+          key={item.id}
+          projectId={item.projectId}
+          projectName={item.projectName ?? ''}
+          number={Number(d.number ?? 0)}
+          before={typeof d.before === 'string' ? d.before : null}
+          after={typeof d.after === 'string' ? d.after : null}
+          onDone={onChanged}
+          headless
+        />
+      ) : item.kind === 'task_to_decide' && item.projectId ? (
         <>
           <DecideTask
             projectId={item.projectId}
@@ -253,6 +268,28 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
   );
 }
 
+/** What leads a row (094): the draft's picture for a release, a tool's mark, else its state. */
+function Thumb({ item }: Readonly<{ item: TodoItem }>) {
+  if (item.kind === 'release_waiting' && item.projectId)
+    return (
+      <span className="decide-thumb">
+        <SitePicture
+          projectId={item.projectId}
+          name={item.projectName ?? ''}
+          deployment={typeof item.detail.after === 'string' ? item.detail.after : null}
+          available={typeof item.detail.after === 'string'}
+          alt=""
+        />
+      </span>
+    );
+  const tool = toolOf(item);
+  return (
+    <span className="decide-mark">
+      {tool ? <ToolMark name={tool} size={16} /> : <StateDot tone={TONE[item.kind]} />}
+    </span>
+  );
+}
+
 /**
  * À décider (066): the list on the left, the detail on the right. A blue dot marks what this person
  * has not opened yet; J and K move, Enter does the gesture.
@@ -318,6 +355,7 @@ function Decide() {
                     <span className="decide-dot">
                       {unseen && <span className="ui-unseen" title={m.decide_unseen()} />}
                     </span>
+                    <Thumb item={d} />
                     <span className="decide-line">
                       <span className="decide-what">{say(d).what}</span>
                       <span className="decide-kind">{KIND[d.kind]()}</span>

@@ -1723,7 +1723,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'list_releases',
     {
       description:
-        "A project's proposals, their verdicts, and whether production serves each merged one (live: checking, live, not_live).",
+        "A project's proposals, their verdicts, and whether production serves each merged one (live: checking, live, not_live). A declined one carries declineNote, the person's remark: fix exactly that on dev, push_changes, then propose again.",
       inputSchema: { projectId: z.string() },
       annotations: read,
     },
@@ -1853,16 +1853,25 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'decide_release',
     {
       description:
-        "The person's verdict on a release waiting for them (whats_waiting lists it, with its proposal number): approve puts exactly the evaluated version in production, decline refuses it. Only on the person's own words in this conversation (« mets-la en ligne », « refuse »), never on your own initiative, and never for a version you just proposed without asking them. Refused unless the person opened « releasing from a chat » in the console (Settings → Permissions); then tell them where. The guards stay the same: a version that changed since its evaluation is refused.",
+        "The person's verdict on a release waiting for them (whats_waiting lists it, with its proposal number): approve puts exactly the evaluated version in production, decline refuses it. Only on the person's own words in this conversation (« mets-la en ligne », « refuse »), never on your own initiative, and never for a version you just proposed without asking them. Refused unless the person opened « releasing from a chat » in the console (Settings → Permissions); then tell them where. The guards stay the same: a version that changed since its evaluation is refused. On decline, pass note: what the person said is wrong, in their words.",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
         verdict: z.enum(['approve', 'decline']),
+        note: z.string().max(500).optional(),
       },
       annotations: { ...act, destructiveHint: true },
     },
-    async ({ projectId, number, verdict }) =>
-      acting(() => decideReleaseByNumber(deps, actor, projectId, number, verdict)),
+    async ({ projectId, number, verdict, note }) =>
+      acting(async () => {
+        const result = await decideReleaseByNumber(deps, actor, projectId, number, verdict, note);
+        return result.status === 'declined'
+          ? {
+              ...result,
+              next: 'Fix what the person said on dev, push_changes, then propose_release again.',
+            }
+          : result;
+      }),
   );
 
   server.registerTool(

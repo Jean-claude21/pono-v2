@@ -299,7 +299,7 @@ export interface World {
   checkouts: Parameters<LicenceProvider['checkout']>[1][];
   sales: Map<string, StoreSale>;
   proposalFiles: Map<string, ChangedFile[]>;
-  statuses: { fullName: string; sha: string; state: string }[];
+  statuses: { fullName: string; sha: string; state: string; description?: string }[];
   merged: string[];
   /** Commands sent to project servers, and how the fake shell answers them. */
   commands: { id: string; command: string; background: boolean }[];
@@ -538,8 +538,8 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       w.proposals.set(fullName, [...open, proposal]);
       return { number: proposal.number, url: proposal.url };
     },
-    async setReleaseStatus(_c, fullName, sha, state) {
-      w.statuses.push({ fullName, sha, state });
+    async setReleaseStatus(_c, fullName, sha, state, description) {
+      w.statuses.push({ fullName, sha, state, description });
     },
     async proposalState(_c, fullName, number) {
       return w.proposalStates.get(`${fullName}#${number}`) ?? 'clean';

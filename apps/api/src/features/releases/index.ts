@@ -57,6 +57,8 @@ export interface ReleaseView {
   live: string | null;
   /** What it changes, in the person's words (036). */
   summary: string | null;
+  /** Why the person refused it, for the agent to fix (094). */
+  declineNote: string | null;
 }
 
 interface ReleaseRow {
@@ -75,6 +77,7 @@ interface ReleaseRow {
   decided_at: Date | null;
   live: string | null;
   summary: string | null;
+  decline_note: string | null;
 }
 
 function view(r: ReleaseRow): ReleaseView {
@@ -93,6 +96,7 @@ function view(r: ReleaseRow): ReleaseView {
     decidedAt: r.decided_at?.toISOString() ?? null,
     live: r.live ?? null,
     summary: r.summary ?? null,
+    declineNote: r.decline_note ?? null,
   };
 }
 
@@ -551,21 +555,25 @@ export async function declineRelease(
   deps: ProjectsDeps,
   actor: Actor,
   releaseId: string,
+  note?: string | null,
 ): Promise<void> {
   await releaseDecider(deps, actor);
+  const remark = note?.trim().slice(0, 500) || null;
   const { release, p } = await waitingRelease(deps, actor, releaseId);
   const { host, code } = await tools(deps, actor, p);
+  // The hosting shows the status line beside the commit: the remark travels with it (094).
+  const line = remark ? `Declined: ${remark.replace(/\s+/g, ' ')}` : 'Declined by a person';
   await host.setReleaseStatus(
     code,
     p.repository,
     release.head_sha,
     'failure',
-    'Declined by a person',
+    line.length > 140 ? `${line.slice(0, 139)}…` : line,
   );
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     await client.query(
-      "UPDATE releases SET status = 'declined', decided_by = $2, decided_at = now() WHERE id = $1",
-      [release.id, actor.personId],
+      "UPDATE releases SET status = 'declined', decided_by = $2, decided_at = now(), decline_note = $3 WHERE id = $1",
+      [release.id, actor.personId, remark],
     );
     await record(client, {
       organizationId: actor.organizationId,
@@ -573,7 +581,7 @@ export async function declineRelease(
       action: 'release.declined',
       actorPerson: actor.personId,
       channel: actor.channel,
-      detail: { number: release.number },
+      detail: remark ? { number: release.number, note: remark } : { number: release.number },
     });
   });
 }
@@ -586,6 +594,7 @@ export async function decideReleaseByNumber(
   projectId: string,
   number: number,
   verdict: 'approve' | 'decline',
+  note?: string | null,
 ): Promise<{ releaseId: string; status: 'merged' | 'declined' }> {
   await releaseDecider(deps, actor);
   if (!z.uuid().safeParse(projectId).success)
@@ -603,7 +612,7 @@ export async function decideReleaseByNumber(
   );
   if (!id) throw new AppError('release.not_waiting', 409, 'No release waits for this proposal.');
   if (verdict === 'approve') await approveRelease(deps, actor, id);
-  else await declineRelease(deps, actor, id);
+  else await declineRelease(deps, actor, id, note);
   return { releaseId: id, status: verdict === 'approve' ? 'merged' : 'declined' };
 }
 
@@ -968,7 +977,15 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
         return c.body(null, 204);
       })
       .post('/releases/:id/decline', async (c) => {
-        await declineRelease(deps, c.var.actor, c.req.param('id'));
+        const body = z
+          .object({ note: z.string().max(500).optional() })
+          .safeParse(await c.req.json().catch(() => ({})));
+        await declineRelease(
+          deps,
+          c.var.actor,
+          c.req.param('id'),
+          body.success ? body.data.note : null,
+        );
         return c.body(null, 204);
       })
       .put('/projects/:id/release-mode', async (c) => {
