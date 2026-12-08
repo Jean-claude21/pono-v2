@@ -1754,3 +1754,19 @@ outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
   `.pono/report.json`). Une par tâche, elle attend dans À décider ; acceptée, elle s'ajoute aux
   consignes du projet et la tâche suivante la lit.
 - **Preuve réelle en attente** : un résumé sur un projet qui vend.
+
+## D-091 — L'inscription (085)
+
+**Tranché le 2026-12-08.** De GitHub au Bureau avec ses projets, sans rien taper.
+
+- **Ce que Pono a compris**, avant l'import : le langage que GitHub mesure, l'hébergeur parmi ceux
+  que la personne a branchés, et si l'adresse répond. Seuls les 20 dépôts poussés le plus
+  récemment sont regardés de près ; rien n'est gardé.
+- **Plusieurs dépôts d'un coup**, importés l'un après l'autre comme un seul, puis le Bureau.
+- **Choisir les dépôts sur GitHub** : Pono est une application GitHub ; ses pages (changer le choix
+  des dépôts, ajouter une organisation) viennent des installations de la personne.
+- **L'accueil dans l'ordre du parcours** : GitHub, les dépôts, l'assistant. Sans compte GitHub, un
+  guide en trois lignes vers un compte gratuit.
+- **« Pour que ça avance sans toi »** au Bureau : un sandbox pour l'agent, un créneau, des outils ;
+  chacun dit où le régler, la carte part quand tout y est.
+- **Preuve réelle en attente** : un compte GitHub neuf, chronométré jusqu'au Bureau.

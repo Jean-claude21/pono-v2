@@ -421,6 +421,12 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       w.seen.push(credential);
       return w.repositories;
     },
+    async repositoryAccess() {
+      return {
+        install: 'https://code.test/apps/pono/installations/new',
+        manage: [{ account: 'jc', url: 'https://code.test/settings/installations/1' }],
+      };
+    },
     async createRepository(credential, input) {
       w.seen.push(credential);
       if (w.repositories.some((r) => r.name === input.name))

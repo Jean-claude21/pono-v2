@@ -19,6 +19,8 @@ interface RepoAnswer {
   html_url: string;
   private: boolean;
   pushed_at: string | null;
+  language?: string | null;
+  homepage?: string | null;
 }
 
 function headers(token: string): Record<string, string> {
@@ -72,6 +74,8 @@ function repository(r: RepoAnswer): Repository {
     url: r.html_url,
     private: r.private,
     pushedAt: r.pushed_at ? new Date(r.pushed_at) : null,
+    language: r.language ?? null,
+    homepage: r.homepage?.trim() || null,
   };
 }
 
@@ -125,6 +129,24 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         headers: headers(token),
       });
       return repos.map(repository);
+    },
+    // 085: Pono is a GitHub App; the person picks its repositories on GitHub, per account.
+    async repositoryAccess(token) {
+      const answer = await fetchJson<{
+        installations: { app_slug: string; html_url: string; account: { login: string } | null }[];
+      }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/user/installations?per_page=100`,
+        headers: headers(token),
+      });
+      const slug = answer.installations[0]?.app_slug;
+      return {
+        install: slug ? `https://github.com/apps/${slug}/installations/new` : null,
+        manage: answer.installations.map((i) => ({
+          account: i.account?.login ?? '',
+          url: i.html_url,
+        })),
+      };
     },
     async createRepository(token, input) {
       let created: RepoAnswer;

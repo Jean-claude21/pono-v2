@@ -27,9 +27,19 @@ export function SignIn() {
             </a>
           )}
           {list.includes('github') && (
-            <a className="small" href="https://github.com/signup" target="_blank" rel="noreferrer">
-              {m.signin_no_github()}
-            </a>
+            // 085: without GitHub, a short guide to a free account, then back here.
+            <details className="signin-guide small">
+              <summary>{m.signin_no_github()}</summary>
+              <ol className="how">
+                <li>
+                  <a href="https://github.com/signup" target="_blank" rel="noreferrer">
+                    {m.signin_guide_1()}
+                  </a>
+                </li>
+                <li>{m.signin_guide_2()}</li>
+                <li>{m.signin_guide_3()}</li>
+              </ol>
+            </details>
           )}
           {list.includes('dev') && (
             <a

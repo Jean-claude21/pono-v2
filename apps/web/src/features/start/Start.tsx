@@ -197,7 +197,8 @@ export function Start({
     }
   }, []);
   const agent = useLinkedAgent();
-  const done = [hasCodeHost, agent !== null, projects > 0];
+  // 085: GitHub, then the repositories, then the assistant; the desk comes after.
+  const done = [hasCodeHost, projects > 0, agent !== null];
   const count = done.filter(Boolean).length;
   if (skipped || count === 3) return null;
   const skip = () => {
@@ -238,19 +239,6 @@ export function Start({
         </Step>
         <Step
           n={2}
-          done={agent !== null}
-          title={agent ? m.start_step_agent_done({ name: agent.name }) : m.start_step_agent()}
-          body={m.start_step_agent_body()}
-        >
-          {!agent && (
-            <>
-              <ConnectAgent />
-              <p className="state state-active live small">{m.connect_waiting()}</p>
-            </>
-          )}
-        </Step>
-        <Step
-          n={3}
           done={projects > 0}
           title={
             projects > 0
@@ -262,7 +250,7 @@ export function Start({
           {projects === 0 && (
             <>
               <div className="row mt-sm" style={{ flexWrap: 'wrap', gap: 8 }}>
-                <a className="btn btn-ghost btn-sm" href="/import">
+                <a className="btn btn-primary btn-sm" href="/import">
                   {m.start_import()}
                 </a>
                 <a className="btn btn-ghost btn-sm" href="/catalog">
@@ -271,6 +259,19 @@ export function Start({
               </div>
               <p className="small soft mt-sm">{m.start_ask()}</p>
               <CopyField value={m.start_ask_text()} />
+            </>
+          )}
+        </Step>
+        <Step
+          n={3}
+          done={agent !== null}
+          title={agent ? m.start_step_agent_done({ name: agent.name }) : m.start_step_agent()}
+          body={m.start_step_agent_body()}
+        >
+          {!agent && (
+            <>
+              <ConnectAgent />
+              <p className="state state-active live small">{m.connect_waiting()}</p>
             </>
           )}
         </Step>

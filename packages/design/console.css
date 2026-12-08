@@ -2001,3 +2001,18 @@ select.rule-number { width: auto; text-align: left; }
 .business-proposals { list-style: none; margin: 16px 0 0; padding: 0; }
 .business-proposals li { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--hairline); }
 .business-proposals li > p { margin: 0; }
+
+/* « Pour que ça avance sans toi » (085): three lines, each set or with where to set it. */
+.autonomy { padding: 20px 22px; margin-bottom: 20px; }
+.autonomy h2 { font-size: 16px; margin: 0 0 4px; }
+.autonomy ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.autonomy li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hairline); }
+
+/* Import (085): what Pono understood under each repository; the bar to import the ones picked. */
+.import-understood { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 2px; }
+.import-list input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent, currentColor); }
+.import-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
+.signin-guide summary { cursor: pointer; }
+.signin-guide .how { margin-top: 10px; grid-template-columns: 1fr; gap: 6px; }
+.signin-guide .how li { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; }
+.signin-guide .how li::before { margin: 0; flex: none; }
