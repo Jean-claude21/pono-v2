@@ -43,6 +43,7 @@ const KIND_ICON: Record<string, IconName> = {
   errors: 'alert',
   mail: 'inbox',
   tasks: 'list',
+  sales: 'chart',
 };
 
 /** In the order a person needs them: code first, then where it runs, then the rest. */
@@ -54,6 +55,7 @@ const KINDS: readonly { kind: string; need: Need; why: () => string }[] = [
   { kind: 'errors', need: 'optional', why: m.kind_why_errors },
   { kind: 'tasks', need: 'optional', why: m.kind_why_tasks },
   { kind: 'mail', need: 'optional', why: m.kind_why_mail },
+  { kind: 'sales', need: 'optional', why: m.kind_why_sales },
 ];
 
 const ROLES: Record<string, () => string> = {
@@ -70,6 +72,8 @@ const ROLES: Record<string, () => string> = {
   sentry: m.provider_sentry,
   resend: m.provider_resend,
   linear: m.provider_linear,
+  stripe: m.provider_stripe,
+  chariow: m.provider_chariow,
 };
 
 /** What the page was opened for: `?connect=` a provider or a kind, or the end of a sign-in. */

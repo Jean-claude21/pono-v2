@@ -1256,6 +1256,13 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           .optional()
           .describe('What you are unsure of and the person should look at.'),
         notDone: z.string().max(2000).optional().describe('What you left undone, and why.'),
+        lesson: z
+          .string()
+          .max(500)
+          .optional()
+          .describe(
+            'One thing the next agent on this project should know, learnt on this task (a command, a trap, a convention). Proposed to the person for the project’s instructions; leave it out when there is nothing new.',
+          ),
         durationSeconds: z.number().int().min(0).optional(),
         commit: z.string().max(64).optional(),
         agentLogUrl: z.string().url().max(500).optional(),
@@ -1270,6 +1277,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       done,
       doubts,
       notDone,
+      lesson,
       durationSeconds,
       commit,
       agentLogUrl,
@@ -1280,6 +1288,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           outcome,
           note,
           report: { done, doubts, notDone },
+          lesson,
           durationSeconds,
           commit,
           agentLogUrl,

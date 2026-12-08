@@ -1996,3 +1996,8 @@ select.rule-number { width: auto; text-align: left; }
 
 /* Incidents (082): the state, then the one gesture. */
 .incidents-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 10px 0 6px; }
+
+/* The week (084): last week's figures, then at most three proposals. */
+.business-proposals { list-style: none; margin: 16px 0 0; padding: 0; }
+.business-proposals li { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--hairline); }
+.business-proposals li > p { margin: 0; }

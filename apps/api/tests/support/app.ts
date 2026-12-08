@@ -666,6 +666,7 @@ export function testApp(): TestApp {
       fakeConnectable('umami', 'analytics'),
       fakeConnectable('mail', 'mail'),
       fakeConnectable('tracker', 'tasks'),
+      fakeConnectable('shop', 'sales'),
     ],
     keyMinters: [fakeKeys(w, 'mail', 'MAIL_API_KEY'), fakeKeys(w, 'db', 'DB_API_KEY')],
     analytics: [fakeAnalytics(w)],

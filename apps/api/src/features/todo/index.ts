@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { openNotes, openProposals } from '../business/index.js';
 import { loopProposals } from '../loops/index.js';
 import { z } from 'zod';
 import { AppError } from '../../platform/errors.js';
@@ -30,7 +31,9 @@ export type TodoKind =
   | 'minutes_reached'
   | 'task_due_soon'
   | 'outside_proposal'
-  | 'loop_proposal';
+  | 'loop_proposal'
+  | 'business_proposal'
+  | 'note_proposal';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
@@ -41,6 +44,8 @@ const URGENCY: TodoKind[] = [
   'task_to_decide',
   'outside_proposal',
   'loop_proposal',
+  'note_proposal',
+  'business_proposal',
   'task_due_soon',
   'launch_paused',
   'task_handed_back',
@@ -261,6 +266,24 @@ export async function todo(
         href: '/decide',
       });
 
+    // 084: the week's proposals, and the notes an agent proposed for a project's instructions.
+    for (const x of await openProposals(client))
+      items.push({
+        kind: 'business_proposal',
+        projectId: x.projectId,
+        projectName: x.projectName,
+        detail: { proposal: x.id, kind: x.kind, ...x.detail },
+        href: '/decide',
+      });
+    for (const x of await openNotes(client))
+      items.push({
+        kind: 'note_proposal',
+        projectId: x.projectId,
+        projectName: x.projectName,
+        detail: { note: x.id, number: x.taskNumber, text: x.text },
+        href: '/decide',
+      });
+
     // A « pour le » within two days, not accepted yet (075).
     for (const t of await dueSoon(client, deps.now?.() ?? new Date()))
       items.push({
@@ -385,7 +408,13 @@ export function sayItem(item: TodoItem): string {
     case 'outside_proposal':
       return `${item.projectName ?? 'The account'}: a call to ${String(d.tool)} on the person's ${String(d.server)} waits for their approval in the console.`;
     case 'loop_proposal':
-      return `${p}: ${String(d.title)} (seen ${String(d.occurrences)} time(s)). The person makes it a task or dismisses it in the console.`;
+      return d.action === 'rollback'
+        ? `${p}: release #${String(d.release)} broke production in the hour after it went live. The person goes back to the previous version or dismisses it in the console.`
+        : `${p}: ${String(d.title)} (seen ${String(d.occurrences)} time(s)). The person makes it a task or dismisses it in the console.`;
+    case 'business_proposal':
+      return `${p}: last week's figures suggest « ${String(d.kind)} »; the person makes it a task or lets it go in the console. Pono never launches it alone.`;
+    case 'note_proposal':
+      return `${p}: after task #${String(d.number)}, the agent proposes a note for the project's instructions: « ${String(d.text)} ». The person accepts it or lets it go in the console.`;
     case 'key_missing':
       return `${p}: the ${String(d.need)} key is missing (for example ${String(d.example)}); set it in the project's variables in the console.`;
   }

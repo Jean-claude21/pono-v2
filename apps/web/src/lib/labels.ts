@@ -238,6 +238,10 @@ const tables: Record<string, Record<string, () => string>> = {
     'loop.set': m.action_loop_set,
     'loop.acted': m.action_loop_acted,
     'loop.dismissed': m.action_loop_dismissed,
+    'business.task': m.action_business_task,
+    'business.dismissed': m.action_business_dismissed,
+    'note.accepted': m.action_note_accepted,
+    'note.dismissed': m.action_note_dismissed,
     'incidents.hook_set': m.action_incidents_hook_set,
     'subscription.declared': m.action_subscription_declared,
     'subscription.ended': m.action_subscription_ended,
@@ -251,6 +255,7 @@ const tables: Record<string, Record<string, () => string>> = {
     database: m.connections_kind_database,
     mail: m.connections_kind_mail,
     tasks: m.connections_kind_tasks,
+    sales: m.connections_kind_sales,
   },
   field: {
     token: m.field_token,

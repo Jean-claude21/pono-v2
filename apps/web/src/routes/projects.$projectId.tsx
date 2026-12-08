@@ -13,6 +13,7 @@ import { ProjectKeys } from '@/features/projects/ProjectKeys';
 import { ProjectIncidents } from '@/features/projects/ProjectIncidents';
 import { TaskSource } from '@/features/tasks/TaskSource';
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
+import { ProjectBusiness } from '@/features/projects/ProjectBusiness';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
 import { Releases } from '@/features/releases/Releases';
 import { TaskViews } from '@/features/tasks/TaskViews';
@@ -290,7 +291,12 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
           )}
         </TabsPanel>
         <TabsPanel value="visits" className="tab-panel">
-          {tab === 'visits' && <ProjectVisits projectId={id} />}
+          {tab === 'visits' && (
+            <>
+              <ProjectBusiness projectId={id} />
+              <ProjectVisits projectId={id} />
+            </>
+          )}
         </TabsPanel>
         <TabsPanel value="journal" className="tab-panel">
           {journal.length === 0 && <p className="mute small">{m.palette_empty()}</p>}
