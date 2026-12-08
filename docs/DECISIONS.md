@@ -1824,3 +1824,15 @@ ligne qui l'attend.
   textes le disent.
 - **Même trompé, l'agent reste dans ses limites** : jeton de travail limité à la passerelle et à
   une tâche, pas de commit ni de poussée, la production à la personne.
+
+## D-096 — Le tour complet et la page publique (090)
+
+**Tranché le 2026-12-08.**
+
+- **La semaine se mesure par la base**, jamais à la main : tâches par origine, décisions et temps
+  médian, lancements, mises en ligne, retours arrière, erreurs devenues tâches, minutes, jetons
+  (`scripts/week-report.ts`). La consommation Neon se lit à part.
+- **La page publique montre la console telle qu'elle est**, sans promesse nouvelle avant le tour
+  réel ; les assistants nommés restent ceux déjà essayés.
+- **`/health` ne touche pas la base**, `/health/db` oui.
+- **Le tour réel** suit la mise en production, sur l'accord de l'auteur.

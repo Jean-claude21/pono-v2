@@ -5,10 +5,18 @@ export interface HealthDeps {
   databaseUp: () => Promise<boolean>;
 }
 
-/** `GET /health`: the API and its database (FR-007). */
+/**
+ * `GET /health`: the API answers, without waking the database (D-047, rule « never keep the
+ * database awake »). `GET /health/db`: the database too, for a person checking by hand.
+ */
 export function healthRoutes(deps: HealthDeps): Hono {
-  return new Hono().get('/', async (c) => {
-    const up = await deps.databaseUp();
-    return c.json({ status: up ? 'ok' : 'degraded', database: up ? 'ok' : 'down' }, up ? 200 : 503);
-  });
+  return new Hono()
+    .get('/', (c) => c.json({ status: 'ok' }))
+    .get('/db', async (c) => {
+      const up = await deps.databaseUp();
+      return c.json(
+        { status: up ? 'ok' : 'degraded', database: up ? 'ok' : 'down' },
+        up ? 200 : 503,
+      );
+    });
 }
