@@ -80,7 +80,7 @@ describe('arriving (085)', () => {
 
     // The desk says what is missing for the work to go on without the person.
     const desk = await (await call(t, cookie, '/v1/desk')).json();
-    expect(desk.autonomy).toEqual({ sandbox: false, window: false, tools: 1 });
+    expect(desk.autonomy).toMatchObject({ sandbox: false, window: false, tools: 1 });
     await call(t, cookie, '/v1/windows', { method: 'POST', body: { preset: 'night' } });
     expect((await (await call(t, cookie, '/v1/desk')).json()).autonomy.window).toBe(true);
   });

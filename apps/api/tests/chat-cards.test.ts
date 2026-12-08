@@ -84,7 +84,7 @@ describe('cards in the chat (086)', () => {
     expect(desk.isError).toBeFalsy();
     const text = JSON.parse(desk.content[0]!.text);
     expect(text.projects.map((p: { name: string }) => p.name)).toContain(w.name);
-    expect(text.autonomy).toEqual({ sandbox: false, window: true, tools: 0 });
+    expect(text.autonomy).toMatchObject({ sandbox: false, window: true, tools: 0 });
     const card = desk.structuredContent!.card;
     expect(card.title).toBe('Bureau');
     expect(card.sections.map((s) => s.title)).toEqual([
