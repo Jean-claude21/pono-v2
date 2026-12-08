@@ -1937,3 +1937,15 @@ ligne qui l'attend.
   Stripe, Linear, Notion. Chaque adresse a été vérifiée (réponse MCP, serveur d'autorisation,
   inscription de Pono). La clé API reste le secours, et ce dont Pono a besoin pour publier ou
   relever lui-même ; la carte le dit.
+
+## D-103 — Codex se relie par le navigateur, comme Claude Code (097)
+
+**Tranché le 2026-12-08.**
+
+- Codex sait maintenant se connecter à un serveur MCP par OAuth (`codex mcp login`). Pono ne lui
+  demande plus de clé : `codex mcp add pono --url …`, puis `codex mcp login pono`, le navigateur
+  s'ouvre sur Pono, la personne autorise.
+- La clé d'accès reste dans « Clé d'accès manuelle », pour les scripts et l'intégration continue.
+- Preuve réelle le 2026-12-08 avec Codex 0.173 : inscription de Codex auprès de Pono, page
+  « Autoriser », retour « Successfully logged in », statut OAuth ; serveur d'essai retiré et
+  configuration de Codex remise à l'identique.

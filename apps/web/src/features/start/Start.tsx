@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@/features/shell/ui';
-import { api, useApi } from '@/lib/api';
+import { useApi } from '@/lib/api';
 import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
 import { Logo, LOGO_OF } from '@/features/shell/logos';
@@ -80,7 +80,6 @@ function Go({
  */
 export function ConnectAgent() {
   const [client, setClient] = useState<Client>('claude');
-  const [key, setKey] = useState<string | null>(null);
   const url = `${origin()}/mcp`;
   const steps: Record<Client, ReactNode> = {
     claude: (
@@ -126,30 +125,13 @@ export function ConnectAgent() {
       <ol className="how">
         <li>
           {m.connect_codex_1()}
-          {key ? (
-            <CopyField value={key} />
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm mt-sm"
-              onClick={async () => {
-                const r = await api<{ token: string }>('/v1/agents', {
-                  method: 'POST',
-                  body: { name: 'Codex', scope: 'act' },
-                });
-                if (r.ok) setKey(r.data.token);
-              }}
-            >
-              {m.connect_codex_create()}
-            </button>
-          )}
+          <CopyField value={`codex mcp add pono --url ${url}`} />
         </li>
         <li>
           {m.connect_codex_2()}
-          <CopyField
-            value={`[mcp_servers.pono]\nurl = "${url}"\nbearer_token_env_var = "PONO_TOKEN"`}
-          />
+          <CopyField value="codex mcp login pono" />
         </li>
+        <li>{m.connect_codex_3()}</li>
       </ol>
     ),
     vscode: (
