@@ -61,6 +61,61 @@ export async function listRepositories(deps: ProjectsDeps, actor: Actor): Promis
   return host.adapter.listRepositories(host.credential);
 }
 
+/** What Pono understood of a repository before it is imported (085). */
+export interface UnderstoodRepository extends Repository {
+  hosting: { provider: string; url: string | null } | null;
+  /** Whether its address answers now; null when there is no address to try. */
+  live: LinkStatus | null;
+  /** The project it already is, when imported. */
+  projectId: string | null;
+}
+
+/** How many repositories, the most recently pushed, Pono looks at closely (one call per host). */
+export const SURVEYED = 20;
+
+/**
+ * The repositories with what Pono understood (085): the language the code host measured, the
+ * hosting that builds it among the connected ones, and whether its address answers. Only the most
+ * recently pushed are looked at closely; the others are listed as they are. Nothing is stored.
+ */
+export async function surveyRepositories(
+  deps: ProjectsDeps,
+  actor: Actor,
+): Promise<{
+  repositories: UnderstoodRepository[];
+  access: { install: string | null; manage: { account: string; url: string }[] } | null;
+}> {
+  const creds = await credentials(deps, actor.organizationId);
+  const host = codeHostOf(deps, creds);
+  const [list, access, imported] = await Promise.all([
+    host.adapter.listRepositories(host.credential),
+    host.adapter.repositoryAccess?.(host.credential).catch(() => null) ?? null,
+    withOrganization(deps.pool, actor.organizationId, (client) =>
+      client.query<{ id: string; repository: string }>('SELECT id, repository FROM projects'),
+    ),
+  ]);
+  const projectOf = new Map(imported.rows.map((r) => [r.repository.toLowerCase(), r.id]));
+  const hostings = connected(deps.adapters.hostings, creds);
+  const repositories = await Promise.all(
+    list.map(async (r, i): Promise<UnderstoodRepository> => {
+      const base = { ...r, projectId: projectOf.get(r.fullName.toLowerCase()) ?? null };
+      if (i >= SURVEYED) return { ...base, hosting: null, live: null };
+      let hosting: UnderstoodRepository['hosting'] = null;
+      for (const { adapter, credential } of hostings) {
+        const site = await adapter.findSite(credential, r).catch(() => null);
+        if (site) {
+          hosting = { provider: adapter.id, url: site.productionUrl };
+          break;
+        }
+      }
+      const url = hosting?.url ?? r.homepage ?? null;
+      const live = url ? await deps.adapters.links.check(url).catch(() => null) : null;
+      return { ...base, hosting, live };
+    }),
+  );
+  return { repositories, access };
+}
+
 /** Imports a repository: hosting, database, address and deployments found, never typed (US3). */
 export async function importProject(
   deps: ProjectsDeps,

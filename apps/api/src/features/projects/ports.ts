@@ -12,6 +12,18 @@ export interface Repository {
   url: string;
   private: boolean;
   pushedAt: Date | null;
+  /** The main language the code host measured (085), when it says. */
+  language?: string | null;
+  /** The address the repository gives as its site, when it gives one. */
+  homepage?: string | null;
+}
+
+/** Where the person chooses which repositories Pono may read, at the code host (085). */
+export interface RepositoryAccess {
+  /** Adds an account or an organisation. */
+  install: string | null;
+  /** Changes the choice of repositories, per account already allowed. */
+  manage: { account: string; url: string }[];
 }
 
 /** An issue at the code host: a task (056). */
@@ -50,6 +62,8 @@ export interface DependencyAlert {
 export interface CodeHost {
   readonly id: string;
   listRepositories(credential: string): Promise<Repository[]>;
+  /** The code host's pages to allow more repositories (085); absent when it has none. */
+  repositoryAccess?(credential: string): Promise<RepositoryAccess>;
   repository(credential: string, fullName: string): Promise<Repository | null>;
   /**
    * Creates a repository in the person's own account, with its first files (phase 6); generated

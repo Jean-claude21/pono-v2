@@ -44,7 +44,16 @@ export function deskRoutes(deps: { pool: Pool; catalog: Catalog; now: () => Date
       const usage = await usageView(client);
       // 074: the month's sandbox minutes, for the « Ce mois » tile.
       const minutes = (await minutesView(client, deps.now())).minutes;
-      return { projects, activity, away, monthMicros: usage.total.totalMicros, minutes };
+      // 085: « Pour que ça avance sans toi » — a sandbox to work in, a window, the tools.
+      const autonomy = (
+        await client.query<{ sandbox: boolean; window: boolean; tools: number }>(
+          `SELECT EXISTS (SELECT 1 FROM project_servers WHERE status <> 'released') AS sandbox,
+                  EXISTS (SELECT 1 FROM windows WHERE enabled) AS window,
+                  (SELECT count(*)::int FROM connections
+                     WHERE status = 'active' AND kind <> 'code_host') AS tools`,
+        )
+      ).rows[0]!;
+      return { projects, activity, away, monthMicros: usage.total.totalMicros, minutes, autonomy };
     });
     return c.json({ decisions: waiting, ...rest });
   });
