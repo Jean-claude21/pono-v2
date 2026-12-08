@@ -2048,7 +2048,6 @@
   "alone_weekend": "le week-end",
   "alone_never": "Ton agent ne travaille pas seul pour l'instant.",
   "alone_sentence": "Ton agent travaille seul {when}.",
-  "alone_and": " et ",
   "alone_next_none": "aucun créneau",
   "alone_next_open": "ouvert maintenant",
   "alone_next_tonight": "ce soir {hour}",
@@ -2068,5 +2067,11 @@
   "alone_no_limit": "sans plafond",
   "todo_quota_over": "{tool} · {subject} : {meter} au-delà du palier gratuit ({percent} %)",
   "decide_kind_quota_over": "Palier gratuit dépassé",
-  "alone_open_body": "créneau ouvert · {name}"
+  "alone_open_body": "créneau ouvert · {name}",
+  "tools_picker_placeholder": "Chercher un outil, ou écrire son nom",
+  "tools_picker_yours": "Tes outils",
+  "tools_picker_known": "Outils connus",
+  "tools_picker_own": "Autre",
+  "tools_picker_use": "Utiliser « {name} »",
+  "alone_custom": "pendant « {name} »"
 }

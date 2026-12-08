@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Icon } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
-import { KNOWN_TOOLS, ToolChip, hasMark, toolId, toolName } from '@/features/shell/ToolMark';
+import { ToolChip, hasMark, toolId, toolName } from '@/features/shell/ToolMark';
+import { ConnectedTools, ToolPicker } from './ToolPicker';
 import { api, useApi } from '@/lib/api';
 import { label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -103,17 +104,16 @@ export function ToolsByUse() {
           <h2 id="uses-title">{m.tools_uses_title()}</h2>
         </header>
         <p className="small soft">{m.tools_uses_intro()}</p>
-        <datalist id="known-tools">
-          {KNOWN_TOOLS.map((k) => (
-            <option key={k} value={toolName(k)} />
-          ))}
-        </datalist>
-        <ul className="uses">
-          {set.map((u) => (
-            <UseRow key={u.usage} use={u} names={names} projects={view.projects} save={save} />
-          ))}
-        </ul>
-        <AddUse unset={unset} projects={view.projects} save={save} />
+        <ConnectedTools.Provider
+          value={view.tools.filter((t) => t.connectionId).map((t) => t.provider)}
+        >
+          <ul className="uses">
+            {set.map((u) => (
+              <UseRow key={u.usage} use={u} names={names} projects={view.projects} save={save} />
+            ))}
+          </ul>
+          <AddUse unset={unset} projects={view.projects} save={save} />
+        </ConnectedTools.Provider>
       </section>
       {view.tools.length > 0 && (
         <section className="block" aria-labelledby="tool-cards">
@@ -139,25 +139,6 @@ export function ToolsByUse() {
 }
 
 /** The tool field: free text, with the marks Pono knows offered as the person types. */
-function ToolInput({
-  defaultValue,
-  name = 'provider',
-}: Readonly<{ defaultValue?: string; name?: string }>) {
-  return (
-    <input
-      name={name}
-      list="known-tools"
-      defaultValue={defaultValue}
-      aria-label={m.tools_exception_tool()}
-      placeholder={m.tools_exception_tool()}
-      autoComplete="off"
-      spellCheck={false}
-      required
-      maxLength={60}
-    />
-  );
-}
-
 function NoteInput({ defaultValue }: Readonly<{ defaultValue?: string | undefined }>) {
   return (
     <label className="field use-note-field">
@@ -222,7 +203,7 @@ function UseRow({
       <div className="use-name">{useName(use)}</div>
       {editing ? (
         <form className="use-edit" onSubmit={edit}>
-          <ToolInput defaultValue={use.account ? toolName(use.account.provider) : ''} />
+          <ToolPicker defaultValue={use.account ? toolName(use.account.provider) : ''} />
           <NoteInput defaultValue={use.account?.note} />
           <div className="row">
             <Button size="sm" variant="primary" type="submit">
@@ -312,7 +293,7 @@ function UseRow({
                     </option>
                   ))}
                 </select>
-                <ToolInput />
+                <ToolPicker />
               </div>
               <NoteInput />
               <div className="row">
@@ -393,7 +374,7 @@ function AddUse({
             </label>
             <label className="field">
               <span>{m.tools_exception_tool()}</span>
-              <ToolInput />
+              <ToolPicker />
             </label>
             <label className="field">
               <span>{m.tools_scope()}</span>

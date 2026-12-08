@@ -2237,7 +2237,7 @@ select.rule-number { width: auto; text-align: left; }
 .alone-facts dd { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
 .hours-wrap { margin-bottom: 20px; overflow-x: auto; }
 .hours { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; background: var(--paper); }
-.hours th, .hours td { border: 1px solid var(--hairline); height: 26px; padding: 0 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hours th, .hours td { border: 1px solid var(--hairline); height: 22px; padding: 0 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hours thead th { font-weight: 500; height: 32px; }
 .hours thead th.today { color: var(--mark); }
 .hours thead th:first-child, .hours tbody th { width: 56px; color: var(--ink-mute); font: 11.5px var(--mono); }
@@ -2249,3 +2249,15 @@ select.rule-number { width: auto; text-align: left; }
 .hours td.now { background: var(--mark); border-color: var(--mark); color: #000; }
 .hours-wrap > p { margin: 8px 0 0; }
 @media (max-width: 760px) { .alone-facts { grid-template-columns: 1fr; } .alone-facts > div + div { border-left: 0; border-top: 1px solid var(--hairline); } .hours { min-width: 640px; } }
+
+/* 099: choosing a tool, with its mark: a field, then a list that narrows as the person types. */
+.tool-picker { position: relative; min-width: 220px; flex: 1 1 240px; }
+.tool-picker-field { position: relative; display: flex; align-items: center; }
+.tool-picker-field > .tool-mark { position: absolute; left: 9px; pointer-events: none; }
+.tool-picker-field input { width: 100%; }
+.tool-picker-field > .tool-mark + input { padding-left: 36px; }
+.tool-picker-list { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; right: 0; min-width: 260px; max-height: 320px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 12px 28px -12px rgb(0 0 0 / 28%); }
+.tool-picker-list li[role='option'] { display: flex; align-items: center; gap: 10px; padding: 7px 12px; font-size: 13.5px; cursor: pointer; }
+.tool-picker-list li.is-active { background: color-mix(in srgb, var(--mark) 12%, var(--paper)); }
+.tool-picker-group { padding: 8px 12px 4px; font: 11.5px var(--mono); color: var(--ink-mute); }
+.tool-picker-group:not(:first-child) { border-top: 1px solid var(--hairline); margin-top: 4px; }

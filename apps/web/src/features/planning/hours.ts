@@ -33,13 +33,16 @@ export function localOf(
 
 export interface HourCell {
   window: WindowLite;
-  /** The first hour of the window in this column: where its name is written. */
+  /** Where a stretch of this window starts in the column: where its name is written. */
   first: boolean;
 }
 
+/** The whole day, every week: 0 h to 23 h (099). */
+export const DAY_HOURS = Array.from({ length: 24 }, (_, h) => h);
+
 /**
- * The week's grid: for each day (a column), the hours covered and by which window; and the rows,
- * the hours any window covers, in the order a column reads.
+ * The week's grid (098, 099): for each day and each hour of 0 to 23, the window open then, on the
+ * calendar as it is: a night from Monday 23 h shows 23 h on Monday and 0 h to 6 h on Tuesday.
  */
 export function weekHours(
   monday: string,
@@ -47,34 +50,28 @@ export function weekHours(
   timezone: string | null,
 ): { rows: number[]; cells: Map<string, HourCell> } {
   const cells = new Map<string, HourCell>();
-  const order: number[] = [];
-  const put = (day: string, hour: number, w: WindowLite, first: boolean) => {
-    const key = `${day}@${hour}`;
-    if (!cells.has(key)) cells.set(key, { window: w, first });
-    if (!order.includes(hour)) order.push(hour);
-  };
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-  const weekly = windows
-    .filter((w) => w.enabled && w.kind !== 'now')
-    .sort((a, b) => (a.startHour ?? 0) - (b.startHour ?? 0));
-  for (const w of weekly)
-    for (const day of days)
-      if (w.days.includes(weekday(day))) hoursOf(w).forEach((h, i) => put(day, h, w, i === 0));
+  const oneOff = new Map<string, WindowLite>();
   for (const w of windows.filter((x) => x.enabled && x.kind === 'now')) {
     if (!w.startsAt || !w.endsAt) continue;
     const start = new Date(w.startsAt).getTime();
     const end = new Date(w.endsAt).getTime();
-    let first = true;
     for (let t = start; t < end && t - start < 8 * 86_400_000; t += 3_600_000) {
       const { day, hour } = localOf(new Date(t), timezone);
-      if (days.includes(day)) put(day, hour, w, first);
-      first = false;
+      if (!oneOff.has(`${day}@${hour}`)) oneOff.set(`${day}@${hour}`, w);
     }
   }
-  // The rows read from the earliest opening, wrapping past midnight.
-  const startAt = Math.min(...weekly.map((w) => w.startHour ?? 24), 24);
-  const rank = (h: number) => (startAt === 24 ? h : (h - startAt + 24) % 24);
-  return { rows: [...order].sort((a, b) => rank(a) - rank(b)), cells };
+  const weekly = windows.filter((w) => w.enabled && w.kind !== 'now');
+  for (const day of days) {
+    let previous: WindowLite | null = null;
+    for (const hour of DAY_HOURS) {
+      const key = `${day}@${hour}`;
+      const w = oneOff.get(key) ?? weekly.find((x) => openAt(x, day, hour, 0)) ?? null;
+      if (w) cells.set(key, { window: w, first: w !== previous });
+      previous = w;
+    }
+  }
+  return { rows: DAY_HOURS, cells };
 }
 
 /** Whether a weekly or one-off window is open at this local day and hour. */
