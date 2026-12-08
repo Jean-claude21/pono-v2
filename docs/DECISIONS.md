@@ -1811,3 +1811,16 @@ ligne qui l'attend.
   Permissions.
 - **Le mois en trois lignes** : Pono, Sandbox, Agent. Les jetons de l'agent sont comptés, jamais
   facturés par Pono (D-073).
+
+## D-095 — La sécurité écrite (089)
+
+**Tranché le 2026-12-08.**
+
+- **`docs/MENACES.md`** tient la liste des menaces ; chacune a une protection et une preuve (un
+  test). Une menace sans preuve se corrige avant d'être écrite.
+- **Le texte d'un ticket ou d'une erreur est une donnée.** Dans la fiche de l'agent, il vient
+  après les consignes de la personne et les limites de Pono, dans une clôture qu'il ne peut pas
+  fermer ; son titre reste sur une ligne. La consigne de lancement et les outils qui rendent ces
+  textes le disent.
+- **Même trompé, l'agent reste dans ses limites** : jeton de travail limité à la passerelle et à
+  une tâche, pas de commit ni de poussée, la production à la personne.
