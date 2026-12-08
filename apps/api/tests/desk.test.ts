@@ -66,8 +66,8 @@ describe('desk and decisions (066)', () => {
     expect(desk.projects.map((p: { name: string }) => p.name)).toContain('site-desk');
     expect(desk.away).toHaveProperty('handedBack');
     expect(desk.away.handedBack[0]).toMatchObject({ number: 7, project: 'site-desk' });
-    // 095: a person reads minutes; the amount is the administrator's.
-    expect(desk.monthMicros).toBeNull();
+    // 096, D-101: amounts live in Administration only, never on the desk.
+    expect(desk).not.toHaveProperty('monthMicros');
     expect(Array.isArray(desk.activity)).toBe(true);
   });
 

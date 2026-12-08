@@ -4,6 +4,8 @@ import { api, useApi } from '@/lib/api';
 import { label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 import { Button, Segments, StateText } from '@/ui/kit';
+import { ToolMark, toolName } from '@/features/shell/ToolMark';
+import { connectOfficial, OFFICIAL_MCP } from './officialMcp';
 
 type Access = 'read' | 'propose' | 'act';
 
@@ -69,12 +71,48 @@ export function OutsideServers() {
     data.reload();
   };
   const servers = data.result?.ok ? data.result.data.servers : [];
+  const [joining, setJoining] = useState<string | null>(null);
+  const join = async (provider: string) => {
+    setJoining(provider);
+    const r = await connectOfficial(
+      provider,
+      servers.find((s) => s.name === provider),
+    );
+    setJoining(null);
+    if (!r.ok) toast(label('error', r.code));
+  };
+  // 096: the providers' own servers, one click each; the address form stays for any other.
+  const official = Object.keys(OFFICIAL_MCP).filter(
+    (p) => !servers.some((s) => s.name === p && s.status === 'active'),
+  );
   return (
     <section className="block" aria-labelledby="outside-title">
       <div className="block-head">
         <h2 id="outside-title">{m.outside_title()}</h2>
         <p>{m.outside_intro()}</p>
       </div>
+      {official.length > 0 && (
+        <div className="official-mcp" aria-label={m.outside_official()}>
+          <h3>{m.outside_official()}</h3>
+          <ul>
+            {official.map((p) => (
+              <li key={p}>
+                <ToolMark name={p} size={18} />
+                <span>{toolName(p)}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  disabled={joining !== null}
+                  onClick={() => void join(p)}
+                >
+                  {joining === p ? m.connections_checking() : m.outside_connect()}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="small soft">{m.outside_official_hint()}</p>
+        </div>
+      )}
       {servers.length > 0 && (
         <div className="grid-cards">
           {servers.map((s) => (

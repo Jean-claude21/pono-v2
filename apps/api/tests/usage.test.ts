@@ -108,7 +108,7 @@ describe('usage through the API', () => {
     expect(usage.total).toBeNull();
     expect(usage.readings).toEqual([]);
     expect(Array.isArray(usage.alerts)).toBe(true);
-    expect((await (await call(t, person, '/v1/desk')).json()).monthMicros).toBeNull();
-    expect(typeof (await (await call(t, cookie, '/v1/desk')).json()).monthMicros).toBe('number');
+    expect((await (await call(t, person, '/v1/desk')).json()).monthMicros).toBeUndefined();
+    expect((await (await call(t, cookie, '/v1/desk')).json()).monthMicros).toBeUndefined();
   });
 });

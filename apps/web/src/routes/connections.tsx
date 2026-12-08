@@ -2,6 +2,7 @@ import { OutsideServers } from '@/features/tools/OutsideServers';
 import { ToolsByUse } from '@/features/tools/ToolsByUse';
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState, type FormEvent } from 'react';
+import { connectOfficial, OFFICIAL_MCP, type McpServer } from '@/features/tools/officialMcp';
 import { Shell } from '@/features/shell/Shell';
 import { Icon, PageHead, StateDot, type IconName, Loading } from '@/features/shell/ui';
 import { hasMark, ToolMark } from '@/features/shell/ToolMark';
@@ -90,6 +91,8 @@ function useQuery() {
  */
 function Connections() {
   const data = useApi<{ connections: ConnectionView[]; available: Available[] }>('/v1/connections');
+  const outside = useApi<{ servers: McpServer[] }>('/v1/outside');
+  const mcp = outside.result?.ok ? outside.result.data.servers : [];
   const query = useQuery();
   // Opened on a kind (« #kind-database », from the project path): that section, once loaded.
   useEffect(() => {
@@ -101,13 +104,20 @@ function Connections() {
   const { connections, available } = data.result.data;
   const has = (kind: string) => connections.some((c) => c.kind === kind);
 
-  const outcome = query.connected
-    ? { tone: 'healthy', text: m.connections_connected_now({ name: nameOf(query.connected) }) }
-    : query.failed
-      ? { tone: 'warning', text: m.connections_failed_now({ name: nameOf(query.failed) }) }
-      : query.cancelled
-        ? { tone: 'warning', text: m.connections_cancelled_now({ name: nameOf(query.cancelled) }) }
-        : null;
+  const outcome = query.outside
+    ? query.outside === 'failed' || query.outside === 'cancelled'
+      ? { tone: 'warning', text: m.connections_mcp_failed() }
+      : { tone: 'healthy', text: m.connections_mcp_done({ name: nameOf(query.outside) }) }
+    : query.connected
+      ? { tone: 'healthy', text: m.connections_connected_now({ name: nameOf(query.connected) }) }
+      : query.failed
+        ? { tone: 'warning', text: m.connections_failed_now({ name: nameOf(query.failed) }) }
+        : query.cancelled
+          ? {
+              tone: 'warning',
+              text: m.connections_cancelled_now({ name: nameOf(query.cancelled) }),
+            }
+          : null;
 
   const stages: { title: string; done: boolean; state: string; tone: string }[] = [
     {
@@ -199,6 +209,7 @@ function Connections() {
                   key={a.provider}
                   available={a}
                   connection={connections.find((c) => c.provider === a.provider)}
+                  mcp={mcp.find((s) => s.name === a.provider)}
                   asked={query.connect === a.provider}
                   primary={need === 'required' && !done}
                   onChange={data.reload}
@@ -218,9 +229,12 @@ function Provider({
   asked,
   primary,
   onChange,
+  mcp,
 }: Readonly<{
   available: Available;
   connection: ConnectionView | undefined;
+  /** Its own MCP server, when the person linked it (096). */
+  mcp?: McpServer | undefined;
   asked: boolean;
   primary: boolean;
   onChange: () => void;
@@ -229,6 +243,16 @@ function Provider({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const name = nameOf(available.provider);
+  // 096: where the provider has its own MCP server, signing in there comes first; the key is the
+  // fallback, and what Pono itself needs to publish or read the meters.
+  const official = !available.signIn && OFFICIAL_MCP[available.provider] !== undefined;
+  const linked = mcp?.status === 'active';
+  const viaMcp = async () => {
+    setBusy(true);
+    const r = await connectOfficial(available.provider, mcp);
+    setBusy(false);
+    if (!r.ok) setError(label('error', r.code));
+  };
   const id = `provider-${available.provider}`;
 
   // Opened from an agent's link: this provider's form, in view.
@@ -291,9 +315,15 @@ function Provider({
                 : label('connectionStatus', connection.status)
             }
           />
+        ) : linked ? (
+          <>
+            <StateDot state="healthy" text={m.connections_mcp_linked()} />
+            <p className="tiny mute">{m.connections_mcp_key_also()}</p>
+          </>
         ) : (
           <StateDot state="idle" text={m.connections_not_connected()} />
         )}
+        {!open && error && <p className="small bad">{error}</p>}
         {connection && connection.status === 'active' && available.kind !== 'code_host' && (
           <ConnectionUses connection={connection} onChange={onChange} />
         )}
@@ -364,7 +394,27 @@ function Provider({
         ) : (
           !open && (
             <div className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              {available.signIn ? (
+              {official ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => setOpen(true)}
+                  >
+                    {m.connections_with_key()}
+                  </button>
+                  {!linked && (
+                    <button
+                      type="button"
+                      className={`btn btn-xs ${primary ? 'btn-primary' : 'btn-dark'}`}
+                      disabled={busy}
+                      onClick={() => void viaMcp()}
+                    >
+                      {busy ? m.connections_checking() : m.connections_sign_in({ name })}
+                    </button>
+                  )}
+                </>
+              ) : available.signIn ? (
                 <>
                   <button
                     type="button"

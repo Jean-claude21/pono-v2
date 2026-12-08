@@ -75,7 +75,7 @@ export interface ServerView {
   status: ServerStatus;
   size: string;
   url: string | null;
-  monthlyMicros: number;
+  // 095, D-101: no price here; what a sandbox costs is the administrator's (Administration).
   createdAt: string;
   statusAt: string;
 }
@@ -108,7 +108,6 @@ function view(r: ServerRow): ServerView {
     status: r.status,
     size: r.size,
     url: r.url,
-    monthlyMicros: Number(r.monthly_micros),
     createdAt: r.created_at.toISOString(),
     statusAt: r.status_at.toISOString(),
   };

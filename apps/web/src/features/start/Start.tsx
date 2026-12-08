@@ -51,6 +51,29 @@ const CLIENTS: readonly { id: Client; name: string }[] = [
   { id: 'other', name: m.connect_other() },
 ];
 
+/** Copies Pono's address, then opens the assistant's own page where it is pasted (096). */
+function openWith(url: string, page: string) {
+  void navigator.clipboard.writeText(url).catch(() => undefined);
+  window.open(page, '_blank', 'noopener');
+}
+
+/** One button per assistant (096): the gesture first, the manual way under it. */
+function Go({
+  children,
+  href,
+  onClick,
+}: Readonly<{ children: ReactNode; href?: string; onClick?: () => void }>) {
+  return href ? (
+    <a className="btn btn-primary connect-go" href={href}>
+      {children}
+    </a>
+  ) : (
+    <button type="button" className="btn btn-primary connect-go" onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
 /**
  * How to add Pono to an assistant (D-027): the MCP address to paste, OAuth does the rest. Codex
  * alone takes an access key. The same block on the welcome and on the Agents page.
@@ -62,7 +85,12 @@ export function ConnectAgent() {
   const steps: Record<Client, ReactNode> = {
     claude: (
       <ol className="how">
-        <li>{m.connect_claude_1()}</li>
+        <li>
+          {m.connect_claude_1()}
+          <Go onClick={() => openWith(url, 'https://claude.ai/settings/connectors')}>
+            {m.connect_go_claude()}
+          </Go>
+        </li>
         <li>
           {m.connect_claude_2()}
           <CopyField value={url} label={m.connect_address()} />
@@ -72,7 +100,12 @@ export function ConnectAgent() {
     ),
     chatgpt: (
       <ol className="how">
-        <li>{m.connect_chatgpt_1()}</li>
+        <li>
+          {m.connect_chatgpt_1()}
+          <Go onClick={() => openWith(url, 'https://chatgpt.com/#settings/Connectors')}>
+            {m.connect_go_chatgpt()}
+          </Go>
+        </li>
         <li>
           {m.connect_chatgpt_2()}
           <CopyField value={url} label={m.connect_address()} />
@@ -122,7 +155,13 @@ export function ConnectAgent() {
     vscode: (
       <ol className="how">
         <li>
-          {m.connect_vscode_1()}
+          {m.connect_vscode_go()}
+          <Go
+            href={`vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'pono', type: 'http', url }))}`}
+          >
+            {m.connect_go_vscode()}
+          </Go>
+          <span className="small soft connect-else">{m.connect_vscode_1()}</span>
           <CopyField
             value={`{
   "servers": {
@@ -138,7 +177,13 @@ export function ConnectAgent() {
     cursor: (
       <ol className="how">
         <li>
-          {m.connect_cursor_1()}
+          {m.connect_cursor_go()}
+          <Go
+            href={`cursor://anysphere.cursor-deeplink/mcp/install?name=pono&config=${encodeURIComponent(btoa(JSON.stringify({ url })))}`}
+          >
+            {m.connect_go_cursor()}
+          </Go>
+          <span className="small soft connect-else">{m.connect_cursor_1()}</span>
           <CopyField
             value={`{
   "mcpServers": {

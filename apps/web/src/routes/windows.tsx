@@ -5,7 +5,7 @@ import { SubNav } from '@/features/shell/SubNav';
 import { Icon, PageHead, Loading } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { api, useApi, type ProjectView } from '@/lib/api';
-import { label, money, when } from '@/lib/labels';
+import { label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Button, IconButton, Segments, StateText, Toggle } from '@/ui/kit';
@@ -157,20 +157,6 @@ function WindowCard({
             defaultValue={w.budgetMinutes ?? ''}
             onBlur={(e) => void patch({ budgetMinutes: numberOrNull(e.target.value) })}
           />
-        </label>
-        <label className="field">
-          <span>{m.windows_budget_money()}</span>
-          <input
-            type="number"
-            min={1}
-            placeholder={m.windows_no_limit()}
-            defaultValue={w.budgetMicros ? w.budgetMicros / 1_000_000 : ''}
-            onBlur={(e) => {
-              const v = numberOrNull(e.target.value);
-              void patch({ budgetMicros: v === null ? null : v * 1_000_000 });
-            }}
-          />
-          {w.budgetMicros !== null && <small className="mute">{money(w.budgetMicros)}</small>}
         </label>
         <div className="field">
           <span>{m.windows_reach()}</span>

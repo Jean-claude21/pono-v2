@@ -6,14 +6,13 @@ import { readJournal } from '../journal/index.js';
 import { minutesView } from '../minutes/index.js';
 import { nightReport } from '../night/index.js';
 import { decisions } from '../todo/index.js';
-import { seesCosts, usageView } from '../usage/index.js';
 
 /**
  * The desk (066), in one call: what waits (the decisions, in the same order as the chat's
  * whats_waiting), what happened while the person was away, the projects, the people's recent
  * gestures and the month. Read from the database only: no provider is asked.
  */
-type DeskDeps = { pool: Pool; catalog: Catalog; now: () => Date; admins?: string[] };
+type DeskDeps = { pool: Pool; catalog: Catalog; now: () => Date };
 
 export type DeskView = Awaited<ReturnType<typeof deskView>>;
 
@@ -47,7 +46,6 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
       .slice(0, 8)
       .map((l) => ({ ...l, project: l.projectId ? (names.get(l.projectId) ?? null) : null }));
     const away = await nightReport(client, new Date(deps.now().getTime() - 24 * 3_600_000));
-    const usage = await usageView(client);
     // 074: the month's sandbox minutes, for the « Ce mois » tile.
     const minutes = (await minutesView(client, deps.now())).minutes;
     // 085: « Pour que ça avance sans toi » — a sandbox to work in, a window, the tools.
@@ -84,8 +82,6 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
       projects,
       activity,
       away,
-      // 095: the month in money is the administrator's; a person reads minutes.
-      monthMicros: seesCosts(deps, actor) ? usage.total.totalMicros : null,
       minutes,
       autonomy,
       running,
