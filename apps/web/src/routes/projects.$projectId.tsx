@@ -10,6 +10,7 @@ import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { ProjectBackups, ProjectNetwork } from '@/features/projects/ProjectSafety';
 import { ProjectKeys } from '@/features/projects/ProjectKeys';
+import { ProjectIncidents } from '@/features/projects/ProjectIncidents';
 import { TaskSource } from '@/features/tasks/TaskSource';
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
@@ -281,6 +282,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
                 help={m.rules_project_help()}
                 placeholder={m.rules_project_placeholder()}
               />
+              <ProjectIncidents projectId={id} />
               <ProjectServices projectId={id} />
               <ErrorsLink projectId={id} />
               <ProjectManifest projectId={id} />

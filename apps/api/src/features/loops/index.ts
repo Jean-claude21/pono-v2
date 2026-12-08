@@ -76,6 +76,14 @@ export const LOOPS: readonly Loop[] = [
     reversible: false,
     criteria: ['The error no longer happens', 'A test covers it'],
   },
+  {
+    id: 'ci_failed',
+    kinds: ['ci_failed'],
+    source: 'code_host',
+    trigger: 'webhook',
+    reversible: false,
+    criteria: ['The workflow passes again on the default branch'],
+  },
 ];
 
 const byId = new Map(LOOPS.map((l) => [l.id, l]));
@@ -145,6 +153,13 @@ async function actionable(
   });
 }
 
+/** A signal's title without the project's name in front: the card and the task already name it. */
+export function bare(title: string, project: string): string {
+  if (!title.startsWith(`${project}: `)) return title;
+  const rest = title.slice(project.length + 2);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 /** What waits for the person at « propose » (À décider): a signal that could become a task. */
 export async function loopProposals(client: Client) {
   return (await actionable(client, 'propose')).map((s) => ({
@@ -152,7 +167,7 @@ export async function loopProposals(client: Client) {
     loop: s.loop.id,
     projectId: s.project_id,
     projectName: s.name,
-    title: s.title,
+    title: bare(s.title, s.name),
     occurrences: s.occurrences,
   }));
 }
@@ -165,7 +180,7 @@ async function taskFrom(
 ): Promise<number> {
   const link = typeof s.detail.link === 'string' ? s.detail.link : null;
   const task = await addTask(deps, actor, s.project_id, {
-    title: s.title.slice(0, 200),
+    title: bare(s.title, s.name).slice(0, 200),
     detail: [
       `Pono's loop « ${s.loop.id} » raised this (seen ${s.occurrences} time(s)).`,
       link ? `Details: ${link}` : '',

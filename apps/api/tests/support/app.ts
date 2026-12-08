@@ -462,6 +462,9 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async markAsTemplate(_c, fullName) {
       w.templates.add(fullName);
     },
+    async addEventHook(_c, fullName, url) {
+      w.hooks.push(`events:${fullName}:${url}`);
+    },
     async listProposals(_c, fullName) {
       return w.proposals.get(fullName) ?? [];
     },

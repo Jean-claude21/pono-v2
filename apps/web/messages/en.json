@@ -1759,5 +1759,15 @@
   "decide_loop_dismissed": "Dismissed this time",
   "action_loop_set": "Loop set",
   "action_loop_acted": "Task made by a loop",
-  "action_loop_dismissed": "Loop proposal dismissed"
+  "action_loop_dismissed": "Loop proposal dismissed",
+  "loop_when_ci_failed": "When a workflow fails on the default branch (as soon as GitHub says so)",
+  "incidents_title": "GitHub incidents",
+  "incidents_lead": "GitHub tells Pono when a workflow fails on the default branch or a production deployment fails. What Pono does with it is set in the loops.",
+  "incidents_off": "GitHub does not tell Pono yet",
+  "incidents_since": "Connected on {date}",
+  "incidents_connect": "Connect",
+  "incidents_again": "Connect again",
+  "incidents_connected": "GitHub will tell Pono",
+  "incidents_loops": "Set the loops",
+  "action_incidents_hook_set": "GitHub incidents connected"
 }

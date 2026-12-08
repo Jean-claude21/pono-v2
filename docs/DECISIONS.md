@@ -1687,3 +1687,25 @@ outils : Pono tient leurs clés, l'agent et les chats n'en voient aucune.
 - **Une tâche par signal** : la tâche porte le signal (059) ; un signal déjà traité n'en refait pas.
   « Ignorer cette fois » ferme le signal : s'il revient, la boucle le revoit.
 - **Geste de personne** : régler une boucle, accepter ou ignorer sa proposition, dans la console.
+
+## D-088 — Incidents et déploiements (082)
+
+**Tranché le 2026-12-08.** Une erreur ou une CI cassée devient une tâche prête, avec sa trace.
+
+- **Un webhook signé de Pono sur le dépôt**, posé par la personne d'un clic (carte « Incidents
+  GitHub » du projet), avec le secret de Pono : événements `push`, `workflow_run`,
+  `deployment_status`. Posé une seconde fois, il ne fait que mettre à jour les événements. Sans
+  secret configuré, la carte ne s'affiche pas.
+- **Ce qui devient un signal** : un workflow terminé en échec (échec, délai dépassé, démarrage
+  raté) sur la branche principale du projet, signal `ci_failed` par workflow ; un déploiement dont
+  l'environnement contient « prod » en échec, même empreinte que la lecture de l'hébergeur (un seul
+  signal, qui que ce soit qui l'ait vu). Un succès ferme le signal. Les autres branches ne comptent
+  pas.
+- **Les erreurs** arrivaient déjà par le webhook du suivi d'erreurs (054) : regroupées par
+  empreinte, elles passent par la boucle « erreur » et son seuil en nombre d'arrivées.
+- **Une boucle de plus**, « CI cassée », dans le moteur (D-087). La tâche porte le lien vers
+  l'exécution ou l'erreur, et ses critères (« le workflow repasse sur la branche principale »).
+- **Le titre de la tâche** ne répète pas le nom du projet.
+- **Preuve réelle en attente** : une erreur plantée dans un projet de test, faite dans le créneau
+  suivant et acceptée, demande un agent avec crédit et un suivi d'erreurs réel. Les tests suivent
+  toute la chaîne avec les vrais formats de GitHub et de GlitchTip.
