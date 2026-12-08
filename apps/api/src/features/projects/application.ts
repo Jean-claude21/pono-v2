@@ -14,6 +14,8 @@ export interface ProjectsDeps {
   pool: Pool;
   sealer: Sealer;
   adapters: WorkshopAdapters;
+  /** 093: how Pono reads a hosting's pictures; the global fetch by default (tests give theirs). */
+  fetchPicture?: typeof fetch;
   now: () => Date;
   /** How long a proposal asked by a person or an agent waits for its preview (ms); 45 s by default. */
   previewWaitMs?: number;
@@ -256,6 +258,7 @@ export async function refreshProject(
   }
 
   let productionUrl = project.production_url;
+  let pictureUrl: string | null = null;
   let deployments: Deployment[] = [];
   let connectionExpired = false;
   const hosting = deps.adapters.hostings.find((h) => h.id === project.hosting_provider);
@@ -265,6 +268,7 @@ export async function refreshProject(
     else {
       const site = await hosting.site(credential, project.hosting_ref).catch(() => null);
       if (site?.productionUrl) productionUrl = site.productionUrl;
+      pictureUrl = site?.pictureUrl?.startsWith('https://') ? site.pictureUrl : null;
       deployments = await hosting.deployments(credential, project.hosting_ref).catch(() => []);
     }
   }
@@ -305,8 +309,8 @@ export async function refreshProject(
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     await client.query(
       `UPDATE projects SET production_url = $2, link_status = $3, last_commit_at = $4, state = $5,
-         state_reason = $6, refreshed_at = now() WHERE id = $1`,
-      [projectId, productionUrl, link, lastCommitAt, state, reason],
+         state_reason = $6, picture_url = COALESCE($7, picture_url), refreshed_at = now() WHERE id = $1`,
+      [projectId, productionUrl, link, lastCommitAt, state, reason, pictureUrl],
     );
     await saveDeployments(client, actor.organizationId, projectId, deployments);
     await watchProduction(client, actor.organizationId, project, { link, latestProduction });
@@ -381,9 +385,10 @@ async function saveDeployments(
 ): Promise<void> {
   for (const d of deployments.slice(0, 20)) {
     await client.query(
-      `INSERT INTO deployments (organization_id, project_id, environment, external_id, status, url, commit_sha, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (project_id, external_id) DO UPDATE SET status = excluded.status, url = excluded.url`,
+      `INSERT INTO deployments (organization_id, project_id, environment, external_id, status, url, commit_sha, created_at, picture_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (project_id, external_id) DO UPDATE SET status = excluded.status, url = excluded.url,
+         picture_url = COALESCE(excluded.picture_url, deployments.picture_url)`,
       [
         organizationId,
         projectId,
@@ -393,6 +398,7 @@ async function saveDeployments(
         d.url,
         d.commitSha,
         d.createdAt,
+        d.pictureUrl?.startsWith('https://') ? d.pictureUrl : null,
       ],
     );
   }

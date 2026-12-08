@@ -28,8 +28,10 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
         state: string;
         production_url: string | null;
         last_commit_at: Date | null;
+        picture: boolean;
       }>(
-        'SELECT id, name, state, production_url, last_commit_at FROM projects ORDER BY last_commit_at DESC NULLS LAST',
+        `SELECT id, name, state, production_url, last_commit_at, picture_url IS NOT NULL AS picture
+           FROM projects ORDER BY last_commit_at DESC NULLS LAST`,
       )
     ).rows.map((p) => ({
       id: p.id,
@@ -37,6 +39,7 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
       state: p.state,
       productionUrl: p.production_url,
       lastCommitAt: p.last_commit_at?.toISOString() ?? null,
+      picture: p.picture,
     }));
     const names = new Map(projects.map((p) => [p.id, p.name]));
     const activity = (await readJournal(client, { limit: 60 }))
@@ -56,7 +59,51 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
                      WHERE status = 'active' AND kind <> 'code_host') AS tools`,
       )
     ).rows[0]!;
-    return { projects, activity, away, monthMicros: usage.total.totalMicros, minutes, autonomy };
+    // 093: the work running now, with its task's title, for « En cours ».
+    const running = (
+      await client.query<{
+        project_id: string;
+        number: number;
+        started_at: Date;
+        title: string | null;
+      }>(
+        `SELECT j.project_id, j.number, j.started_at,
+                (SELECT t.title FROM task_runs t WHERE t.project_id = j.project_id AND t.number = j.number) AS title
+           FROM jobs j WHERE j.status = 'running' ORDER BY j.started_at`,
+      )
+    ).rows.map((r) => ({
+      projectId: r.project_id,
+      project: names.get(r.project_id) ?? null,
+      number: r.number,
+      title: r.title,
+      startedAt: r.started_at.toISOString(),
+    }));
+    // 093: for each release that waits, the live deployment and the preview, as pictures.
+    const compares: { projectId: string; before: string | null; after: string | null }[] = [];
+    for (const projectId of new Set(
+      waiting.filter((w) => w.kind === 'release_waiting' && w.projectId).map((w) => w.projectId!),
+    )) {
+      const pick = async (environment: 'production' | 'preview') =>
+        (
+          await client.query<{ external_id: string }>(
+            `SELECT external_id FROM deployments
+              WHERE project_id = $1 AND environment = $2 AND status = 'succeeded' AND picture_url IS NOT NULL
+              ORDER BY created_at DESC LIMIT 1`,
+            [projectId, environment],
+          )
+        ).rows[0]?.external_id ?? null;
+      compares.push({ projectId, before: await pick('production'), after: await pick('preview') });
+    }
+    return {
+      projects,
+      activity,
+      away,
+      monthMicros: usage.total.totalMicros,
+      minutes,
+      autonomy,
+      running,
+      compares,
+    };
   });
   return { decisions: waiting, ...rest };
 }

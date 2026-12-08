@@ -1,6 +1,6 @@
 /** Eight hues that stay readable with white text, in both themes. */
 const HUES = [
-  '#c2410c',
+  '#475569',
   '#0f766e',
   '#7c3aed',
   '#be185d',

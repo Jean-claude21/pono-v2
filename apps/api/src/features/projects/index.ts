@@ -12,6 +12,7 @@ import {
   refreshProject,
   type ProjectsDeps,
 } from './application.js';
+import { readPicture } from './picture.js';
 
 export type { ProjectsDeps } from './application.js';
 export type * from './ports.js';
@@ -113,6 +114,15 @@ export function projectRoutes(deps: ProjectsDeps): Hono<AppEnv> {
             projectId: r.projectId,
           })),
           access,
+        });
+      })
+      // 093: the site's picture (or a deployment's, with ?d=), relayed; private to the person.
+      .get('/projects/:id/picture', async (c) => {
+        const picture = await readPicture(deps, c.var.actor, c.req.param('id'), c.req.query('d'));
+        return c.body(picture.bytes, 200, {
+          'content-type': picture.type,
+          'cache-control': 'private, max-age=3600',
+          'x-content-type-options': 'nosniff',
         });
       })
       .post('/projects/:id/online', async (c) => {

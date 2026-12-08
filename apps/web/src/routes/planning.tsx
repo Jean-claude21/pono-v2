@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { Autonomy } from '@/features/home/Autonomy';
 import { Planning } from '@/features/planning/Planning';
 import { Shell } from '@/features/shell/Shell';
 import { useApi } from '@/lib/api';
@@ -16,5 +17,10 @@ function PlanningPage() {
   const summary = useApi<{ summary: boolean; summaryHour: number }>('/v1/summary');
   const hour =
     summary.result?.ok && summary.result.data.summary ? summary.result.data.summaryHour : null;
-  return <Planning summaryHour={hour} />;
+  return (
+    <>
+      <Autonomy />
+      <Planning summaryHour={hour} />
+    </>
+  );
 }
