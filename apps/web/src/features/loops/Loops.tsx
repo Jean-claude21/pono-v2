@@ -23,6 +23,7 @@ const WHEN: Record<string, (n: string) => string> = {
   dependency: () => m.loop_when_dependency(),
   visits_drop: (n) => m.loop_when_visits_drop({ n }),
   error: (n) => m.loop_when_error({ n }),
+  ci_failed: () => m.loop_when_ci_failed(),
 };
 
 const THEN: Record<Level, () => string> = {

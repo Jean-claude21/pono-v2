@@ -261,6 +261,26 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         },
       });
     },
+    async addEventHook(token, fullName, url, secret) {
+      const hooks = await fetchJson<{ id: number; config: { url?: string } }[]>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/hooks?per_page=100`,
+        headers: headers(token),
+      });
+      const mine = hooks.find((h) => h.config.url === url);
+      const body = {
+        active: true,
+        events: ['push', 'workflow_run', 'deployment_status'],
+        config: { url, content_type: 'json', secret, insecure_ssl: '0' },
+      };
+      await fetchJson(fetchImpl, {
+        provider: ID,
+        url: mine ? `${API}/repos/${fullName}/hooks/${mine.id}` : `${API}/repos/${fullName}/hooks`,
+        method: mine ? 'PATCH' : 'POST',
+        headers: headers(token),
+        body: mine ? body : { name: 'web', ...body },
+      });
+    },
     async markAsTemplate(token, fullName) {
       await fetchJson(fetchImpl, {
         provider: ID,

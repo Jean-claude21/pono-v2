@@ -238,6 +238,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'loop.set': m.action_loop_set,
     'loop.acted': m.action_loop_acted,
     'loop.dismissed': m.action_loop_dismissed,
+    'incidents.hook_set': m.action_incidents_hook_set,
     'subscription.declared': m.action_subscription_declared,
     'subscription.ended': m.action_subscription_ended,
   },

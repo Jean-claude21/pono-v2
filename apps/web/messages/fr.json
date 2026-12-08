@@ -1759,5 +1759,15 @@
   "decide_loop_dismissed": "Ignoré cette fois",
   "action_loop_set": "Boucle réglée",
   "action_loop_acted": "Tâche créée par une boucle",
-  "action_loop_dismissed": "Proposition de boucle ignorée"
+  "action_loop_dismissed": "Proposition de boucle ignorée",
+  "loop_when_ci_failed": "Quand un workflow échoue sur la branche principale (dès que GitHub le dit)",
+  "incidents_title": "Incidents GitHub",
+  "incidents_lead": "GitHub prévient Pono quand un workflow échoue sur la branche principale ou qu'un déploiement de production échoue. Ce que Pono en fait se règle dans les boucles.",
+  "incidents_off": "GitHub ne prévient pas encore Pono",
+  "incidents_since": "Branché le {date}",
+  "incidents_connect": "Brancher",
+  "incidents_again": "Rebrancher",
+  "incidents_connected": "GitHub préviendra Pono",
+  "incidents_loops": "Régler les boucles",
+  "action_incidents_hook_set": "Incidents GitHub branchés"
 }

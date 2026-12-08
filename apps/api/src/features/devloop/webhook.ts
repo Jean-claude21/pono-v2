@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import { systemActor, type AppEnv } from '../../platform/context.js';
 import { errorBody } from '../../platform/errors.js';
+import { onCodeEvent } from '../incidents/index.js';
 import { pullChanges, type DevLoopDeps } from './index.js';
 
 /** A code host's signature over the raw body: `sha256=<hex>` (D-020). */
@@ -27,13 +28,17 @@ export function codeHook(deps: DevLoopDeps & { webhookSecret?: string }): Hono<A
     const raw = await c.req.text();
     if (!signatureMatches(deps.webhookSecret, raw, c.req.header('x-hub-signature-256')))
       return c.json(errorBody('hooks.signature', 'The signature does not match.'), 401);
-    if (c.req.header('x-github-event') === 'ping') return c.json({ pulled: 0 });
+    const kind = c.req.header('x-github-event');
+    if (kind === 'ping') return c.json({ pulled: 0 });
     let event: { ref?: string; repository?: { full_name?: string } };
     try {
       event = JSON.parse(raw) as typeof event;
     } catch {
       return c.json(errorBody('request.invalid', 'Not JSON.'), 400);
     }
+    // 082: a finished workflow or a deployment status becomes a signal (D-088).
+    if (kind === 'workflow_run' || kind === 'deployment_status')
+      return c.json({ signals: await onCodeEvent(deps.pool, kind, event) });
     if (event.ref !== 'refs/heads/dev' || !event.repository?.full_name)
       return c.json({ pulled: 0 });
     const { rows } = await deps.pool.query<{ organization_id: string; project_id: string }>(

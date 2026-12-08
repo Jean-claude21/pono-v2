@@ -83,6 +83,11 @@ export interface CodeHost {
     publicKey: string,
   ): Promise<void>;
   addPushHook?(credential: string, fullName: string, url: string): Promise<void>;
+  /**
+   * Pono's own signed webhook on the repository (082): finished workflows and deployment statuses.
+   * Set once; set again, it only updates the events.
+   */
+  addEventHook?(credential: string, fullName: string, url: string, secret: string): Promise<void>;
   /** The repository's address for git over SSH, as a host clones it with a deploy key. */
   sshUrl?(fullName: string): string;
   /** Lets the repository serve as a starter that other repositories are generated from. */
