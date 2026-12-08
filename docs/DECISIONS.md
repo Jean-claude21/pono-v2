@@ -1783,3 +1783,16 @@ dans le chat.
 - **Un seul calcul** : les cartes lisent les mêmes fonctions que la console.
 - **Deux outils de plus** (`show_desk`, `show_planning`) ; le budget passe à 63.
 - **Preuve réelle en attente** : le parcours dans quatre assistants.
+
+## D-093 — La mise en ligne par chat (087)
+
+**Tranché le 2026-12-08.** La personne peut laisser ses assistants valider ou refuser une mise en
+ligne qui l'attend.
+
+- **Coupé par défaut**, ouvert ou coupé dans la console seulement (Assistants) ; noté au Journal.
+- **Seulement valider ou refuser** une mise en ligne qui attend : la règle de mise en ligne et le
+  retour arrière restent à la console.
+- **Les mêmes contrôles** : seule la version évaluée part ; tout est noté avec le canal du chat.
+- **Sur les mots de la personne** : l'outil le dit à l'assistant. Pono ne peut pas savoir qui
+  tape dans le chat ; c'est pourquoi c'est coupé tant que la personne ne l'ouvre pas.
+- L'agent lancé par Pono dans le sandbox ne le peut jamais : il n'a qu'un jeton de travail.

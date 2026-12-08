@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   approveRelease,
+  decideReleaseByNumber,
   evaluateReleases,
   proposeFromDev,
   setReleaseMode,
@@ -251,8 +252,9 @@ describe('guarded releases (phase 5)', () => {
       await call(t, s.cookie, `/v1/projects/${s.id}/releases/evaluate`, { method: 'POST' })
     ).json();
     const deps = { pool: t.pool } as never;
+    // A chat may decide a release only once the person opens it (087): off by default.
     await expect(approveRelease(deps, s.actor, releases[0].id)).rejects.toMatchObject({
-      code: 'release.person_only',
+      code: 'release.chat_closed',
     });
     await expect(setReleaseMode(deps, s.actor, s.id, 'bypass', 24)).rejects.toMatchObject({
       code: 'release.person_only',
@@ -323,5 +325,60 @@ describe('a preview still building (D-039)', () => {
       ['release.refused', 'release.evaluated'].includes(j.action),
     );
     expect(evaluations).toHaveLength(2);
+  });
+});
+
+describe('releasing from a chat (087)', () => {
+  it('is refused while off, then ships exactly the evaluated version once the person opens it', async () => {
+    const s = await setup([additive]);
+    await call(t, s.cookie, `/v1/projects/${s.id}/releases/evaluate`, { method: 'POST' });
+    expect((await (await call(t, s.cookie, '/v1/agents')).json()).chatRelease).toBe(false);
+    await expect(
+      decideReleaseByNumber(t.deps as never, s.actor, s.id, 7, 'approve'),
+    ).rejects.toMatchObject({ code: 'release.chat_closed' });
+    expect(t.world.merged).not.toContain(`${s.fullName}#7@${s.sha}`);
+
+    // Only the console opens it.
+    expect(
+      (await call(t, s.cookie, '/v1/agents/chat-release', { method: 'PUT', body: { on: true } }))
+        .status,
+    ).toBe(204);
+    expect((await (await call(t, s.cookie, '/v1/agents')).json()).chatRelease).toBe(true);
+
+    // The same guard: a version that moved since its evaluation is refused.
+    const proposal = t.world.proposals.get(s.fullName)![0]!;
+    proposal.headSha = 'moved';
+    await expect(
+      decideReleaseByNumber(t.deps as never, s.actor, s.id, 7, 'approve'),
+    ).rejects.toMatchObject({ code: 'release.changed' });
+    proposal.headSha = s.sha;
+
+    expect(await decideReleaseByNumber(t.deps as never, s.actor, s.id, 7, 'approve')).toMatchObject(
+      { status: 'merged' },
+    );
+    expect(t.world.merged).toContain(`${s.fullName}#7@${s.sha}`);
+    const journal = await (await call(t, s.cookie, '/v1/journal')).json();
+    const shipped = journal.lines.find((e: { action: string }) => e.action === 'release.approved');
+    expect(shipped?.channel).toBe('mcp');
+    expect(journal.lines.some((e: { action: string }) => e.action === 'chat_release.opened')).toBe(
+      true,
+    );
+    // Nothing waits any more.
+    await expect(
+      decideReleaseByNumber(t.deps as never, s.actor, s.id, 7, 'decline'),
+    ).rejects.toMatchObject({ code: 'release.not_waiting' });
+  });
+
+  it('declines from a chat, and never lets a chat change the rule', async () => {
+    const s = await setup([additive]);
+    await call(t, s.cookie, `/v1/projects/${s.id}/releases/evaluate`, { method: 'POST' });
+    await call(t, s.cookie, '/v1/agents/chat-release', { method: 'PUT', body: { on: true } });
+    expect(await decideReleaseByNumber(t.deps as never, s.actor, s.id, 7, 'decline')).toMatchObject(
+      { status: 'declined' },
+    );
+    expect(t.world.statuses.at(-1)).toMatchObject({ sha: s.sha, state: 'failure' });
+    await expect(
+      setReleaseMode(t.deps as never, s.actor, s.id, 'bypass', 24),
+    ).rejects.toMatchObject({ code: 'release.person_only' });
   });
 });

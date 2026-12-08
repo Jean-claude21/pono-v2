@@ -4,67 +4,67 @@ import { CARD_VIEW_HTML, deskCard, planningCard, taskCard } from '../src/feature
 /** Writes the chat cards with sample facts, as an assistant that draws apps shows them (086). */
 const out = process.argv[2] ?? '.';
 const base = 'https://pono.example';
-const desk = deskCard(
-  {
-    decisions: [
-      {
-        id: 'a',
-        seen: false,
-        kind: 'task_to_decide',
-        projectId: 'p1',
-        projectName: 'mihoney',
-        detail: { number: 9, title: 'Formulaire de contact' },
-        href: '/decide',
-      },
-      {
-        id: 'b',
-        seen: false,
-        kind: 'release_waiting',
-        projectId: 'p2',
-        projectName: 'cabinet-test',
-        detail: { number: 4 },
-        href: '/decide',
-      },
-    ],
-    projects: [
-      {
-        id: 'p1',
-        name: 'mihoney',
-        state: 'healthy',
-        productionUrl: 'https://mihoney.netlify.app',
-        lastCommitAt: null,
-      },
-      {
-        id: 'p2',
-        name: 'cabinet-test',
-        state: 'healthy',
-        productionUrl: 'https://cabinet-test.vercel.app',
-        lastCommitAt: null,
-      },
-      { id: 'p3', name: 'site-cabinet', state: 'failing', productionUrl: null, lastCommitAt: null },
-    ],
-    activity: [],
-    away: {
-      done: [
-        {
-          projectId: 'p1',
-          project: 'mihoney',
-          number: 9,
-          title: 'Formulaire de contact',
-          note: null,
-        },
-      ],
-      tried: [
-        { projectId: 'p2', project: 'cabinet-test', number: 12, title: 'Page Tarifs', note: null },
-      ],
-      handedBack: [],
+const deskFacts = {
+  decisions: [
+    {
+      id: 'a',
+      seen: false,
+      kind: 'task_to_decide',
+      projectId: 'p1',
+      projectName: 'mihoney',
+      detail: { number: 9, title: 'Formulaire de contact' },
+      href: '/decide',
     },
-    monthMicros: 60000,
-    minutes: { used: 510, limit: 600, left: 90, level: 'warning' },
-    autonomy: { sandbox: true, window: false, tools: 2 },
-  } as never,
-  base,
-);
+    {
+      id: 'b',
+      seen: false,
+      kind: 'release_waiting',
+      projectId: 'p2',
+      projectName: 'cabinet-test',
+      detail: { number: 4 },
+      href: '/decide',
+    },
+  ],
+  projects: [
+    {
+      id: 'p1',
+      name: 'mihoney',
+      state: 'healthy',
+      productionUrl: 'https://mihoney.netlify.app',
+      lastCommitAt: null,
+    },
+    {
+      id: 'p2',
+      name: 'cabinet-test',
+      state: 'healthy',
+      productionUrl: 'https://cabinet-test.vercel.app',
+      lastCommitAt: null,
+    },
+    { id: 'p3', name: 'site-cabinet', state: 'failing', productionUrl: null, lastCommitAt: null },
+  ],
+  activity: [],
+  away: {
+    done: [
+      {
+        projectId: 'p1',
+        project: 'mihoney',
+        number: 9,
+        title: 'Formulaire de contact',
+        note: null,
+      },
+    ],
+    tried: [
+      { projectId: 'p2', project: 'cabinet-test', number: 12, title: 'Page Tarifs', note: null },
+    ],
+    handedBack: [],
+  },
+  monthMicros: 60000,
+  minutes: { used: 510, limit: 600, left: 90, level: 'warning' },
+  autonomy: { sandbox: true, window: false, tools: 2 },
+} as never;
+const desk = deskCard(deskFacts, base);
+// 087: the same desk once the person lets a chat release.
+const deskRelease = deskCard(deskFacts, base, true);
 const task = taskCard(
   {
     projectId: 'p1',
@@ -147,6 +147,7 @@ const plan = planningCard(
 );
 for (const [name, card] of [
   ['desk', desk],
+  ['desk-release', deskRelease],
   ['task', task],
   ['planning', plan],
 ] as const) {

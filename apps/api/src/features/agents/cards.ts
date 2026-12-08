@@ -92,23 +92,37 @@ export function phrase(i: TodoItem): string {
 }
 
 /** A decision as a card line: its sentence, and the buttons a chat may press for it. */
-function decisionItem(i: TodoItem, base: string): CardItem {
+function decisionItem(i: TodoItem, base: string, chatRelease = false): CardItem {
   const d = i.detail as Record<string, unknown>;
   const actions: CardAction[] =
-    i.kind === 'task_to_decide' && i.projectId
+    // 087: a waiting release, once the person lets a chat decide it (D-093).
+    i.kind === 'release_waiting' && chatRelease && i.projectId
       ? [
           {
-            label: 'Accepter',
-            tool: 'decide_task',
-            args: { projectId: i.projectId, number: d.number, verdict: 'accept' },
+            label: 'Mettre en ligne',
+            tool: 'decide_release',
+            args: { projectId: i.projectId, number: d.number, verdict: 'approve' },
           },
           {
-            label: 'Plus tard',
-            tool: 'decide_task',
-            args: { projectId: i.projectId, number: d.number, verdict: 'later' },
+            label: 'Refuser',
+            tool: 'decide_release',
+            args: { projectId: i.projectId, number: d.number, verdict: 'decline' },
           },
         ]
-      : [];
+      : i.kind === 'task_to_decide' && i.projectId
+        ? [
+            {
+              label: 'Accepter',
+              tool: 'decide_task',
+              args: { projectId: i.projectId, number: d.number, verdict: 'accept' },
+            },
+            {
+              label: 'Plus tard',
+              tool: 'decide_task',
+              args: { projectId: i.projectId, number: d.number, verdict: 'later' },
+            },
+          ]
+        : [];
   return {
     text: phrase(i),
     tone: KIND_TONE[i.kind] ?? 'warning',
@@ -117,14 +131,16 @@ function decisionItem(i: TodoItem, base: string): CardItem {
   };
 }
 
-export function decisionsCard(items: TodoItem[], base: string): Card {
+export function decisionsCard(items: TodoItem[], base: string, chatRelease = false): Card {
   return {
     title: 'À décider',
     lead: items.length
       ? `${items.length} chose(s) t'attendent, de la plus pressée à la moins pressée.`
       : 'Rien ne t’attend.',
     tone: items.length ? 'warning' : 'healthy',
-    sections: [{ title: 'En attente', items: items.map((i) => decisionItem(i, base)) }],
+    sections: [
+      { title: 'En attente', items: items.map((i) => decisionItem(i, base, chatRelease)) },
+    ],
     open: { label: 'Ouvrir À décider', href: `${base}/decide` },
   };
 }
@@ -138,7 +154,7 @@ const PROJECT_STATE: Record<string, string> = {
   idle: 'au repos',
 };
 
-export function deskCard(d: DeskView, base: string): Card {
+export function deskCard(d: DeskView, base: string, chatRelease = false): Card {
   const away = [
     ...d.away.done.map((t) => ({ t, sub: 'faite, à valider', tone: 'healthy' as Tone })),
     ...d.away.tried.map((t) => ({ t, sub: 'essayée', tone: 'active' as Tone })),
@@ -158,7 +174,7 @@ export function deskCard(d: DeskView, base: string): Card {
     sections: [
       {
         title: 'À décider',
-        items: d.decisions.slice(0, 5).map((i) => decisionItem(i, base)),
+        items: d.decisions.slice(0, 5).map((i) => decisionItem(i, base, chatRelease)),
         empty: 'Rien à décider.',
       },
       {
