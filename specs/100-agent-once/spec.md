@@ -38,7 +38,15 @@ choisi que Pono garde une copie scellée de la connexion, pour la donner à tous
 - `apps/api/tests/agent-shared.test.ts` (11 tests) et `agent.test.ts` ; suite complète de l'API verte
   (484 réussis).
 
+- Réel, 2026-12-10, avec le compte Claude de l'auteur : le premier vrai code n'a rien connecté.
+  Deux défauts trouvés et corrigés (101) : Entrée envoyée avec le code était prise pour du texte
+  collé, la page attendait ; le jeton est dessiné en partie par des cases d'un affichage précédent
+  (le terminal ne réécrit que ce qui change), il est maintenant lu après avoir rejoué la page sur
+  une grille. Ensuite : jeton de 108 caractères gardé scellé, effacé du sandbox ; `handTask` a donné
+  une vraie tâche à Claude Code (une phrase sous le titre), il a modifié `src/content.ts` et
+  `src/routes/index.tsx`, vérifié `tsc` et le build, rien poussé ; modification annulée ensuite.
+
 ## Ce qui manque
 
-Une vraie tâche avec le compte Claude ou ChatGPT de l'auteur : se connecter une fois depuis un
-projet, puis confier une tâche dans un autre.
+Codex (ChatGPT) avec un vrai compte : même parcours, pas encore fait. Le sandbox de preuve n'a pas
+pnpm (l'agent a pris npx) : vérifier le modèle de sandbox des nouveaux projets.

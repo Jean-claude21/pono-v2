@@ -48,13 +48,49 @@ const HOME = '$HOME/.pono-agent';
 const CLEAN =
   'env -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u OPENAI_BASE_URL -u OPENAI_API_KEY';
 
-// eslint-disable-next-line no-control-regex
-const ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007|\u001b[78]/g;
-// A terminal page (setup-token) draws its spaces as cursor moves: they become spaces again.
-// eslint-disable-next-line no-control-regex
-const FORWARD = /\u001b\[(\d*)C/g;
-export const plain = (text: string): string =>
-  text.replace(FORWARD, (_, n: string) => ' '.repeat(Number(n) || 1)).replace(ANSI, '');
+/**
+ * A terminal page as the text it shows. A terminal app (Ink) draws by moving the cursor and only
+ * rewrites the cells that change, even in the middle of a word or a token (100): the page is
+ * replayed on a grid of cells (moves, carriage returns, line feeds, erasing), then read row by row.
+ */
+export const plain = (text: string): string => {
+  const rows: string[][] = [[]];
+  let row = 0;
+  let col = 0;
+  let saved = { row: 0, col: 0 };
+  const put = (ch: string) => {
+    while (rows.length <= row) rows.push([]);
+    const line = rows[row]!;
+    while (line.length < col) line.push(' ');
+    line[col] = ch;
+    col += 1;
+  };
+  const sequence =
+    // eslint-disable-next-line no-control-regex
+    /\u001b\[([0-9;?<>=]*)([A-Za-z@`])|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[()][A-Za-z0-9]|\u001b([78=>])|[\u0000-\u001f]|[^\u0000-\u001f]/gu;
+  for (const m of text.matchAll(sequence)) {
+    const [all, args, op, simple] = m;
+    if (op) {
+      const n = Number(args?.split(';')[0]) || 1;
+      if (args?.startsWith('?') || args?.startsWith('>') || args?.startsWith('<')) continue;
+      if (op === 'A') row = Math.max(0, row - n);
+      else if (op === 'B') row += n;
+      else if (op === 'C') col += n;
+      else if (op === 'D') col = Math.max(0, col - n);
+      else if (op === 'G') col = n - 1;
+      else if (op === 'K') {
+        const line = rows[row];
+        const mode = Number(args) || 0;
+        if (line) rows[row] = mode === 0 ? line.slice(0, col) : mode === 2 ? [] : line;
+      }
+    } else if (simple === '7') saved = { row, col };
+    else if (simple === '8') ({ row, col } = saved);
+    else if (all === '\r') col = 0;
+    else if (all === '\n') row += 1;
+    else if (all >= ' ' && !all.startsWith('\u001b')) put(all);
+  }
+  return rows.map((line) => line.join('').trimEnd()).join('\n');
+};
 
 /** Claude Code's long-lived token, as `claude setup-token` prints it (100). */
 export const CLAUDE_TOKEN = /sk-ant-oat01-[A-Za-z0-9_-]{20,}/;
@@ -164,12 +200,15 @@ export const PASTED_CODE = /^[A-Za-z0-9_\-#.~]{8,600}$/;
 export function pasteCodeCommand(code: string): string {
   return [
     `cd ${HOME} 2>/dev/null && [ -p login.in ] && [ -f login.pid ] && kill -0 $(cat login.pid) 2>/dev/null || { echo '<<<no_login>>>'; exit 0; }`,
-    // A terminal reads Enter as a carriage return (the long-lived token's page, 100).
-    `if [ -f login.mode ]; then printf '%s\\r' ${q(code)} > login.in; else printf '%s\\n' ${q(code)} > login.in; fi`,
-    `for i in $(seq 1 40); do kill -0 $(cat login.pid) 2>/dev/null || break; grep -q 'sk-ant-oat01-' login.log 2>/dev/null && sleep 1 && break; sleep 0.5; done`,
+    // A terminal page takes what comes in one piece as a paste, Enter included: the code first,
+    // then Enter alone, as a carriage return (the long-lived token's page, 100).
+    `if [ -f login.mode ]; then printf '%s' ${q(code)} > login.in; sleep 1; printf '\\r' > login.in; else printf '%s\\n' ${q(code)} > login.in; fi`,
+    // The agent ends once it has answered: the token, or why the code was refused.
+    `for i in $(seq 1 60); do kill -0 $(cat login.pid) 2>/dev/null || break; sleep 0.5; done`,
     `[ -f keeper.pid ] && kill $(cat keeper.pid) 2>/dev/null; [ -f login.pid ] && kill $(cat login.pid) 2>/dev/null; rm -f keeper.pid login.pid login.in login.mode`,
     // The token, when there is one, is read once by Pono and never stays on the sandbox's disk.
-    `echo '<<<log>>>'; tail -c 4000 login.log; rm -f login.log`,
+    // The whole page: a cell drawn early may still be part of what it shows at the end.
+    `echo '<<<log>>>'; tail -c 30000 login.log; rm -f login.log`,
     accountsCommand(),
   ].join('; ');
 }
