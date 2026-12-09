@@ -11,6 +11,7 @@ import {
   loginCommand,
   loginFailure,
   pasteCodeCommand,
+  plain,
   readClaudeToken,
   readCodexAuth,
   readCodexAuthCommand,
@@ -41,8 +42,17 @@ describe('the shared sign-in, on the sandbox (100)', () => {
     expect(loginCommand('claude-code', 'console')).toContain('claude auth login --console');
     expect(loginCommand('claude-code', 'console')).not.toContain('echo setup-token');
     const paste = pasteCodeCommand('abc#def');
-    expect(paste).toContain("printf '%s\\r'");
+    // Sent with the code, Enter was taken as part of the paste and the page waited (2026-12-10).
+    expect(paste).toContain("printf '%s' 'abc#def' > login.in; sleep 1; printf '\\r' > login.in");
     expect(paste).toContain('rm -f login.log');
+  });
+
+  it('replays the page on a grid: a cell drawn earlier stays in the token (real shape, 2026-12-10)', () => {
+    const rest = TOKEN.slice('sk-ant-o'.length);
+    // First drawn whole, then redrawn with only the cells that changed: the « o » is skipped.
+    const out = `<<<log>>>\r${ESC}[1Csk-ant-oa\r${ESC}[1C${ESC}[2B${ESC}[2Ask-ant-${ESC}[10G${rest}${ESC}[K\r\n${ESC}[2GStore${ESC}[8Gthis.\n<<<claude>>>{}`;
+    expect(readClaudeToken(out)).toBe(TOKEN);
+    expect(plain(`a${ESC}[3Gb${ESC}[1Cc\rX`)).toBe('X b c');
   });
 
   it('reads the whole page address from the terminal link, where the screen wraps it', () => {

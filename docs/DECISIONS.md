@@ -2024,5 +2024,7 @@ Pono ne la lit pas, ne la garde pas ».
 d'Anthropic depuis la console, un code faux est refusé dans les mots de Claude, rien ne reste sur
 le disque, le sandbox se rendort. 11 tests dédiés (`agent-shared.test.ts`) : jeton collé donné à
 l'agent de chaque projet et jamais rendu, refus à un agent, oubli ; fichier de Codex posé, le plus
-récent gardé, retiré à l'oubli. La dernière marche (un vrai jeton, une vraie tâche) attend le
-compte Claude de l'auteur.
+récent gardé, retiré à l'oubli. La dernière marche est faite le 2026-12-10 avec le
+compte Claude de l'auteur, après deux corrections (101) : Entrée envoyée seule après le code, et la
+page du terminal rejouée sur une grille pour lire le jeton entier. Une vraie tâche a été faite par
+Claude Code dans le sandbox.
