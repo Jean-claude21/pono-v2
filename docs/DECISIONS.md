@@ -1990,3 +1990,39 @@ ligne qui l'attend.
   098 ne montrait que les heures couvertes, ce qui sautait de 13 h à 21 h sans le dire.
 - La phrase du Planning cite un créneau sur mesure entre guillemets (« pendant « Pause
   déjeuner » ») et les relie comme une phrase de la langue de la personne.
+
+## D-106 — L'agent de code se connecte une fois, pour tous les projets (100)
+
+**Tranché le 2026-12-09.** Remplace, dans D-073, « la connexion reste sur le disque du sandbox :
+Pono ne la lit pas, ne la garde pas ».
+
+- **Le besoin** : chaque projet a son sandbox ; connecter Claude Code ou Codex dans chacun était
+  un geste par projet. La personne veut se connecter une fois.
+- **Pono garde une copie scellée** (chiffrement authentifié, comme les clés des outils) d'une
+  seule connexion par agent et par compte, et la pose dans un sandbox seulement pour le travail.
+  L'API ne la rend jamais ; le journal note qui l'a connectée, jamais sa valeur.
+- **Claude Code : le jeton longue durée officiel** (`claude setup-token`, un an, fait pour les
+  machines sans écran). Pono le lance dans un sandbox (dans un terminal, `script`, sinon sa page
+  ne s'affiche pas), transmet le code de la personne, lit le jeton une fois et efface le journal
+  de connexion. La personne peut aussi coller un jeton fait sur son ordinateur : sans sandbox
+  éveillé. Le jeton va dans l'environnement de l'agent (`CLAUDE_CODE_OAUTH_TOKEN`), jamais sur
+  le disque. Le compte API (Console) reste par sandbox.
+- **Codex : son fichier de connexion ChatGPT** (`~/.codex/auth.json`). La première connexion
+  faite dans un sandbox devient celle de tous les projets ; Pono pose le fichier (lisible par son
+  seul utilisateur, marqué comme celui de Pono) avant chaque tâche. Codex renouvelle lui-même sa
+  connexion : la copie la plus récente gagne, où qu'elle ait été renouvelée. Jamais une clé API.
+- **« Déconnecter partout »** efface la copie ; les sandboxes éveillés perdent aussitôt le fichier
+  de Codex posé par Pono, un sandbox endormi le perd la prochaine fois que Pono s'en sert. Une
+  connexion faite à la main dans un sandbox, sans Pono, reste à ce sandbox.
+- **Toujours dans la console seulement** : aucun outil MCP ne connecte, ne lit ni n'efface un
+  agent ; un jeton d'IA reçoit 401 ou 403.
+- **Pourquoi c'est acceptable** : c'est l'outil officiel, sur le compte de la personne, dans ses
+  propres sandboxes, avec le jeton que l'éditeur fournit pour cet usage ; Pono ne fait passer
+  aucune requête de modèle par lui-même.
+
+**Prouvé** sur un vrai sandbox le 2026-12-09 : `claude setup-token` affiche la page officielle
+d'Anthropic depuis la console, un code faux est refusé dans les mots de Claude, rien ne reste sur
+le disque, le sandbox se rendort. 11 tests dédiés (`agent-shared.test.ts`) : jeton collé donné à
+l'agent de chaque projet et jamais rendu, refus à un agent, oubli ; fichier de Codex posé, le plus
+récent gardé, retiré à l'oubli. La dernière marche (un vrai jeton, une vraie tâche) attend le
+compte Claude de l'auteur.
