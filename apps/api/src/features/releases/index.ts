@@ -11,6 +11,7 @@ import { raiseSignal, resolveSignal } from '../signals/index.js';
 import { windowGate } from '../windows/index.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import type { CodeHost, Hosting } from '../projects/ports.js';
+import type { Manifest } from '../manifest/domain.js';
 import {
   declaredDemo,
   declaredDestructions,
@@ -41,6 +42,8 @@ interface ProjectRow {
   release_mode_until: Date | null;
   /** 105: where Pono's proposals from dev go first (staging); production when null. */
   release_branch: string | null;
+  /** 115: its `pono.yaml`, for the rules the repository adds (tighten only). */
+  manifest?: Manifest | null;
 }
 
 /** The branch dev is proposed into (105): staging when the project has one, else production. */
@@ -119,6 +122,20 @@ export function modeInForce(
   return row.release_mode;
 }
 
+const LOOSENESS: Record<ReleaseMode, number> = { ask: 0, auto: 1, bypass: 2 };
+
+/**
+ * 115: the repository may tighten the mode, never loosen it. `rules.release` in `pono.yaml` caps
+ * what Pono's setting allows; Pono's setting stays the ceiling.
+ */
+export function cappedByRepository(
+  mode: ReleaseMode,
+  manifest: Manifest | null | undefined,
+): ReleaseMode {
+  const cap = manifest?.rules?.release;
+  return cap && LOOSENESS[cap] < LOOSENESS[mode] ? cap : mode;
+}
+
 /** A person, in the console: agents never validate, never change the mode, never roll back (principle 5). */
 function personOnly(actor: Actor): void {
   if (actor.channel !== 'console')
@@ -153,7 +170,7 @@ async function project(client: Client, id: string): Promise<ProjectRow> {
   if (!z.uuid().safeParse(id).success)
     throw new AppError('project.not_found', 404, 'No such project.');
   const { rows } = await client.query<ProjectRow>(
-    'SELECT id, repository, default_branch, hosting_provider, hosting_ref, release_mode, release_mode_until, release_branch FROM projects WHERE id = $1',
+    'SELECT id, repository, default_branch, hosting_provider, hosting_ref, release_mode, release_mode_until, release_branch, manifest FROM projects WHERE id = $1',
     [id],
   );
   if (!rows[0]) throw new AppError('project.not_found', 404, 'No such project.');
@@ -284,7 +301,10 @@ export async function evaluateReleases(
   // in every mode.
   const policy = await withOrganization(deps.pool, actor.organizationId, policyOf);
   const inForce = modeInForce(p, deps.now());
-  const mode = inForce === 'bypass' && policy.bypass_allowed.value === false ? 'ask' : inForce;
+  const mode = cappedByRepository(
+    inForce === 'bypass' && policy.bypass_allowed.value === false ? 'ask' : inForce,
+    p.manifest,
+  );
   const { host, code, hosting, hostingCred } = await tools(deps, actor, p);
   // 105: the proposals into staging (when the project has one) and into production.
   const proposals = (

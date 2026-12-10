@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { ProjectDev } from '@/features/projects/ProjectDev';
+import { ProjectFiles } from '@/features/projects/ProjectFiles';
 import { ProjectManifest } from '@/features/projects/ProjectManifest';
 import { ProjectServices, SignalsCard } from '@/features/capabilities/Uses';
 import { ErrorsLink } from '@/features/capabilities/ErrorsLink';
@@ -327,6 +328,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
               <ProjectServices projectId={id} />
               <ErrorsLink projectId={id} />
               <ProjectManifest projectId={id} />
+              <ProjectFiles projectId={id} />
             </>
           )}
         </TabsPanel>

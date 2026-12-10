@@ -2448,3 +2448,36 @@ select.rule-number { width: auto; text-align: left; }
 }
 .skill-fields { align-items: start; }
 .skill-fields textarea { font-size: 13.5px; line-height: 1.5; min-height: 64px; resize: vertical; }
+
+/* ── 115: the project's files, read two ways ── */
+.files-bar { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--hairline); }
+.files-tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+.files-tabs button { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-soft); font-size: 13.5px; cursor: pointer; margin-bottom: -1px; }
+.files-tabs button:hover { color: var(--ink); }
+.files-tabs button[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 550; }
+.files-bar .seg { margin-bottom: 6px; }
+.tag-bad { color: var(--failing); border-color: color-mix(in oklab, var(--failing) 40%, var(--hairline)); }
+.files-body { border: 1px solid var(--hairline); background: var(--paper); min-height: 160px; }
+.files-body > .prose-skill { padding: 16px 18px; }
+.files-lines { list-style: none; margin: 0; padding: 4px 0; }
+.files-lines li { display: grid; grid-template-columns: 7.5rem 1fr; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--hairline); font-size: 13.5px; }
+.files-lines li:last-child { border-bottom: 0; }
+.files-key { color: var(--ink-mute); font-size: 12px; }
+.files-brief { padding: 14px 18px; }
+.files-brief h3 { font-size: 17px; font-weight: 650; }
+.files-brief section + section, .files-brief h3 + section { margin-top: 14px; }
+.files-brief h4 { font-size: 13.5px; font-weight: 650; margin-bottom: 2px; }
+.files-brief .prose-skill { padding: 0; font-size: 13.5px; }
+.files-plan { padding: 14px 18px; }
+.files-goal { font-size: 15px; margin-bottom: 4px; }
+.files-phases { margin: 12px 0 0; padding-left: 1.3em; }
+.files-phases > li + li { margin-top: 14px; }
+.files-phase-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.files-tasks { list-style: none; margin: 6px 0 0; padding: 0; border-left: 1px solid var(--hairline); }
+.files-tasks li { display: flex; flex-direction: column; gap: 1px; padding: 5px 0 5px 12px; }
+.files-problems { margin: 6px 0 0; padding-left: 1.2em; font-size: 12.5px; }
+@media (max-width: 760px) {
+  .files-lines li { grid-template-columns: 1fr; gap: 2px; }
+  .files-tabs button { padding: 8px; }
+  .files-tabs .figures { display: none; }
+}

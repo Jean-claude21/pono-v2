@@ -32,6 +32,21 @@ export const manifestSchema = z.strictObject({
   name,
   template: z.string().min(1).max(50).optional(),
   agent: z.enum(['claude-code', 'codex', 'opencode', 'none']).optional(),
+  /** 115: the project's technology (`pono` for Pono's own stack), so Pono proposes what fits. */
+  stack: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9.+-]{0,29}$/)
+    .optional(),
+  /**
+   * 115: rules the repository adds. They may only make Pono stricter, never looser: Pono's own
+   * setting stays the ceiling, and an agent writing here can never give itself more room.
+   */
+  rules: z
+    .strictObject({
+      /** `ask`: nothing ships without a person; `auto`: at most « automatic when all is green ». */
+      release: z.enum(['ask', 'auto']).optional(),
+    })
+    .optional(),
   environments: z
     .strictObject({
       production: environment.optional(),

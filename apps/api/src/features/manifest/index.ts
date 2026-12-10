@@ -24,6 +24,23 @@ import {
 } from './domain.js';
 
 export * from './domain.js';
+export * from './files.js';
+import {
+  AGENTS_PATH,
+  BRIEF_PATH,
+  PLAN_PATH,
+  agentsFile,
+  manifestLines,
+  planJsonSchema,
+  readBrief,
+  readPlan,
+  starterBrief,
+  starterPlan,
+  writePlan,
+  type ManifestLine,
+  type Plan,
+  type Section,
+} from './files.js';
 
 export interface ManifestDeps extends ProjectsDeps {
   catalog: Catalog;
@@ -398,6 +415,155 @@ const skillChange = z.object({
 });
 
 /** `/v1/projects/:id/manifest` and `/v1/projects/:id/skills`. */
+/** One file of the project, as Pono reads it (115). */
+export interface ProjectFile {
+  path: string;
+  kind: 'manifest' | 'plan' | 'brief' | 'agents';
+  exists: boolean;
+  content: string | null;
+  problems: { path: string; message: string }[];
+  /** What the « Visuel » reading shows; null when the file is missing or does not read. */
+  manifest?: ManifestLine[] | null;
+  plan?: Plan | null;
+  brief?: { title: string | null; sections: Section[] } | null;
+  /** The content Pono proposes when the file is missing. */
+  starter: string | null;
+  /** The code host did not answer: Pono cannot tell whether the file is there. */
+  unreachable?: boolean;
+}
+
+const FILES: [ProjectFile['kind'], string][] = [
+  ['manifest', MANIFEST_PATH],
+  ['plan', PLAN_PATH],
+  ['brief', BRIEF_PATH],
+  ['agents', AGENTS_PATH],
+];
+
+/**
+ * The four files of the project, read from the production branch when asked (115): never on a
+ * timer, so the database sleeps. Each comes with what it says, its problems, or a first version.
+ */
+export async function projectFiles(
+  deps: ManifestDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ files: ProjectFile[]; branch: string; repository: string }> {
+  const row = await withOrganization(deps.pool, actor.organizationId, (c) => project(c, projectId));
+  const { host, credential } = await codeHost(deps, actor.organizationId);
+  const read = (path: string) => host.fileAt(credential, row.repository, path, row.default_branch);
+  const catalog = await catalogFor(deps.pool, deps.catalog, actor.organizationId);
+  const files = await Promise.all(
+    FILES.map(async ([kind, path]): Promise<ProjectFile> => {
+      // Missing (null) and unreachable (an error) are not the same: only the first offers a file.
+      let content: string | null = null;
+      try {
+        content = await read(path);
+      } catch {
+        return {
+          path,
+          kind,
+          exists: false,
+          content: null,
+          problems: [],
+          starter: null,
+          unreachable: true,
+        };
+      }
+      const base = { path, kind, exists: content !== null, content, problems: [], starter: null };
+      if (kind === 'manifest') {
+        const reading = content === null ? null : readManifest(content);
+        return {
+          ...base,
+          problems: reading && !reading.ok ? reading.problems : [],
+          manifest: reading?.ok ? manifestLines(reading.manifest) : null,
+          starter:
+            content === null
+              ? writeManifest(row.manifest ?? (await draftManifest(catalog, row, read)))
+              : null,
+        };
+      }
+      if (kind === 'plan') {
+        const reading = content === null ? null : readPlan(content);
+        return {
+          ...base,
+          problems: reading && !reading.ok ? reading.problems : [],
+          plan: reading?.ok ? reading.value : null,
+          starter: content === null ? writePlan(starterPlan()) : null,
+        };
+      }
+      if (kind === 'brief')
+        return {
+          ...base,
+          brief: content === null ? null : readBrief(content),
+          starter: content === null ? starterBrief(row.name) : null,
+        };
+      return {
+        ...base,
+        starter: content === null ? agentsFile(row.manifest, row.name) : null,
+      };
+    }),
+  );
+  return { files, branch: row.default_branch, repository: row.repository };
+}
+
+const fileChange = z.strictObject({
+  path: z.enum([MANIFEST_PATH, PLAN_PATH, BRIEF_PATH, AGENTS_PATH]),
+  content: z.string().min(1).max(60_000),
+});
+
+/**
+ * A change of one file, proposed in a pull request (115): checked first, so a plan or a manifest
+ * that would not read is refused here, with its problems, instead of landing in the repository.
+ */
+export async function proposeFile(
+  deps: ManifestDeps,
+  actor: Actor,
+  projectId: string,
+  input: z.infer<typeof fileChange>,
+): Promise<{ url: string; number: number }> {
+  const problems =
+    input.path === MANIFEST_PATH
+      ? (() => {
+          const r = readManifest(input.content);
+          return r.ok ? [] : r.problems;
+        })()
+      : input.path === PLAN_PATH
+        ? (() => {
+            const r = readPlan(input.content);
+            return r.ok ? [] : r.problems;
+          })()
+        : [];
+  if (problems.length)
+    throw new AppError('files.invalid', 422, 'The file does not read.', { problems });
+  const row = await withOrganization(deps.pool, actor.organizationId, (c) => project(c, projectId));
+  const { host, credential } = await codeHost(deps, actor.organizationId);
+  const slug = input.path
+    .replace(/^\./, '')
+    .replace(/[^a-z0-9]+/gi, '-')
+    .toLowerCase();
+  const proposal = await host.proposeFiles(credential, row.repository, {
+    base: row.default_branch,
+    branch: `pono/files-${slug}`,
+    title: `Update ${input.path}`,
+    body: [
+      `A change of \`${input.path}\`, proposed from Pono by ${actor.login}.`,
+      'Merge to apply it: the file in the repository stays the truth Pono reads.',
+    ].join('\n'),
+    files: { [input.path]: input.content },
+  });
+  await withOrganization(deps.pool, actor.organizationId, (c) =>
+    record(c, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'files.proposed',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { path: input.path, number: proposal.number },
+    }),
+  );
+  return proposal;
+}
+
 export function manifestRoutes(deps: ManifestDeps): Hono<AppEnv> {
   return new Hono<AppEnv>()
     .get('/projects/:id/manifest', async (c) =>
@@ -406,6 +572,15 @@ export function manifestRoutes(deps: ManifestDeps): Hono<AppEnv> {
     .post('/projects/:id/manifest/sync', async (c) =>
       c.json(await syncManifest(deps, c.var.actor, idOf(c.req.param('id')))),
     )
+    .get('/projects/:id/files', async (c) =>
+      c.json(await projectFiles(deps, c.var.actor, idOf(c.req.param('id')))),
+    )
+    .post('/projects/:id/files', async (c) => {
+      const body = fileChange.safeParse(await c.req.json().catch(() => null));
+      if (!body.success)
+        throw new AppError('request.invalid', 400, 'Expected a path and a content.');
+      return c.json(await proposeFile(deps, c.var.actor, idOf(c.req.param('id')), body.data), 201);
+    })
     .put('/projects/:id/skills', async (c) => {
       const body = skillChange.safeParse(await c.req.json().catch(() => null));
       if (!body.success) throw new AppError('request.invalid', 400, 'Expected use and off lists.');
@@ -415,9 +590,15 @@ export function manifestRoutes(deps: ManifestDeps): Hono<AppEnv> {
 
 /** `/v1/schema`, read signed out: the JSON Schema that `pono.yaml` declares on its first line. */
 export function schemaRoutes(): Hono<AppEnv> {
-  return new Hono<AppEnv>().get('/project-1.json', (c) => {
-    c.header('Access-Control-Allow-Origin', '*');
-    c.header('Cache-Control', 'public, max-age=3600');
-    return c.json(manifestJsonSchema());
-  });
+  return new Hono<AppEnv>()
+    .get('/project-1.json', (c) => {
+      c.header('Access-Control-Allow-Origin', '*');
+      c.header('Cache-Control', 'public, max-age=3600');
+      return c.json(manifestJsonSchema());
+    })
+    .get('/plan-1.json', (c) => {
+      c.header('Access-Control-Allow-Origin', '*');
+      c.header('Cache-Control', 'public, max-age=3600');
+      return c.json(planJsonSchema());
+    });
 }
