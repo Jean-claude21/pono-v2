@@ -20,6 +20,7 @@ import {
 import { redact } from '../devloop/domain.js';
 import { readRun } from '../devloop/code.js';
 import { devStatus, pushChanges, startDev, target, type DevLoopDeps } from '../devloop/index.js';
+import { installSkills } from '../manifest/index.js';
 import { readyAgents } from '../devloop/shared.js';
 import { verifyProject } from '../devloop/verify.js';
 import { record } from '../journal/index.js';
@@ -144,6 +145,7 @@ async function contextFiles(
   client: Client,
   task: TaskView,
   window: OpenWindow,
+  skills: string[] = [],
 ): Promise<Record<string, string>> {
   const own = (
     await client.query<{ org: string | null; project: string | null }>(
@@ -164,7 +166,7 @@ async function contextFiles(
   });
   return {
     '.pono/tache.md': `${tache}\n`,
-    '.pono/prompt.md': launchPrompt(task.number),
+    '.pono/prompt.md': launchPrompt(task.number, skills),
     // 078: the gateway, read from the environment; the token is never written to disk.
     '.pono/mcp.json': `${JSON.stringify(GATEWAY_MCP_CONFIG, null, 2)}\n`,
   };
@@ -212,6 +214,8 @@ async function startAttempt(
         'blocked',
         "Aucun agent de code n'est connecté : connecte le tien une fois, depuis l'onglet Sandbox d'un projet.",
       );
+    // 106: the project's method is on the sandbox before the agent starts, and named in its prompt.
+    const skills = await installSkills(deps as never, actor, projectId).catch(() => []);
     const ends = window.endsAt ? new Date(window.endsAt).getTime() : Number.POSITIVE_INFINITY;
     const minutes = Math.max(
       5,
@@ -219,7 +223,7 @@ async function startAttempt(
     );
     const { token, hash } = newToken();
     const job = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-      const files = await contextFiles(client, task, window);
+      const files = await contextFiles(client, task, window, skills);
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO jobs (organization_id, project_id, number, window_id, attempt, agent, token_hash, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,

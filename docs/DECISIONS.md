@@ -2072,3 +2072,14 @@ Claude Code dans le sandbox.
 - **La CI du projet est un contrôle de plus** : verte ou absente passe, en cours attend, rouge refuse.
   Pono ne force jamais une branche protégée.
 - **Une branche par spec** n'est pas faite ici : elle viendra si l'usage la demande.
+
+## D-111 — La méthode dans chaque projet, posée à chaque travail (106)
+
+**Tranché le 2026-12-10.** Complète D-028 et D-053.
+
+- **La méthode Kete devient des skills** de famille « façon de faire » : spec avant le code, décisions
+  et preuves écrites, aucun texte en dur, base qui dort, CI et branches. La personne peut les éteindre.
+- **Tous les gabarits les portent** ; un projet importé garde sa propre architecture (seules les
+  skills de sécurité y sont actives, D-028).
+- **Chaque travail d'agent reçoit les skills actives**, quel que soit son départ, et son prompt les
+  nomme. Les conventions du dépôt passent avant.
