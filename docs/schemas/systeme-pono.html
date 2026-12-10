@@ -1,0 +1,1142 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pono — le système en schémas</title>
+    <style>
+      :root {
+        --bg: #f6f5f2;
+        --ink: #1c1b19;
+        --soft: #6a665f;
+        --line: #cfcbc2;
+        --accent: #4f46e5;
+        --accent-soft: #ecebfd;
+        --warn: #b7791f;
+        --bad: #b3372e;
+      }
+      * {
+        box-sizing: border-box;
+        border-radius: 0;
+      }
+      html {
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.5 'Geist',
+          ui-sans-serif,
+          system-ui,
+          'Segoe UI',
+          sans-serif;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 48px 24px 96px;
+      }
+      .label {
+        font:
+          500 11px/1 ui-monospace,
+          'Geist Mono',
+          Consolas,
+          monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--soft);
+      }
+      h1 {
+        font-size: 36px;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        margin: 10px 0 8px;
+        font-weight: 650;
+      }
+      h2 {
+        font-size: 22px;
+        margin: 64px 0 4px;
+        font-weight: 650;
+      }
+      h2 span {
+        font:
+          600 14px ui-monospace,
+          Consolas,
+          monospace;
+        color: var(--accent);
+        margin-right: 10px;
+      }
+      .cap {
+        color: var(--soft);
+        margin: 0 0 14px;
+        max-width: 80ch;
+      }
+      figure {
+        margin: 0;
+        background: #fff;
+        border: 1px solid var(--line);
+        padding: 12px;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 18px;
+        margin-top: 20px;
+        padding: 12px 0;
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+      nav a {
+        color: var(--ink);
+        text-decoration: none;
+      }
+      nav a:hover {
+        color: var(--accent);
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+        font-size: 13px;
+        color: var(--soft);
+        margin-top: 10px;
+      }
+      .legend i {
+        display: inline-block;
+        width: 26px;
+        height: 0;
+        border-top: 2px solid var(--ink);
+        vertical-align: middle;
+        margin-right: 6px;
+      }
+      .legend i.d {
+        border-top: 2px dashed var(--soft);
+      }
+      .legend i.a {
+        border-top-color: var(--accent);
+      }
+      .legend i.r {
+        border-top: 2px dashed var(--bad);
+      }
+      /* svg classes */
+      .n {
+        fill: #fff;
+        stroke: var(--ink);
+        stroke-width: 1.4;
+      }
+      .n.a {
+        fill: var(--accent-soft);
+        stroke: var(--accent);
+        stroke-width: 2;
+      }
+      .n.s {
+        fill: var(--bg);
+        stroke: var(--line);
+      }
+      .n.c {
+        fill: #fff;
+        stroke: var(--soft);
+        stroke-dasharray: 5 4;
+      }
+      .n.r {
+        fill: #fdf1f0;
+        stroke: var(--bad);
+        stroke-dasharray: 5 4;
+      }
+      .n.big {
+        fill: #fff;
+        stroke: var(--ink);
+        stroke-width: 2.4;
+      }
+      .t {
+        font:
+          600 14px 'Geist',
+          system-ui,
+          sans-serif;
+        fill: var(--ink);
+        text-anchor: middle;
+      }
+      .t2 {
+        font:
+          400 12px 'Geist',
+          system-ui,
+          sans-serif;
+        fill: var(--soft);
+        text-anchor: middle;
+      }
+      .tl {
+        font:
+          500 10.5px ui-monospace,
+          Consolas,
+          monospace;
+        fill: var(--soft);
+        letter-spacing: 0.06em;
+        text-anchor: middle;
+      }
+      .e {
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 1.5;
+      }
+      .e.a {
+        stroke: var(--accent);
+        stroke-width: 2;
+      }
+      .e.d {
+        stroke: var(--soft);
+        stroke-dasharray: 6 4;
+      }
+      .e.r {
+        stroke: var(--bad);
+        stroke-dasharray: 6 4;
+      }
+      .el {
+        font:
+          500 11.5px 'Geist',
+          system-ui,
+          sans-serif;
+        fill: var(--ink);
+        text-anchor: middle;
+        paint-order: stroke;
+        stroke: #fff;
+        stroke-width: 5px;
+      }
+      .el.a {
+        fill: var(--accent);
+      }
+      .el.s {
+        fill: var(--soft);
+      }
+      .el.r {
+        fill: var(--bad);
+      }
+      .chip {
+        fill: var(--bg);
+        stroke: var(--line);
+      }
+      .ct {
+        font:
+          500 12px 'Geist',
+          system-ui,
+          sans-serif;
+        fill: var(--ink);
+        text-anchor: middle;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="label">
+        Pono · document interne · 10 décembre 2026 · lu dans le code (specs jusqu'à 106)
+      </div>
+      <h1>Le système Pono en schémas</h1>
+      <nav>
+        <a href="#s1">1. Architecture</a><a href="#s2">2. Trois portes d'entrée</a
+        ><a href="#s3">3. Le cycle horaire</a> <a href="#s4">4. Vie d'une tâche</a
+        ><a href="#s5">5. Dans le sandbox</a><a href="#s6">6. Le moteur de boucles</a>
+        <a href="#s7">7. Ce qui réveille Pono</a><a href="#s8">8. Ce que la personne reçoit</a>
+      </nav>
+      <div class="legend">
+        <span><i></i>appel direct</span><span><i class="a"></i>chemin principal</span
+        ><span><i class="d"></i>retour, rappel ou webhook</span
+        ><span><i class="r"></i>manque aujourd'hui</span>
+      </div>
+
+      <!-- ============ 1 ARCHITECTURE ============ -->
+      <h2 id="s1"><span>1</span>Architecture : qui parle à qui</h2>
+      <p class="cap">
+        Une seule porte, l'API. Les flèches pleines descendent (Pono agit) ; les flèches pointillées
+        remontent (on prévient Pono).
+      </p>
+      <figure>
+        <svg viewBox="0 0 1120 640" role="img" aria-label="Architecture de Pono">
+          <defs>
+            <marker
+              id="ar"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#1c1b19" />
+            </marker>
+            <marker
+              id="aa"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#4f46e5" />
+            </marker>
+            <marker
+              id="as"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#6a665f" />
+            </marker>
+            <marker
+              id="arr"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#b3372e" />
+            </marker>
+          </defs>
+          <!-- person -->
+          <rect class="n" x="420" y="14" width="280" height="54" />
+          <text class="t" x="560" y="38">La personne</text>
+          <text class="t2" x="560" y="56">avec son abonnement Claude / ChatGPT</text>
+          <!-- AI + console -->
+          <rect class="n" x="140" y="122" width="300" height="64" />
+          <text class="t" x="290" y="148">Ses assistants IA</text>
+          <text class="t2" x="290" y="168">Claude.ai · ChatGPT · Claude Code · Codex</text>
+          <rect class="n" x="680" y="122" width="300" height="64" />
+          <text class="t" x="830" y="148">Console web</text>
+          <text class="t2" x="830" y="168">pono.kete.digital</text>
+          <path class="e" d="M520,68 L330,122" marker-end="url(#ar)" />
+          <text class="el" x="410" y="90">parle</text>
+          <path class="e" d="M600,68 L790,122" marker-end="url(#ar)" />
+          <text class="el" x="712" y="90">clique</text>
+          <!-- API -->
+          <rect class="n big" x="140" y="252" width="840" height="150" />
+          <text class="t" x="560" y="278" style="font-size: 16px">API Pono — la seule porte</text>
+          <g>
+            <rect class="chip" x="160" y="292" width="122" height="28" />
+            <text class="ct" x="221" y="311">Identité</text>
+            <rect class="chip" x="292" y="292" width="122" height="28" />
+            <text class="ct" x="353" y="311">Projets</text>
+            <rect class="chip" x="424" y="292" width="122" height="28" />
+            <text class="ct" x="485" y="311">Tâches</text>
+            <rect class="chip" x="556" y="292" width="122" height="28" />
+            <text class="ct" x="617" y="311">Lancements</text>
+            <rect class="chip" x="688" y="292" width="122" height="28" />
+            <text class="ct" x="749" y="311">Vérification</text>
+            <rect class="chip" x="820" y="292" width="140" height="28" />
+            <text class="ct" x="890" y="311">Mises en ligne</text>
+            <rect class="chip" x="160" y="328" width="122" height="28" />
+            <text class="ct" x="221" y="347">Boucles</text>
+            <rect class="chip" x="292" y="328" width="254" height="28" />
+            <text class="ct" x="419" y="347">Clés scellées · jeton de l'agent</text>
+            <rect class="chip" x="556" y="328" width="122" height="28" />
+            <text class="ct" x="617" y="347">Paiement</text>
+            <rect class="chip" x="688" y="328" width="122" height="28" />
+            <text class="ct" x="749" y="347">Minutes</text>
+            <rect class="chip" x="820" y="328" width="140" height="28" />
+            <text class="ct" x="890" y="347">Alertes · journal</text>
+          </g>
+          <rect class="n a" x="430" y="364" width="260" height="30" />
+          <text class="t" x="560" y="384" style="fill: #4f46e5; font-size: 13px">
+            ⏱ cycle horaire, à :00
+          </text>
+          <path class="e" d="M290,186 L290,252" marker-end="url(#ar)" />
+          <text class="el" x="290" y="222">MCP + OAuth</text>
+          <path class="e" d="M830,186 L830,252" marker-end="url(#ar)" />
+          <text class="el" x="830" y="222">/v1 relayé</text>
+          <!-- bottom -->
+          <rect class="n" x="20" y="500" width="200" height="70" />
+          <text class="t" x="120" y="528">Base Pono</text>
+          <text class="t2" x="120" y="548">Postgres · RLS par client</text>
+          <rect class="n" x="270" y="500" width="200" height="70" />
+          <text class="t" x="370" y="528">GitHub</text>
+          <text class="t2" x="370" y="548">dépôts · issues « pono »</text>
+          <rect class="n a" x="520" y="500" width="220" height="70" />
+          <text class="t" x="630" y="528">Sandbox du projet</text>
+          <text class="t2" x="630" y="548">agent · dev · navigateur</text>
+          <rect class="n" x="790" y="500" width="200" height="70" />
+          <text class="t" x="890" y="528">Hébergeurs</text>
+          <text class="t2" x="890" y="548">Netlify · Neon · …</text>
+          <path class="e" d="M180,402 L130,500" marker-end="url(#ar)" />
+          <text class="el" x="140" y="455">SQL</text>
+          <path class="e" d="M330,402 L340,500" marker-end="url(#ar)" />
+          <text class="el" x="310" y="455">issues · fusions</text>
+          <path class="e a" d="M600,402 L600,500" marker-end="url(#aa)" />
+          <text class="el a" x="560" y="440">commandes</text>
+          <path class="e" d="M860,402 L880,500" marker-end="url(#ar)" />
+          <text class="el" x="905" y="455">déploie</text>
+          <path class="e d" d="M420,500 L420,402" marker-end="url(#as)" />
+          <text class="el s" x="440" y="472">webhooks</text>
+          <path class="e d" d="M680,500 L680,402" marker-end="url(#as)" />
+          <text class="el s" x="715" y="472">« j'ai fini »</text>
+          <path class="e d" d="M520,560 L470,560" marker-end="url(#as)" />
+          <text class="el s" x="495" y="590">git push dev</text>
+          <!-- externals right -->
+          <rect class="n s" x="1010" y="122" width="100" height="56" />
+          <text class="t" x="1060" y="148">E-mail</text>
+          <text class="t2" x="1060" y="166">alertes</text>
+          <rect class="n s" x="1010" y="262" width="100" height="56" />
+          <text class="t" x="1060" y="288">Chariow</text>
+          <text class="t2" x="1060" y="306">ventes</text>
+          <rect class="n s" x="1010" y="340" width="100" height="56" />
+          <text class="t" x="1060" y="366">GlitchTip</text>
+          <text class="t2" x="1060" y="384">erreurs</text>
+          <path class="e d" d="M1010,290 L980,290" marker-end="url(#as)" />
+          <path class="e d" d="M1010,368 L980,368" marker-end="url(#as)" />
+          <path class="e" d="M980,262 L1040,178" marker-end="url(#ar)" />
+          <text class="el" x="1018" y="230">envoie</text>
+          <path class="e" d="M1060,122 L1060,41 L700,41" marker-end="url(#ar)" />
+          <text class="el" x="860" y="34">résumés · alertes · « pendant ton absence »</text>
+          <!-- site -->
+          <path class="e" d="M890,570 L890,610 L1050,610" marker-end="url(#ar)" />
+          <text class="el" x="1000" y="602">le site en ligne</text>
+        </svg>
+      </figure>
+
+      <!-- ============ 2 PORTES ============ -->
+      <h2 id="s2"><span>2</span>Trois portes pour faire une tâche</h2>
+      <p class="cap">
+        Une tâche est une issue GitHub « pono ». Trois chemins mènent au même agent et à la même
+        vérification.
+      </p>
+      <figure>
+        <svg viewBox="0 0 1120 420" role="img" aria-label="Trois portes">
+          <defs>
+            <marker
+              id="b1"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#1c1b19" />
+            </marker>
+            <marker
+              id="b2"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#4f46e5" />
+            </marker>
+          </defs>
+          <rect class="n" x="20" y="170" width="190" height="70" />
+          <text class="t" x="115" y="198">Tâche « pono »</text>
+          <text class="t2" x="115" y="218">écrite, ou née d'une boucle</text>
+          <!-- three doors -->
+          <rect class="n" x="290" y="30" width="270" height="76" />
+          <text class="tl" x="425" y="50">PORTE A · TOUT DE SUITE</text>
+          <text class="t" x="425" y="72">La personne parle à son IA</text>
+          <text class="t2" x="425" y="92">son IA code, ou confie (hand_task)</text>
+          <rect class="n a" x="290" y="167" width="270" height="76" />
+          <text class="tl" x="425" y="187" style="fill: #4f46e5">PORTE B · À L'HEURE PILE</text>
+          <text class="t" x="425" y="209">Pono lance seul</text>
+          <text class="t2" x="425" y="229">seulement dans un créneau ouvert</text>
+          <rect class="n" x="290" y="304" width="270" height="76" />
+          <text class="tl" x="425" y="324">PORTE C · QUAND L'ASSISTANT VEUT</text>
+          <text class="t" x="425" y="346">Routine de son assistant</text>
+          <text class="t2" x="425" y="366">next_task → travail → report_attempt</text>
+          <path class="e" d="M210,190 L290,70" marker-end="url(#b1)" />
+          <path class="e a" d="M210,205 L290,205" marker-end="url(#b2)" />
+          <path class="e" d="M210,220 L290,340" marker-end="url(#b1)" />
+          <!-- converge -->
+          <rect class="n a" x="650" y="160" width="200" height="90" />
+          <text class="t" x="750" y="192">Agent de codage</text>
+          <text class="t2" x="750" y="212">dans le sandbox,</text>
+          <text class="t2" x="750" y="228">avec SON abonnement</text>
+          <path class="e" d="M560,68 L650,180" marker-end="url(#b1)" />
+          <text class="el" x="620" y="110">hand_task</text>
+          <path class="e a" d="M560,205 L650,205" marker-end="url(#b2)" />
+          <path class="e" d="M560,342 L650,232" marker-end="url(#b1)" />
+          <text class="el" x="640" y="318">ou l'IA code elle-même</text>
+          <rect class="n" x="930" y="160" width="170" height="90" />
+          <text class="t" x="1015" y="196">Vérification</text>
+          <text class="t2" x="1015" y="216">puis décision</text>
+          <path class="e a" d="M850,205 L930,205" marker-end="url(#b2)" />
+          <text class="t2" x="880" y="395" style="font-size: 12.5px">
+            Sans aucun créneau : la porte B reste fermée, A et C restent ouvertes.
+          </text>
+        </svg>
+      </figure>
+
+      <!-- ============ 3 CYCLE ============ -->
+      <h2 id="s3"><span>3</span>Le cycle horaire : la seule horloge</h2>
+      <p class="cap">
+        Chaque heure à :00, une seule fois (verrou en base). Il se lit comme un serpent, de gauche à
+        droite puis de droite à gauche. Les boîtes pointillées ne tournent qu'à certaines heures.
+        Entre deux cycles, la base dort.
+      </p>
+      <figure>
+        <svg viewBox="0 0 1120 520" role="img" aria-label="Cycle horaire">
+          <defs>
+            <marker
+              id="c1"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#1c1b19" />
+            </marker>
+            <marker
+              id="c2"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#4f46e5" />
+            </marker>
+            <marker
+              id="c3"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#6a665f" />
+            </marker>
+          </defs>
+          <!-- row 1 -->
+          <rect class="n a" x="40" y="40" width="180" height="70" />
+          <text class="t" x="130" y="70" style="fill: #4f46e5">⏱ :00</text>
+          <text class="t2" x="130" y="90">verrou pris, base réveillée</text>
+          <rect class="n" x="256" y="40" width="180" height="70" />
+          <text class="tl" x="346" y="60">1</text>
+          <text class="t" x="346" y="80">Forfaits</text>
+          <text class="t2" x="346" y="98">échus · rappels</text>
+          <rect class="n" x="472" y="40" width="180" height="70" />
+          <text class="tl" x="562" y="60">2</text>
+          <text class="t" x="562" y="80">Sandbox relus</text>
+          <text class="t2" x="562" y="98">minutes comptées</text>
+          <rect class="n" x="688" y="40" width="180" height="70" />
+          <text class="tl" x="778" y="60">3</text>
+          <text class="t" x="778" y="80">Projets relus</text>
+          <text class="t2" x="778" y="98">→ signaux</text>
+          <rect class="n" x="904" y="40" width="180" height="70" />
+          <text class="tl" x="994" y="60">4</text>
+          <text class="t" x="994" y="80">Mises en ligne</text>
+          <text class="t2" x="994" y="98">vraiment en ligne ?</text>
+          <path class="e" d="M220,75 L256,75" marker-end="url(#c1)" />
+          <path class="e" d="M436,75 L472,75" marker-end="url(#c1)" />
+          <path class="e" d="M652,75 L688,75" marker-end="url(#c1)" />
+          <path class="e" d="M868,75 L904,75" marker-end="url(#c1)" />
+          <path class="e" d="M994,110 L994,170" marker-end="url(#c1)" />
+          <!-- row 2 (right to left) -->
+          <rect class="n c" x="904" y="170" width="180" height="70" />
+          <text class="tl" x="994" y="190">5 · 6 H UTC</text>
+          <text class="t" x="994" y="210">Visites · failles</text>
+          <text class="t2" x="994" y="228">une fois par jour</text>
+          <rect class="n" x="688" y="170" width="180" height="70" />
+          <text class="tl" x="778" y="190">6</text>
+          <text class="t" x="778" y="210">Retour arrière auto</text>
+          <text class="t2" x="778" y="228">si la mise en ligne a cassé</text>
+          <rect class="n" x="472" y="170" width="180" height="70" />
+          <text class="tl" x="562" y="190">7</text>
+          <text class="t" x="562" y="210">Alertes</text>
+          <text class="t2" x="562" y="228">par e-mail</text>
+          <rect class="n" x="256" y="170" width="180" height="70" />
+          <text class="tl" x="346" y="190">8</text>
+          <text class="t" x="346" y="210">Créneaux</text>
+          <text class="t2" x="346" y="228">ouverts · fermés → e-mail</text>
+          <rect class="n a" x="40" y="170" width="180" height="70" />
+          <text class="tl" x="130" y="190" style="fill: #4f46e5">9</text>
+          <text class="t" x="130" y="210">Moteur de boucles</text>
+          <text class="t2" x="130" y="228">signaux → tâches</text>
+          <path class="e" d="M904,205 L868,205" marker-end="url(#c1)" />
+          <path class="e" d="M688,205 L652,205" marker-end="url(#c1)" />
+          <path class="e" d="M472,205 L436,205" marker-end="url(#c1)" />
+          <path class="e" d="M256,205 L220,205" marker-end="url(#c1)" />
+          <path class="e a" d="M130,240 L130,300" marker-end="url(#c2)" />
+          <!-- row 3 -->
+          <rect class="n a" x="40" y="300" width="180" height="70" />
+          <text class="tl" x="130" y="320" style="fill: #4f46e5">10</text>
+          <text class="t" x="130" y="340">Lancements</text>
+          <text class="t2" x="130" y="358">1 tâche par projet</text>
+          <rect class="n c" x="256" y="300" width="180" height="70" />
+          <text class="tl" x="346" y="320">11 · LUNDI</text>
+          <text class="t" x="346" y="340">Résumé business</text>
+          <text class="t2" x="346" y="358">ventes · visites</text>
+          <rect class="n c" x="472" y="300" width="180" height="70" />
+          <text class="tl" x="562" y="320">12 · L'HEURE CHOISIE</text>
+          <text class="t" x="562" y="340">Résumé du matin</text>
+          <text class="t2" x="562" y="358">si quelque chose à dire</text>
+          <rect class="n c" x="688" y="300" width="180" height="70" />
+          <text class="tl" x="778" y="320">13 · LA NUIT</text>
+          <text class="t" x="778" y="340">Sauvegarde</text>
+          <text class="t2" x="778" y="358">scellée, dépôt privé</text>
+          <rect class="n s" x="904" y="300" width="180" height="70" />
+          <text class="t" x="994" y="332">La base dort</text>
+          <text class="t2" x="994" y="352">rien ne la lit</text>
+          <path class="e" d="M220,335 L256,335" marker-end="url(#c1)" />
+          <path class="e" d="M436,335 L472,335" marker-end="url(#c1)" />
+          <path class="e" d="M652,335 L688,335" marker-end="url(#c1)" />
+          <path class="e" d="M868,335 L904,335" marker-end="url(#c1)" />
+          <!-- return -->
+          <path class="e d" d="M994,370 L994,440 L16,440 L16,75 L40,75" marker-end="url(#c3)" />
+          <text class="el s" x="505" y="432">60 minutes plus tard, à :00, on recommence</text>
+          <text class="t2" x="560" y="485" style="font-size: 12.5px">
+            Les étapes 9 et 10 sont le cœur : les problèmes deviennent des tâches, puis les tâches
+            partent chez l'agent.
+          </text>
+        </svg>
+      </figure>
+
+      <!-- ============ 4 TÂCHE ============ -->
+      <h2 id="s4"><span>4</span>La vie d'une tâche lancée par Pono</h2>
+      <p class="cap">
+        Le chemin bleu est le chemin heureux. Les chemins gris sont les retours en arrière ; les
+        rouges, ce qui sort de la file.
+      </p>
+      <figure>
+        <svg viewBox="0 0 1120 560" role="img" aria-label="États d'une tâche">
+          <defs>
+            <marker
+              id="d1"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#1c1b19" />
+            </marker>
+            <marker
+              id="d2"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#4f46e5" />
+            </marker>
+            <marker
+              id="d3"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#6a665f" />
+            </marker>
+            <marker
+              id="d4"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#b3372e" />
+            </marker>
+          </defs>
+          <!-- main row -->
+          <rect class="n" x="20" y="150" width="170" height="76" />
+          <text class="t" x="105" y="182">Prête</text>
+          <text class="t2" x="105" y="202">dans la file</text>
+          <rect class="n a" x="245" y="150" width="190" height="76" />
+          <text class="t" x="340" y="176">En cours</text>
+          <text class="t2" x="340" y="196">sauvegarde, puis agent</text>
+          <text class="t2" x="340" y="212">45 min au plus</text>
+          <rect class="n" x="490" y="150" width="170" height="76" />
+          <text class="t" x="575" y="182">Envoi</text>
+          <text class="t2" x="575" y="202">Pono commite sur dev</text>
+          <rect class="n a" x="715" y="150" width="170" height="76" />
+          <text class="t" x="800" y="176">Vérification</text>
+          <text class="t2" x="800" y="196">build · tests · secrets</text>
+          <text class="t2" x="800" y="212">+ captures</text>
+          <rect class="n" x="935" y="150" width="170" height="76" />
+          <text class="t" x="1020" y="182">À décider</text>
+          <text class="t2" x="1020" y="202">par la personne</text>
+          <path class="e a" d="M190,188 L245,188" marker-end="url(#d2)" />
+          <text class="el a" x="217" y="178">créneau</text>
+          <path class="e a" d="M435,188 L490,188" marker-end="url(#d2)" />
+          <text class="el a" x="462" y="178">« fini »</text>
+          <path class="e a" d="M660,188 L715,188" marker-end="url(#d2)" />
+          <path class="e a" d="M885,188 L935,188" marker-end="url(#d2)" />
+          <text class="el a" x="910" y="178">vert</text>
+          <!-- back arcs on top -->
+          <path class="e d" d="M800,150 C800,70 105,70 105,150" marker-end="url(#d3)" />
+          <text class="el s" x="450" y="78">rouge : retour dans la file</text>
+          <path class="e d" d="M1020,150 C1020,20 70,20 70,150" marker-end="url(#d3)" />
+          <text class="el s" x="545" y="36">« renvoyer » avec un mot pour l'agent</text>
+          <!-- failure -->
+          <rect class="n r" x="380" y="320" width="180" height="70" />
+          <text class="t" x="470" y="350">Échec d'un essai</text>
+          <text class="t2" x="470" y="370">erreur · délai · rien changé</text>
+          <path class="e r" d="M330,226 L420,320" marker-end="url(#d4)" />
+          <text class="el r" x="345" y="282">erreur ou délai</text>
+          <path class="e r" d="M575,226 L520,320" marker-end="url(#d4)" />
+          <text class="el r" x="598" y="282">rien changé · secret</text>
+          <path class="e d" d="M380,345 C300,345 270,290 290,226" marker-end="url(#d3)" />
+          <text class="el s" x="250" y="320">2ᵉ essai, contexte neuf</text>
+          <rect class="n r" x="40" y="440" width="200" height="70" />
+          <text class="t" x="140" y="470">Rendue à la personne</text>
+          <text class="t2" x="140" y="490">avec une note sur l'issue</text>
+          <path class="e r" d="M410,390 L240,460" marker-end="url(#d4)" />
+          <text class="el r" x="300" y="410">plus d'essais</text>
+          <rect class="n r" x="420" y="460" width="240" height="70" />
+          <text class="t" x="540" y="490">Disjoncteur</text>
+          <text class="t2" x="540" y="510">3 ratés de suite → lancements suspendus</text>
+          <path class="e r" d="M490,390 L520,460" marker-end="url(#d4)" />
+          <!-- decision branches -->
+          <rect class="n" x="935" y="320" width="170" height="70" />
+          <text class="t" x="1020" y="350">Mise en ligne</text>
+          <text class="t2" x="1020" y="370">dev → (staging) → main</text>
+          <path class="e a" d="M1020,226 L1020,320" marker-end="url(#d2)" />
+          <text class="el a" x="1062" y="266">accepter</text>
+          <text class="el a" x="1062" y="282">(ou la règle, 104)</text>
+          <rect class="n" x="720" y="320" width="170" height="70" />
+          <text class="t" x="805" y="350">Plus tard</text>
+          <text class="t2" x="805" y="370">reste de côté</text>
+          <path class="e" d="M980,226 L860,320" marker-end="url(#d1)" />
+          <rect class="n" x="830" y="460" width="275" height="70" />
+          <text class="t" x="967" y="488">Surveillance 1 h</text>
+          <text class="t2" x="967" y="508">cassée ? retour à la version d'avant</text>
+          <path class="e" d="M1020,390 L1000,460" marker-end="url(#d1)" />
+        </svg>
+      </figure>
+
+      <!-- ============ 5 SANDBOX ============ -->
+      <h2 id="s5"><span>5</span>Dans le sandbox, pendant une tâche</h2>
+      <p class="cap">
+        Ce que Pono pose, ce que l'agent fait, ce qui remonte. Le jeton de l'agent n'est jamais
+        écrit sur le disque.
+      </p>
+      <figure>
+        <svg viewBox="0 0 1120 450" role="img" aria-label="Sandbox">
+          <defs>
+            <marker
+              id="e1"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#1c1b19" />
+            </marker>
+            <marker
+              id="e2"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#4f46e5" />
+            </marker>
+            <marker
+              id="e3"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#6a665f" />
+            </marker>
+          </defs>
+          <rect class="n big" x="20" y="150" width="220" height="150" />
+          <text class="t" x="130" y="190">API Pono</text>
+          <text class="t2" x="130" y="214">jeton de l'agent scellé</text>
+          <text class="t2" x="130" y="232">clés des outils scellées</text>
+          <text class="t2" x="130" y="250">relais MCP</text>
+          <rect
+            x="320"
+            y="20"
+            width="780"
+            height="420"
+            fill="#fbfaf8"
+            stroke="#1c1b19"
+            stroke-width="2"
+          />
+          <text class="tl" x="710" y="428">SANDBOX DU PROJET · IMAGE PONO-WEB-6</text>
+          <rect class="n" x="360" y="60" width="200" height="64" />
+          <text class="t" x="460" y="88">.pono/tache.md</text>
+          <text class="t2" x="460" y="108">la tâche + consignes</text>
+          <rect class="n a" x="620" y="180" width="220" height="80" />
+          <text class="t" x="730" y="210">Agent de codage</text>
+          <text class="t2" x="730" y="230">Claude Code ou Codex</text>
+          <text class="t2" x="730" y="246">jeton en mémoire</text>
+          <rect class="n" x="360" y="330" width="200" height="64" />
+          <text class="t" x="460" y="358">.pono/report.json</text>
+          <text class="t2" x="460" y="378">fait · doutes · pas fait</text>
+          <rect class="n" x="620" y="330" width="220" height="64" />
+          <text class="t" x="730" y="358">Le dépôt (dev)</text>
+          <text class="t2" x="730" y="378">les fichiers modifiés</text>
+          <rect class="n" x="900" y="330" width="180" height="64" />
+          <text class="t" x="990" y="358">Serveur de dev</text>
+          <text class="t2" x="990" y="378">l'aperçu</text>
+          <rect class="n" x="900" y="180" width="180" height="64" />
+          <text class="t" x="990" y="208">Navigateur</text>
+          <text class="t2" x="990" y="228">captures</text>
+          <path class="e a" d="M240,172 L360,100" marker-end="url(#e2)" />
+          <text class="el a" x="290" y="125">écrit</text>
+          <path class="e a" d="M240,212 L620,212" marker-end="url(#e2)" />
+          <text class="el a" x="430" y="204">lance + jeton en mémoire</text>
+          <path class="e d" d="M620,248 L240,248" marker-end="url(#e3)" />
+          <text class="el s" x="430" y="268">outils via relais (jeton d'une tentative)</text>
+          <path class="e" d="M560,100 L650,180" marker-end="url(#e1)" />
+          <text class="el" x="620" y="130">lit</text>
+          <path class="e" d="M730,260 L730,330" marker-end="url(#e1)" />
+          <text class="el" x="765" y="300">modifie</text>
+          <path class="e" d="M650,260 L540,330" marker-end="url(#e1)" />
+          <text class="el" x="575" y="300">écrit</text>
+          <path class="e" d="M840,362 L900,362" marker-end="url(#e1)" />
+          <text class="el" x="870" y="352">recharge</text>
+          <path class="e" d="M990,330 L990,244" marker-end="url(#e1)" />
+          <text class="el" x="1040" y="292">photographie</text>
+          <path class="e d" d="M360,362 L130,362 L130,300" marker-end="url(#e3)" />
+          <text class="el s" x="245" y="384">rappel unique « j'ai fini »</text>
+          <path class="e d" d="M990,180 L990,40 L170,40 L170,150" marker-end="url(#e3)" />
+          <text class="el s" x="700" y="34">captures vers la vérification</text>
+        </svg>
+      </figure>
+
+      <!-- ============ 6 BOUCLES ============ -->
+      <h2 id="s6"><span>6</span>Le moteur de boucles</h2>
+      <p class="cap">
+        Un seul moteur générique. Chaque boucle (site tombé, build cassé, faille, baisse de visites,
+        erreur, CI cassée, après mise en ligne) suit ce même circuit. La personne choisit le niveau
+        ; par défaut : Observer.
+      </p>
+      <figure>
+        <svg viewBox="0 0 1160 520" role="img" aria-label="Moteur de boucles">
+          <defs>
+            <marker
+              id="f1"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#1c1b19" />
+            </marker>
+            <marker
+              id="f2"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#4f46e5" />
+            </marker>
+            <marker
+              id="f3"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#6a665f" />
+            </marker>
+          </defs>
+          <rect class="n" x="20" y="90" width="180" height="80" />
+          <text class="t" x="110" y="118">Source</text>
+          <text class="t2" x="110" y="138">hébergeur · GitHub</text>
+          <text class="t2" x="110" y="154">visites · erreurs</text>
+          <rect class="n" x="250" y="90" width="160" height="80" />
+          <text class="t" x="330" y="125">Signal</text>
+          <text class="t2" x="330" y="145">un problème vu</text>
+          <rect class="n" x="460" y="90" width="160" height="80" />
+          <text class="t" x="540" y="125">Seuil</text>
+          <text class="t2" x="540" y="145">réglable (ex. −40 %)</text>
+          <polygon points="760,60 860,130 760,200 660,130" class="n a" />
+          <text class="t" x="760" y="126">Niveau</text>
+          <text class="t2" x="760" y="144">choisi</text>
+          <path class="e" d="M200,130 L250,130" marker-end="url(#f1)" />
+          <text class="el" x="225" y="120">lu</text>
+          <path class="e" d="M410,130 L460,130" marker-end="url(#f1)" />
+          <path class="e" d="M620,130 L660,130" marker-end="url(#f1)" />
+          <text class="el" x="640" y="120">dépassé</text>
+          <!-- branches -->
+          <rect class="n s" x="930" y="10" width="175" height="54" />
+          <text class="t" x="1017" y="33">Observer</text>
+          <text class="t2" x="1017" y="51">affiché, rien de plus</text>
+          <rect class="n" x="930" y="78" width="175" height="54" />
+          <text class="t" x="1017" y="101">Proposer</text>
+          <text class="t2" x="1017" y="119">carte « À décider »</text>
+          <rect class="n" x="930" y="146" width="175" height="54" />
+          <text class="t" x="1017" y="169">Agir seul</text>
+          <text class="t2" x="1017" y="187">si réversible seulement</text>
+          <rect class="n a" x="930" y="214" width="175" height="54" />
+          <text class="t" x="1017" y="237">Agir dans un créneau</text>
+          <text class="t2" x="1017" y="255">tâche prête aussitôt</text>
+          <path class="e" d="M840,116 L930,37" marker-end="url(#f1)" />
+          <path class="e" d="M855,126 L930,105" marker-end="url(#f1)" />
+          <path class="e" d="M855,136 L930,173" marker-end="url(#f1)" />
+          <path class="e a" d="M840,146 L930,241" marker-end="url(#f2)" />
+          <!-- lower row -->
+          <rect class="n a" x="840" y="340" width="200" height="70" />
+          <text class="t" x="940" y="368">Tâche de réparation</text>
+          <text class="t2" x="940" y="388">avec ses critères de « fini »</text>
+          <path class="e a" d="M1000,268 L1000,340" marker-end="url(#f2)" />
+          <path class="e d" d="M1105,105 L1122,105 L1122,395 L1040,395" marker-end="url(#f3)" />
+          <text class="el s" x="1078" y="318">si accepté</text>
+          <rect class="n" x="600" y="340" width="190" height="70" />
+          <text class="t" x="695" y="368">Lancée au créneau</text>
+          <text class="t2" x="695" y="388">l'agent répare</text>
+          <rect class="n" x="360" y="340" width="190" height="70" />
+          <text class="t" x="455" y="368">Vérifiée, décidée</text>
+          <text class="t2" x="455" y="388">puis mise en ligne</text>
+          <rect class="n" x="120" y="340" width="190" height="70" />
+          <text class="t" x="215" y="368">Production corrigée</text>
+          <text class="t2" x="215" y="388">le signal se ferme</text>
+          <path class="e a" d="M840,375 L790,375" marker-end="url(#f2)" />
+          <path class="e a" d="M600,375 L550,375" marker-end="url(#f2)" />
+          <path class="e a" d="M360,375 L310,375" marker-end="url(#f2)" />
+          <rect class="n" x="600" y="440" width="190" height="60" />
+          <text class="t" x="695" y="466">Retour arrière</text>
+          <text class="t2" x="695" y="484">version d'avant en ligne</text>
+          <path class="e" d="M1105,173 L1145,173 L1145,470 L790,470" marker-end="url(#f1)" />
+          <path class="e" d="M600,470 L215,470 L215,410" marker-end="url(#f1)" />
+          <!-- loop closes -->
+          <path class="e d" d="M120,375 L60,375 L60,170" marker-end="url(#f3)" />
+          <text class="el s" x="150" y="270">relu au cycle suivant :</text>
+          <text class="el s" x="150" y="288">la boucle se ferme</text>
+        </svg>
+      </figure>
+
+      <!-- ============ 7 RÉVEILS ============ -->
+      <h2 id="s7"><span>7</span>Ce qui réveille Pono</h2>
+      <p class="cap">
+        À gauche, ce qui arrive. Au centre, la seule porte. À droite, ce que ça déclenche. Rien ne
+        tourne en boucle contre la base : on attend qu'on nous prévienne.
+      </p>
+      <figure>
+        <svg viewBox="0 0 1120 500" role="img" aria-label="Réveils">
+          <defs>
+            <marker
+              id="g1"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#1c1b19" />
+            </marker>
+            <marker
+              id="g2"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#4f46e5" />
+            </marker>
+            <marker
+              id="g3"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#6a665f" />
+            </marker>
+          </defs>
+          <rect class="n big" x="470" y="20" width="160" height="460" />
+          <text class="t" x="550" y="240" style="font-size: 16px">API</text>
+          <text class="t2" x="550" y="260">Pono</text>
+          <!-- sources -->
+          <g>
+            <rect class="n a" x="20" y="30" width="270" height="50" />
+            <text class="t" x="155" y="52">⏱ Horloge, à :00</text>
+            <text class="t2" x="155" y="70">chaque heure</text>
+            <rect class="n" x="20" y="95" width="270" height="50" />
+            <text class="t" x="155" y="117">La personne</text>
+            <text class="t2" x="155" y="135">console ou chat</text>
+            <rect class="n" x="20" y="160" width="270" height="50" />
+            <text class="t" x="155" y="182">Le sandbox</text>
+            <text class="t2" x="155" y="200">« j'ai fini » (une seule fois)</text>
+            <rect class="n" x="20" y="225" width="270" height="50" />
+            <text class="t" x="155" y="247">GitHub</text>
+            <text class="t2" x="155" y="265">poussée · CI · déploiement</text>
+            <rect class="n" x="20" y="290" width="270" height="50" />
+            <text class="t" x="155" y="312">Suivi des erreurs</text>
+            <text class="t2" x="155" y="330">une erreur en production</text>
+            <rect class="n" x="20" y="355" width="270" height="50" />
+            <text class="t" x="155" y="377">Chariow</text>
+            <text class="t2" x="155" y="395">une vente</text>
+            <rect class="n s" x="20" y="420" width="270" height="50" />
+            <text class="t" x="155" y="442">Onglet « En direct » ouvert</text>
+            <text class="t2" x="155" y="460">relit toutes les 5 s, rien en base</text>
+          </g>
+          <path class="e a" d="M290,55 L470,55" marker-end="url(#g2)" />
+          <path class="e" d="M290,120 L470,120" marker-end="url(#g1)" />
+          <path class="e d" d="M290,185 L470,185" marker-end="url(#g3)" />
+          <text class="el s" x="380" y="176">webhook</text>
+          <path class="e d" d="M290,250 L470,250" marker-end="url(#g3)" />
+          <text class="el s" x="380" y="241">webhook</text>
+          <path class="e d" d="M290,315 L470,315" marker-end="url(#g3)" />
+          <text class="el s" x="380" y="306">webhook</text>
+          <path class="e d" d="M290,380 L470,380" marker-end="url(#g3)" />
+          <text class="el s" x="380" y="371">webhook</text>
+          <path class="e d" d="M290,445 L470,445" marker-end="url(#g3)" />
+          <!-- effects -->
+          <g>
+            <rect class="n a" x="810" y="30" width="290" height="50" />
+            <text class="t" x="955" y="52">Tout le cycle horaire</text>
+            <text class="t2" x="955" y="70">boucles · lancements · résumés</text>
+            <rect class="n" x="810" y="95" width="290" height="50" />
+            <text class="t" x="955" y="117">Action immédiate</text>
+            <text class="t2" x="955" y="135">coder · décider · mettre en ligne</text>
+            <rect class="n" x="810" y="160" width="290" height="50" />
+            <text class="t" x="955" y="182">Envoi · vérification · décision</text>
+            <text class="t2" x="955" y="200">la tâche avance</text>
+            <rect class="n" x="810" y="225" width="290" height="50" />
+            <text class="t" x="955" y="247">Aperçu à jour · signal « CI cassée »</text>
+            <text class="t2" x="955" y="265">→ moteur de boucles</text>
+            <rect class="n" x="810" y="290" width="290" height="50" />
+            <text class="t" x="955" y="312">Signal « erreur »</text>
+            <text class="t2" x="955" y="330">→ moteur de boucles</text>
+            <rect class="n" x="810" y="355" width="290" height="50" />
+            <text class="t" x="955" y="377">Forfait activé</text>
+            <text class="t2" x="955" y="395">licence vérifiée</text>
+            <rect class="n s" x="810" y="420" width="290" height="50" />
+            <text class="t" x="955" y="442">Étapes de l'agent à l'écran</text>
+            <text class="t2" x="955" y="460">lues dans le sandbox</text>
+          </g>
+          <path class="e a" d="M630,55 L810,55" marker-end="url(#g2)" />
+          <path class="e" d="M630,120 L810,120" marker-end="url(#g1)" />
+          <path class="e" d="M630,185 L810,185" marker-end="url(#g1)" />
+          <path class="e" d="M630,250 L810,250" marker-end="url(#g1)" />
+          <path class="e" d="M630,315 L810,315" marker-end="url(#g1)" />
+          <path class="e" d="M630,380 L810,380" marker-end="url(#g1)" />
+          <path class="e" d="M630,445 L810,445" marker-end="url(#g1)" />
+        </svg>
+      </figure>
+
+      <!-- ============ 8 RETOUR ============ -->
+      <h2 id="s8"><span>8</span>Ce que la personne reçoit, au fil d'une journée</h2>
+      <p class="cap">
+        Au-dessus de la ligne : ce qui existait. En bleu en dessous : ce qui a été ajouté le 10
+        décembre (specs 104 et 105).
+      </p>
+      <figure>
+        <svg viewBox="0 0 1120 430" role="img" aria-label="Ce que la personne reçoit">
+          <defs>
+            <marker
+              id="h1"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#1c1b19" />
+            </marker>
+            <marker
+              id="h4"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto"
+            >
+              <path d="M0,0 L10,5 L0,10 z" fill="#b3372e" />
+            </marker>
+          </defs>
+          <path class="e" d="M30,220 L1090,220" marker-end="url(#h1)" />
+          <text class="tl" x="1075" y="208">TEMPS</text>
+          <!-- moments -->
+          <g>
+            <circle cx="110" cy="220" r="7" fill="#4f46e5" />
+            <text class="tl" x="110" y="245">LANCE LE DEV</text>
+            <circle cx="300" cy="220" r="7" fill="#4f46e5" />
+            <text class="tl" x="300" y="245">TÂCHE EN COURS</text>
+            <circle cx="500" cy="220" r="7" fill="#4f46e5" />
+            <text class="tl" x="500" y="245">TÂCHE FINIE</text>
+            <circle cx="700" cy="220" r="7" fill="#4f46e5" />
+            <text class="tl" x="700" y="245">FIN DU CRÉNEAU</text>
+            <circle cx="880" cy="220" r="7" fill="#4f46e5" />
+            <text class="tl" x="880" y="245">LE MATIN</text>
+            <circle cx="1010" cy="220" r="7" fill="#b3372e" />
+            <text class="tl" x="1010" y="245">URGENCE</text>
+          </g>
+          <!-- existing above -->
+          <rect class="n" x="30" y="60" width="160" height="70" />
+          <text class="t" x="110" y="88">Lien de l'aperçu</text>
+          <text class="t2" x="110" y="108">dans son chat</text>
+          <rect class="n" x="215" y="60" width="170" height="70" />
+          <text class="t" x="300" y="88">« En direct »</text>
+          <text class="t2" x="300" y="108">si elle regarde</text>
+          <rect class="n" x="410" y="60" width="180" height="70" />
+          <text class="t" x="500" y="84">Carte « À décider »</text>
+          <text class="t2" x="500" y="102">captures · verdict</text>
+          <text class="t2" x="500" y="118">si elle ouvre la console</text>
+          <rect class="n" x="610" y="60" width="180" height="70" />
+          <text class="t" x="700" y="84">E-mail</text>
+          <text class="t2" x="700" y="102">« Pendant ton absence »</text>
+          <rect class="n" x="810" y="60" width="140" height="70" />
+          <text class="t" x="880" y="84">E-mail</text>
+          <text class="t2" x="880" y="102">résumé du matin</text>
+          <rect class="n" x="960" y="60" width="140" height="70" />
+          <text class="t" x="1030" y="84">E-mail</text>
+          <text class="t2" x="1030" y="102">alerte immédiate</text>
+          <path class="e" d="M110,130 L110,212" marker-end="url(#h1)" />
+          <path class="e" d="M300,130 L300,212" marker-end="url(#h1)" />
+          <path class="e" d="M500,130 L500,212" marker-end="url(#h1)" />
+          <path class="e" d="M700,130 L700,212" marker-end="url(#h1)" />
+          <path class="e" d="M880,130 L880,212" marker-end="url(#h1)" />
+          <path class="e" d="M1030,130 L1012,212" marker-end="url(#h1)" />
+          <!-- gaps below -->
+          <rect class="n a" x="380" y="300" width="250" height="90" />
+          <text class="t" x="505" y="326" style="fill: #4f46e5">E-mail tout de suite</text>
+          <text class="t2" x="505" y="348">« Une tâche t'attend » : liens</text>
+          <text class="t2" x="505" y="366">« À décider » et aperçu (104)</text>
+          <path class="e a" d="M505,300 L505,256" marker-end="url(#b2)" />
+          <rect class="n a" x="80" y="300" width="270" height="90" />
+          <text class="t" x="215" y="326" style="fill: #4f46e5">Captures avant / après</text>
+          <text class="t2" x="215" y="348">la page touchée : en ligne,</text>
+          <text class="t2" x="215" y="366">puis l'aperçu ordinateur et téléphone</text>
+          <path class="e a" d="M215,300 L290,256" marker-end="url(#b2)" />
+          <path class="e a" d="M330,300 L470,256" marker-end="url(#b2)" />
+        </svg>
+      </figure>
+    </main>
+  </body>
+</html>
