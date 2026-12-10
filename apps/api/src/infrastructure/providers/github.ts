@@ -522,6 +522,46 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         throw error;
       }
     },
+    async checksOf(token, fullName, sha) {
+      const runs = await fetchJson<{
+        check_runs: { name: string; status: string; conclusion: string | null }[];
+      }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/commits/${sha}/check-runs?per_page=100`,
+        headers: headers(token),
+      }).catch(() => ({ check_runs: [] }));
+      const combined = await fetchJson<{ statuses: { context: string; state: string }[] }>(
+        fetchImpl,
+        {
+          provider: ID,
+          url: `${API}/repos/${fullName}/commits/${sha}/status`,
+          headers: headers(token),
+        },
+      ).catch(() => ({ statuses: [] }));
+      const checks = [
+        ...runs.check_runs.map((r) => ({
+          name: r.name,
+          state:
+            r.status !== 'completed'
+              ? 'pending'
+              : ['success', 'neutral', 'skipped'].includes(r.conclusion ?? '')
+                ? 'passed'
+                : 'failed',
+        })),
+        ...combined.statuses
+          .filter((x) => x.context !== 'pono/release')
+          .map((x) => ({
+            name: x.context,
+            state: x.state === 'success' ? 'passed' : x.state === 'pending' ? 'pending' : 'failed',
+          })),
+      ];
+      if (!checks.length) return { state: 'none' as const, failing: [] };
+      const failing = checks.filter((c) => c.state === 'failed').map((c) => c.name);
+      if (failing.length) return { state: 'failed' as const, failing };
+      if (checks.some((c) => c.state === 'pending'))
+        return { state: 'pending' as const, failing: [] };
+      return { state: 'passed' as const, failing: [] };
+    },
     async setReleaseStatus(token, fullName, sha, state, description) {
       await fetchJson(fetchImpl, {
         provider: ID,

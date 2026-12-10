@@ -2062,3 +2062,13 @@ Claude Code dans le sandbox.
   téléphone). L'aperçu est démarré avant les contrôles d'une tâche lancée par Pono.
 - **« Accepter seul quand c'est vert »** est une règle de la personne, éteinte par défaut : Pono
   accepte et propose la mise en ligne ; la règle de mise en ligne du projet garde le dernier mot.
+
+## D-110 — Pono suit le flux du projet : staging d'abord, la CI attendue (105)
+
+**Tranché le 2026-12-10.** Complète D-006, D-039 et D-048.
+
+- **Branche de passage par projet**, réglée par la personne : `dev → staging → production`, chaque
+  étape sous la règle du projet. Sans branche de passage, rien ne change.
+- **La CI du projet est un contrôle de plus** : verte ou absente passe, en cours attend, rouge refuse.
+  Pono ne force jamais une branche protégée.
+- **Une branche par spec** n'est pas faite ici : elle viendra si l'usage la demande.

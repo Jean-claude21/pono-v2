@@ -89,9 +89,12 @@ const tables: Record<string, Record<string, () => string>> = {
     preview: m.guard_preview,
     demo: m.guard_demo,
     dependencies: m.guard_dependencies,
+    ci: m.guard_ci,
   },
   finding: {
     'secrets.found': m.finding_secrets_found,
+    'ci.pending': m.finding_ci_pending,
+    'ci.failed': m.finding_ci_failed,
     'dependencies.malicious': m.finding_dependencies_malicious,
     'dependencies.critical': m.finding_dependencies_critical,
     'dependencies.critical_dev': m.finding_dependencies_critical_dev,

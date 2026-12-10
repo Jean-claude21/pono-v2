@@ -148,6 +148,15 @@ export interface CodeHost {
    * Opens the proposal from a branch already pushed (`dev`) towards `base`, or answers the one
    * open; null when the branch holds nothing `base` lacks (D-039).
    */
+  /**
+   * The project's own checks on a commit (105): check runs and statuses, Pono's own status left out.
+   * « none » when the project has no CI.
+   */
+  checksOf?(
+    credential: string,
+    fullName: string,
+    sha: string,
+  ): Promise<{ state: 'passed' | 'pending' | 'failed' | 'none'; failing: string[] }>;
   openProposal?(
     credential: string,
     fullName: string,

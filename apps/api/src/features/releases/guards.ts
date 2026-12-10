@@ -23,7 +23,7 @@ export interface Finding {
   what?: string;
 }
 
-export type GuardName = 'secrets' | 'migrations' | 'preview' | 'demo' | 'dependencies';
+export type GuardName = 'secrets' | 'migrations' | 'preview' | 'demo' | 'dependencies' | 'ci';
 
 export interface GuardResult {
   guard: GuardName;
@@ -184,6 +184,26 @@ export function previewGuard(
 }
 
 /**
+ * The project's own checks on the code host (105): its CI must be green before Pono merges. Still
+ * running waits, like a preview being built; red refuses and names what failed. No CI passes.
+ */
+export function ciGuard(
+  checks: { state: 'passed' | 'pending' | 'failed' | 'none'; failing: string[] } | null,
+): GuardResult {
+  if (!checks || checks.state === 'passed' || checks.state === 'none')
+    return { guard: 'ci', passed: true, findings: [] };
+  if (checks.state === 'pending')
+    return { guard: 'ci', passed: false, findings: [{ code: 'ci.pending' }] };
+  return {
+    guard: 'ci',
+    passed: false,
+    findings: (checks.failing.length ? checks.failing : ['?'])
+      .slice(0, 5)
+      .map((what) => ({ code: 'ci.failed', what })),
+  };
+}
+
+/**
  * Whether an evaluation was refused only because the preview was not built yet (D-039): the
  * hosting builds it a minute after the push, so that head is evaluated again, not refused for good.
  */
@@ -194,8 +214,10 @@ export function waitedForPreview(evaluation: { verdict: string; guards: GuardRes
     failed.length > 0 &&
     failed.every(
       (g) =>
-        g.guard === 'preview' &&
-        g.findings.every((f) => f.code === 'preview.missing' || f.code === 'preview.building'),
+        (g.guard === 'preview' &&
+          g.findings.every((f) => f.code === 'preview.missing' || f.code === 'preview.building')) ||
+        // 105: the project's CI still running waits the same way.
+        (g.guard === 'ci' && g.findings.every((f) => f.code === 'ci.pending')),
     )
   );
 }
