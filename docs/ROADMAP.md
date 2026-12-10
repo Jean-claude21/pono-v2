@@ -267,15 +267,16 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 > Décidé le 2026-12-08 après le vrai test de la console (D-097). Même cycle : une spec, une
 > branche, une PR vers `staging`.
 
-| Spec | But                                                            | État         |
-| ---- | -------------------------------------------------------------- | ------------ |
-| 091  | Corriger ce que le vrai test a cassé                           | fait (D-097) |
-| 092  | Outils et usages libres, avec consigne ; vrais logos           | fait (D-098) |
-| 093  | Planche-contact : système visuel, captures, Bureau en images   | fait (D-099) |
-| 094  | À décider sur deux colonnes, remarque à l'agent, zone changée  | fait (D-100) |
-| 095  | Chargement en ébauche ; minutes seules ; entrée Assistants     | fait (D-101) |
-| 096  | Coûts dans Administration ; relier en un clic ; outils par MCP | fait (D-102) |
-| 097  | Codex relié par le navigateur                                  | fait (D-103) |
-| 098  | Projet en versions, revenir, Premier jour, Planning, quota     | fait (D-104) |
-| 099  | Choisir un outil avec son logo ; semaine de 0 h à 23 h         | fait (D-105) |
-| 100  | L'agent de code connecté une fois pour tous les projets        | fait (D-106) |
+| Spec | But                                                             | État         |
+| ---- | --------------------------------------------------------------- | ------------ |
+| 091  | Corriger ce que le vrai test a cassé                            | fait (D-097) |
+| 092  | Outils et usages libres, avec consigne ; vrais logos            | fait (D-098) |
+| 093  | Planche-contact : système visuel, captures, Bureau en images    | fait (D-099) |
+| 094  | À décider sur deux colonnes, remarque à l'agent, zone changée   | fait (D-100) |
+| 095  | Chargement en ébauche ; minutes seules ; entrée Assistants      | fait (D-101) |
+| 096  | Coûts dans Administration ; relier en un clic ; outils par MCP  | fait (D-102) |
+| 097  | Codex relié par le navigateur                                   | fait (D-103) |
+| 098  | Projet en versions, revenir, Premier jour, Planning, quota      | fait (D-104) |
+| 099  | Choisir un outil avec son logo ; semaine de 0 h à 23 h          | fait (D-105) |
+| 100  | L'agent de code connecté une fois pour tous les projets         | fait (D-106) |
+| 102  | pnpm toujours là ; la limite d'un abonnement n'est pas un échec | fait (D-107) |

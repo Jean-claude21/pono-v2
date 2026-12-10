@@ -2028,3 +2028,15 @@ récent gardé, retiré à l'oubli. La dernière marche est faite le 2026-12-10 
 compte Claude de l'auteur, après deux corrections (101) : Entrée envoyée seule après le code, et la
 page du terminal rejouée sur une grille pour lire le jeton entier. Une vraie tâche a été faite par
 Claude Code dans le sandbox.
+
+## D-107 — pnpm toujours là, et la limite d'un abonnement n'est pas un échec (102)
+
+**Tranché le 2026-12-10.** Complète D-078 et D-106.
+
+- **Avant chaque travail d'agent**, Pono met `pnpm` sur le chemin par corepack s'il manque.
+- **Une limite d'abonnement** (Claude « hit your … limit », Codex « usage limit ») n'est pas un
+  essai : la tâche revient prête, sans second essai immédiat ni disjoncteur, avec l'heure de reprise
+  dite à la personne. Elle repart au créneau suivant.
+- **Écarté pour l'instant** : retirer le jeton des commandes de Claude
+  (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`). Il exige `bubblewrap` et force le mode « demander », ce qui
+  casse le travail autonome sans liste d'outils. Repris avec l'image suivante, après un essai réel.
