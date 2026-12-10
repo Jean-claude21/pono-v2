@@ -197,6 +197,36 @@ describe('the launch by Pono (072)', () => {
     expect(journal.lines.map((l: { action: string }) => l.action)).toContain('launch.started');
   });
 
+  it('puts the project skills on the sandbox before the agent, and names them in its prompt (106)', async () => {
+    const p = await project();
+    t.now.value = new Date();
+    await call(t, p.cookie, '/v1/windows', { method: 'POST', body: { preset: 'now' } });
+    // The sandbox's toolbox answers the skills it wrote.
+    const shell = t.world.shell;
+    t.world.shell = (command) =>
+      [...command.matchAll(/[A-Za-z0-9+/=]{200,}/g)].some((m) =>
+        Buffer.from(m[0], 'base64').toString().includes('"op":"skills"'),
+      )
+        ? { exitCode: 0, stdout: '{"installed":[".claude/skills/no-secrets"]}', stderr: '' }
+        : shell(command);
+    const before = t.world.commands.length;
+    await launchCycle(deps(), p.org);
+    t.world.shell = shell;
+    const sent = t.world.commands.slice(before).map((c) => c.command);
+    const launch = sent.findIndex((c) => c.includes('PONO_HOOK_TOKEN'));
+    // The skills are written first (an adopted project keeps the safety skills on).
+    const decoded = sent
+      .slice(0, launch)
+      .flatMap((c) =>
+        [...c.matchAll(/[A-Za-z0-9+/=]{200,}/g)].map((m) => Buffer.from(m[0], 'base64').toString()),
+      );
+    expect(decoded.some((d) => d.includes('"op":"skills"') && d.includes('no-secrets'))).toBe(true);
+    const prompt = /printf %s '([^']+)' \| base64 -d > '\.pono\/prompt\.md'/.exec(
+      sent[launch]!,
+    )![1]!;
+    expect(Buffer.from(prompt, 'base64').toString()).toContain('no-secrets');
+  });
+
   it('turns « done without any change » into a failed attempt, and tries once more', async () => {
     const p = await project({ files: false });
     t.now.value = new Date();

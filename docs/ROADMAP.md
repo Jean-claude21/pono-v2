@@ -281,3 +281,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 103  | Page de confidentialité ; Moneroo hors du paiement de Pono      | fait (D-108) |
 | 104  | Tâche prête dite, vue avant/après, acceptée seule si choisi     | fait (D-109) |
 | 105  | Pono suit le flux du projet : staging d'abord, la CI attendue   | fait (D-110) |
+| 106  | La méthode Kete en skills, posées à chaque travail d'agent      | fait (D-111) |

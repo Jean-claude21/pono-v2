@@ -23,7 +23,11 @@
       "webapp-testing",
       "honest-copy",
       "client-legal-pages",
-      "contact-form"
+      "contact-form",
+      "spec-driven",
+      "decisions-and-proofs",
+      "no-hardcoded-text",
+      "ci-and-branches"
     ],
     "needs": ["hosting", "analytics", "emails"],
     "starter": "kete-africa/pono-starter-site",
@@ -89,7 +93,12 @@
       "webapp-testing",
       "honest-copy",
       "client-legal-pages",
-      "contact-form"
+      "contact-form",
+      "spec-driven",
+      "decisions-and-proofs",
+      "no-hardcoded-text",
+      "ci-and-branches",
+      "sleeping-database"
     ],
     "needs": ["hosting", "database", "analytics", "emails"],
     "levels": ["guided", "choosing"]
@@ -122,7 +131,12 @@
       "webapp-testing",
       "honest-copy",
       "client-legal-pages",
-      "contact-form"
+      "contact-form",
+      "spec-driven",
+      "decisions-and-proofs",
+      "no-hardcoded-text",
+      "ci-and-branches",
+      "sleeping-database"
     ],
     "needs": ["hosting", "database", "payments", "emails"],
     "starter": "kete-africa/pono-starter-shop",
@@ -186,7 +200,12 @@
       "frontend-design",
       "webapp-testing",
       "honest-copy",
-      "client-legal-pages"
+      "client-legal-pages",
+      "spec-driven",
+      "decisions-and-proofs",
+      "no-hardcoded-text",
+      "ci-and-branches",
+      "sleeping-database"
     ],
     "needs": ["hosting", "database"]
   },
@@ -233,7 +252,12 @@
       "webapp-testing",
       "honest-copy",
       "client-legal-pages",
-      "contact-form"
+      "contact-form",
+      "spec-driven",
+      "decisions-and-proofs",
+      "no-hardcoded-text",
+      "ci-and-branches",
+      "sleeping-database"
     ],
     "needs": ["hosting", "database", "payments", "emails"]
   },
@@ -306,7 +330,12 @@
       "supabase-postgres-best-practices",
       "frontend-design",
       "webapp-testing",
-      "honest-copy"
+      "honest-copy",
+      "spec-driven",
+      "decisions-and-proofs",
+      "no-hardcoded-text",
+      "ci-and-branches",
+      "sleeping-database"
     ],
     "needs": ["hosting", "database"]
   },
@@ -353,7 +382,12 @@
       "frontend-design",
       "webapp-testing",
       "honest-copy",
-      "contact-form"
+      "contact-form",
+      "spec-driven",
+      "decisions-and-proofs",
+      "no-hardcoded-text",
+      "ci-and-branches",
+      "sleeping-database"
     ],
     "needs": ["hosting", "database", "payments", "emails"]
   },
@@ -394,7 +428,12 @@
       "supabase-postgres-best-practices",
       "frontend-design",
       "webapp-testing",
-      "honest-copy"
+      "honest-copy",
+      "spec-driven",
+      "decisions-and-proofs",
+      "no-hardcoded-text",
+      "ci-and-branches",
+      "sleeping-database"
     ],
     "needs": ["hosting"],
     "levels": ["choosing", "expert"]

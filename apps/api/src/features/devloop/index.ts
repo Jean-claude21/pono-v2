@@ -733,7 +733,13 @@ export async function handTask(
   deps: DevLoopDeps,
   actor: Actor,
   projectId: string,
-  input: { task: string; agent?: CodingAgent | undefined; minutes: number },
+  input: {
+    task: string;
+    agent?: CodingAgent | undefined;
+    minutes: number;
+    /** 106: the skills written on the sandbox just before. */
+    skills?: string[];
+  },
 ): Promise<Record<string, unknown>> {
   const t = await target(deps, actor, projectId);
   const { accounts, env } = await readyAgents(
@@ -754,7 +760,14 @@ export async function handTask(
     );
   const out = await deps.serverHost.run(
     t.externalId,
-    taskCommand(t.repository, agent, input.task, input.minutes, agent === 'claude-code' ? env : {}),
+    taskCommand(
+      t.repository,
+      agent,
+      input.task,
+      input.minutes,
+      agent === 'claude-code' ? env : {},
+      input.skills ?? [],
+    ),
     { timeoutMs: 30_000 },
   );
   const result = readRun(out.stdout);
