@@ -2108,3 +2108,17 @@ Claude Code dans le sandbox.
   geste de console (D-073).
 - **Chaque code du journal a ses mots** : un test lit l'API et refuse un code sans libellé.
 - **Une seule liste de serveurs officiels**, dans « Tous les outils » (D-112).
+
+## D-114 — Le projet se lit comme un plan, et le menu dit où l'on est (110)
+
+**Tranché le 2026-12-10.** Deuxième lot de la refonte ; remplace le schéma à deux couloirs de D-036
+dans la console et dans le chat.
+
+- **Le menu a deux niveaux** : le projet (sélecteur et environnements), puis « Ce projet » et « Tout
+  le compte ». La liste des projets passe dans le sélecteur.
+- **L'accueil d'un projet est son plan** : des blocs et des liens nommés, tirés des vraies données ;
+  un outil choisi mais non relié se dessine en pointillé et le dit. Un détail s'ouvre dans un
+  panneau, jamais sur une autre page.
+- **Une prochaine étape, un bouton** : la ligne d'état du plan ; l'en-tête ne la répète pas.
+- **Le chat montre le même plan** (D-092) ; le texte reste suffisant.
+- **Pas de rond** : ports et états sont des carrés (règle de forme de la console).
