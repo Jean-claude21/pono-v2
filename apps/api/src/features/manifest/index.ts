@@ -3,7 +3,8 @@ import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization, type Client } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
-import { catalogFor, type Catalog } from '../catalog/index.js';
+import { catalogFor, renderSkillFile, type Catalog } from '../catalog/index.js';
+import { codeOn, type DevLoopDeps } from '../devloop/index.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/application.js';
@@ -350,6 +351,27 @@ export async function proposeSkills(
     }),
   );
   return { url: proposal.url };
+}
+
+/**
+ * The project's active skills, written on its sandbox where agents look for them (D-028). 106: before
+ * every agent's work, whatever started it (chat, Pono's launch, a task handed over). Their names.
+ */
+export async function installSkills(
+  deps: ManifestDeps & DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<string[]> {
+  const manifest = await manifestView(deps, actor, projectId);
+  const known = (await catalogFor(deps.pool, deps.catalog, actor.organizationId)).skills;
+  const skills = manifest.skills
+    .filter((s) => s.active)
+    .flatMap((s) => known.filter((k) => k.name === s.name))
+    .map((s) => ({ name: s.name, text: renderSkillFile(s), files: s.files ?? {} }));
+  const out = (await codeOn(deps, actor, projectId, { op: 'skills', skills })) as {
+    installed?: string[];
+  };
+  return out.installed?.length ? out.installed : skills.map((s) => s.name);
 }
 
 export async function manifestView(

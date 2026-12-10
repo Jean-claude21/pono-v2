@@ -13,7 +13,6 @@ import {
   createSkill,
   createTemplate,
   proposeSharing,
-  renderSkillFile,
   skillInput,
   templateGallery,
   type Catalog,
@@ -43,7 +42,7 @@ import { verifyProject } from '../devloop/verify.js';
 import { checkSecrets, listVariables, requestVariable, variableName } from '../variables/index.js';
 import { activeCredentials, type Connectable } from '../connections/index.js';
 import { LEVEL_GUIDANCE, LEVELS, levelOf, setLevel } from '../identity/index.js';
-import { manifestView, proposeSkills } from '../manifest/index.js';
+import { installSkills as writeSkills, manifestView, proposeSkills } from '../manifest/index.js';
 import { importProject, putOnline, refreshProject } from '../projects/application.js';
 import { projectPath } from '../handover/index.js';
 import {
@@ -555,16 +554,9 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       }),
   );
 
-  /** The project's active skills, written on its server as SKILL.md folders (D-028). */
-  async function installSkills(projectId: string) {
-    const manifest = await manifestView(deps, actor, projectId);
-    const known = (await catalog()).skills;
-    const skills = manifest.skills
-      .filter((s) => s.active)
-      .flatMap((s) => known.filter((k) => k.name === s.name))
-      .map((s) => ({ name: s.name, text: renderSkillFile(s), files: s.files ?? {} }));
-    return codeOn(deps, actor, projectId, { op: 'skills', skills });
-  }
+  /** The project's active skills, written on its server as SKILL.md folders (D-028, 106). */
+  const installSkills = (projectId: string) =>
+    writeSkills(deps, actor, projectId).then((installed) => ({ installed }));
 
   server.registerTool(
     'start_dev',
@@ -981,7 +973,16 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       annotations: act,
     },
     async ({ projectId, task, agent, minutes }) =>
-      acting(() => handTask(deps, actor, projectId, { task, agent, minutes })),
+      acting(async () => {
+        // 106: the project's method is on the sandbox before the agent starts.
+        const skills = await installSkills(projectId).catch(() => null);
+        return handTask(deps, actor, projectId, {
+          task,
+          agent,
+          minutes,
+          skills: skills?.installed ?? [],
+        });
+      }),
   );
 
   server.registerTool(

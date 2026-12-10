@@ -8,6 +8,7 @@ import { hashToken, newToken } from '../../platform/secrets.js';
 import {
   CODING_AGENTS,
   accountsCommand,
+  agentLimit,
   launchCommand,
   launchPrompt,
   liveCommand,
@@ -18,13 +19,21 @@ import {
 } from '../devloop/agent.js';
 import { redact } from '../devloop/domain.js';
 import { readRun } from '../devloop/code.js';
-import { pushChanges, target, type DevLoopDeps } from '../devloop/index.js';
+import { devStatus, pushChanges, startDev, target, type DevLoopDeps } from '../devloop/index.js';
+import { installSkills } from '../manifest/index.js';
+import { readyAgents } from '../devloop/shared.js';
 import { verifyProject } from '../devloop/verify.js';
 import { record } from '../journal/index.js';
 import { addTokens, isStopped, readTokens, stoppedProjects } from '../minutes/index.js';
 import { backupServer } from '../servers/safety.js';
 import { wakeServer } from '../servers/index.js';
-import { nextTask, reportAttempt, type Outcome, type TaskView } from '../tasks/index.js';
+import {
+  nextTask,
+  pauseAttempt,
+  reportAttempt,
+  type Outcome,
+  type TaskView,
+} from '../tasks/index.js';
 import { toolLines, toolsFor } from '../tools/index.js';
 import { mintWorkToken, revokeWorkTokens } from '../gateway/index.js';
 import { windowGate, type OpenWindow } from '../windows/index.js';
@@ -136,6 +145,7 @@ async function contextFiles(
   client: Client,
   task: TaskView,
   window: OpenWindow,
+  skills: string[] = [],
 ): Promise<Record<string, string>> {
   const own = (
     await client.query<{ org: string | null; project: string | null }>(
@@ -156,7 +166,7 @@ async function contextFiles(
   });
   return {
     '.pono/tache.md': `${tache}\n`,
-    '.pono/prompt.md': launchPrompt(task.number),
+    '.pono/prompt.md': launchPrompt(task.number, skills),
     // 078: the gateway, read from the environment; the token is never written to disk.
     '.pono/mcp.json': `${JSON.stringify(GATEWAY_MCP_CONFIG, null, 2)}\n`,
   };
@@ -189,15 +199,23 @@ async function startAttempt(
       if (!(error instanceof AppError && error.code === 'server.backup_too_soon')) throw error;
     });
     const t = await target(deps, actor, projectId);
-    const accounts = readAccounts(
-      (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
+    // 100: the agent connected once for every project is put in this sandbox for the work.
+    const { accounts, env: signIn } = await readyAgents(
+      deps,
+      actor,
+      { externalId: t.externalId, projectId },
+      readAccounts(
+        (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
+      ),
     );
     const agent = CODING_AGENTS.find((a) => accounts[a].connected);
     if (!agent)
       return fail(
         'blocked',
-        "Aucun agent de code n'est connecté sur le sandbox de ce projet : connecte le tien depuis la page du projet.",
+        "Aucun agent de code n'est connecté : connecte le tien une fois, depuis l'onglet Sandbox d'un projet.",
       );
+    // 106: the project's method is on the sandbox before the agent starts, and named in its prompt.
+    const skills = await installSkills(deps as never, actor, projectId).catch(() => []);
     const ends = window.endsAt ? new Date(window.endsAt).getTime() : Number.POSITIVE_INFINITY;
     const minutes = Math.max(
       5,
@@ -205,7 +223,7 @@ async function startAttempt(
     );
     const { token, hash } = newToken();
     const job = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-      const files = await contextFiles(client, task, window);
+      const files = await contextFiles(client, task, window, skills);
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO jobs (organization_id, project_id, number, window_id, attempt, agent, token_hash, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
@@ -238,7 +256,11 @@ async function startAttempt(
         files: job.files,
         minutes,
         hook: { url: `${deps.publicUrl}/hooks/jobs/${job.id}`, token },
-        env: { PONO_GATEWAY_URL: `${deps.publicUrl}/mcp`, PONO_WORK_TOKEN: job.work },
+        env: {
+          PONO_GATEWAY_URL: `${deps.publicUrl}/mcp`,
+          PONO_WORK_TOKEN: job.work,
+          ...(agent === 'claude-code' ? signIn : {}),
+        },
       }),
       { timeoutMs: 30_000 },
     );
@@ -437,6 +459,23 @@ export async function jobEnded(
       tokens,
     ),
   );
+  // 102: the subscription's limit stops the agent, often with a clean exit: not a failed attempt.
+  const limit = agentLimit(
+    body.usage64 ? Buffer.from(body.usage64, 'base64').toString('utf8') : '',
+  );
+  if (limit !== null && report.outcome !== 'done') {
+    await closeJob(deps, job.organization_id, job.id, 'failed', { exit: body.exit ?? null, limit });
+    await pauseAttempt(
+      deps,
+      actor,
+      job.project_id,
+      job.number,
+      limit
+        ? `La limite de ton abonnement est atteinte (reprise : ${limit}). La tâche repart au prochain créneau ; cet essai ne compte pas.`
+        : 'La limite de ton abonnement est atteinte. La tâche repart au prochain créneau ; cet essai ne compte pas.',
+    );
+    return { state: 'ready' };
+  }
   let outcome: Outcome = report.outcome ?? (body.exit === 0 ? 'done' : 'failed');
   let note =
     report.note?.trim() ||
@@ -478,8 +517,15 @@ export async function jobEnded(
     commit,
   });
   // 069 decides: Pono verifies, and the end of verify moves the task on.
+  // 104: the preview runs before the checks, so the captures of the touched page are never skipped.
   if (result.state === 'verifying')
-    void verifyProject(deps, actor, job.project_id, { wait: 100 }).catch(() => undefined);
+    void devStatus(deps, actor, job.project_id, 1)
+      .catch(() => null)
+      .then((dev) =>
+        dev?.phase === 'running' ? null : startDev(deps, actor, job.project_id).catch(() => null),
+      )
+      .then(() => verifyProject(deps, actor, job.project_id, { wait: 100 }))
+      .catch(() => undefined);
   if (outcome !== 'done') {
     await breaker(deps, job.organization_id, job.project_id);
     // One more try in the same window, with a fresh context.

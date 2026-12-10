@@ -287,7 +287,9 @@ function fakeLicences(w: World): LicenceProvider {
 }
 
 export interface World {
-  proposals: Map<string, Proposal[]>;
+  proposals: Map<string, (Proposal & { base?: string })[]>;
+  /** 105: the project's CI on a commit, by sha; none when absent. */
+  checks: Map<string, { state: 'passed' | 'pending' | 'failed' | 'none'; failing: string[] }>;
   /** Pushed branches: `fullName@branch` → head, for proposals opened from them (D-039). */
   branchHeads: Map<string, string>;
   /** What each server spent this month at the host, by external id (D-040). */
@@ -370,6 +372,7 @@ export function world(): World {
   return {
     usage: [],
     proposals: new Map(),
+    checks: new Map(),
     branchHeads: new Map(),
     spend: new Map(),
     licences: new Map(),
@@ -479,8 +482,12 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async addEventHook(_c, fullName, url) {
       w.hooks.push(`events:${fullName}:${url}`);
     },
-    async listProposals(_c, fullName) {
-      return w.proposals.get(fullName) ?? [];
+    async listProposals(_c, fullName, base) {
+      // A proposal without a base goes into whichever base is asked (before 105).
+      return (w.proposals.get(fullName) ?? []).filter((x) => (x.base ?? base) === base);
+    },
+    async checksOf(_c, _fullName, sha) {
+      return w.checks.get(sha) ?? { state: 'none', failing: [] };
     },
     async listMilestones(_c, fullName) {
       return w.milestones.get(fullName) ?? [];
@@ -530,7 +537,9 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     },
     async openProposal(_c, fullName, input) {
       const open = w.proposals.get(fullName) ?? [];
-      const known = open.find((x) => x.branch === input.branch);
+      const known = open.find(
+        (x) => x.branch === input.branch && (x.base ?? input.base) === input.base,
+      );
       if (known) return { number: known.number, url: known.url };
       const head = w.branchHeads.get(`${fullName}@${input.branch}`);
       if (!head) return null;
@@ -539,6 +548,7 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
         title: input.title,
         headSha: head,
         branch: input.branch,
+        base: input.base,
         url: `https://code.test/${fullName}/pull/${100 + open.length}`,
       };
       w.proposals.set(fullName, [...open, proposal]);

@@ -5,11 +5,13 @@ import { LOCKFILES, lockedPackages } from '../releases/guards.js';
 import { recordVerify } from '../tasks/index.js';
 import { checkSecrets } from '../variables/index.js';
 import { LIMITS, readRun, runCommand } from './code.js';
-import { q, redact, workdir } from './domain.js';
+import { q, redact, touchedPages, workdir } from './domain.js';
 import {
   changedFiles,
   devStatus,
   journal,
+  lastChangedFiles,
+  liveShot,
   reviewDesign,
   target,
   type DevLoopDeps,
@@ -343,8 +345,17 @@ export async function verifyProject(
           'The dev server is not running: call start_dev, then verify again to include the page.',
       });
     } else {
-      const review = await reviewDesign(deps, actor, projectId, options.path ?? '/');
-      shots = review.shots.map((s) => ({ device: s.device, image: s.image }));
+      // 104: the page the change touched, after on the preview and before as it is online.
+      const path =
+        options.path ??
+        touchedPages(await lastChangedFiles(deps, actor, projectId).catch(() => []))[0] ??
+        '/';
+      const review = await reviewDesign(deps, actor, projectId, path);
+      const before = await liveShot(deps, actor, projectId, path).catch(() => null);
+      shots = [
+        ...(before ? [{ device: 'before', image: before.image }] : []),
+        ...review.shots.map((s) => ({ device: s.device, image: s.image })),
+      ];
       const errors = review.shots.flatMap((s) => s.errors).length;
       steps.push(
         review.findings.length || errors

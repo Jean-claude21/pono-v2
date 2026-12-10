@@ -33,6 +33,7 @@ const TEXT: Record<string, [() => string, () => string]> = {
   bypass_allowed: [m.rule_bypass_allowed, m.rule_bypass_allowed_help],
   max_attempts: [m.rule_max_attempts, m.rule_max_attempts_help],
   external_sources: [m.rule_external_sources, m.rule_external_sources_help],
+  auto_accept: [m.rule_auto_accept, m.rule_auto_accept_help],
 };
 const shown = <T extends { key: string }>(list: T[]) => list.filter((c) => c.key in TEXT);
 const OPTION: Record<string, () => string> = {

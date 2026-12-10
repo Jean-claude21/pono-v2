@@ -81,9 +81,17 @@ export function browserInstallCommand(): string {
   ].join(' ');
 }
 
-export function shotCommand(input: { port: number; path: string; device: Device }): string {
+export function shotCommand(input: {
+  port?: number;
+  path: string;
+  device: Device;
+  /** 104: an address online (the production), for the « before » of a task. */
+  base?: string;
+}): string {
   const cfg = JSON.stringify({
-    url: `http://127.0.0.1:${input.port}${input.path}`,
+    url: input.base
+      ? `${input.base.replace(/\/$/, '')}${input.path}`
+      : `http://127.0.0.1:${input.port}${input.path}`,
     ...VIEWPORTS[input.device],
   });
   // The system Python: the server's own venv (~/.venv) comes first in PATH and hides Playwright.

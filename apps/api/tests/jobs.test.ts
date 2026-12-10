@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, inject } from 'vitest';
 import { launchCycle, readReport, type JobsDeps } from '../src/features/jobs/index.js';
-import { readLive } from '../src/features/devloop/agent.js';
-import { withOrganization } from '../src/platform/db.js';
+import { agentLimit, readLive } from '../src/features/devloop/agent.js';
+import { createPool, withOrganization } from '../src/platform/db.js';
+import { tellTaskReady, whenTaskReady } from '../src/features/tasks/index.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
 /** Pono launches the work (072, D-078): inside a window, on the hour, with a single-use webhook. */
@@ -196,6 +197,36 @@ describe('the launch by Pono (072)', () => {
     expect(journal.lines.map((l: { action: string }) => l.action)).toContain('launch.started');
   });
 
+  it('puts the project skills on the sandbox before the agent, and names them in its prompt (106)', async () => {
+    const p = await project();
+    t.now.value = new Date();
+    await call(t, p.cookie, '/v1/windows', { method: 'POST', body: { preset: 'now' } });
+    // The sandbox's toolbox answers the skills it wrote.
+    const shell = t.world.shell;
+    t.world.shell = (command) =>
+      [...command.matchAll(/[A-Za-z0-9+/=]{200,}/g)].some((m) =>
+        Buffer.from(m[0], 'base64').toString().includes('"op":"skills"'),
+      )
+        ? { exitCode: 0, stdout: '{"installed":[".claude/skills/no-secrets"]}', stderr: '' }
+        : shell(command);
+    const before = t.world.commands.length;
+    await launchCycle(deps(), p.org);
+    t.world.shell = shell;
+    const sent = t.world.commands.slice(before).map((c) => c.command);
+    const launch = sent.findIndex((c) => c.includes('PONO_HOOK_TOKEN'));
+    // The skills are written first (an adopted project keeps the safety skills on).
+    const decoded = sent
+      .slice(0, launch)
+      .flatMap((c) =>
+        [...c.matchAll(/[A-Za-z0-9+/=]{200,}/g)].map((m) => Buffer.from(m[0], 'base64').toString()),
+      );
+    expect(decoded.some((d) => d.includes('"op":"skills"') && d.includes('no-secrets'))).toBe(true);
+    const prompt = /printf %s '([^']+)' \| base64 -d > '\.pono\/prompt\.md'/.exec(
+      sent[launch]!,
+    )![1]!;
+    expect(Buffer.from(prompt, 'base64').toString()).toContain('no-secrets');
+  });
+
   it('turns « done without any change » into a failed attempt, and tries once more', async () => {
     const p = await project({ files: false });
     t.now.value = new Date();
@@ -211,6 +242,42 @@ describe('the launch by Pono (072)', () => {
       { status: 'running', attempt: 2 },
     ]);
     expect(lastLaunch().id).not.toBe(first.id);
+  });
+
+  it('a subscription limit puts the task back in the queue, without counting it or retrying (102)', async () => {
+    const p = await project({ files: false });
+    t.now.value = new Date();
+    await call(t, p.cookie, '/v1/windows', { method: 'POST', body: { preset: 'now' } });
+    await launchCycle(deps(), p.org);
+    const { id, token } = lastLaunch();
+    // Claude Code's real words (2026-12-10), with a clean exit and no report.
+    const said = JSON.stringify({
+      type: 'result',
+      result: "You've hit your 5-hour limit · resets 2am (UTC)",
+    });
+    const ended = await hook(id, token, {
+      exit: 0,
+      usage64: Buffer.from(said).toString('base64'),
+    });
+    expect(await ended.json()).toEqual({ state: 'ready' });
+    expect(await taskState(p.org, p.id)).toMatchObject({ state: 'ready', attempts: 0 });
+    expect(await jobs(p.org, p.id)).toMatchObject([{ status: 'failed', attempt: 1 }]);
+    const note = await withOrganization(
+      t.pool,
+      p.org,
+      async (c) =>
+        (
+          await c.query('SELECT last_note FROM task_runs WHERE project_id = $1 AND number = 3', [
+            p.id,
+          ])
+        ).rows[0].last_note as string,
+    );
+    expect(note).toContain('reprise : 2am (UTC)');
+    // No second attempt now: the limit is still there.
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await jobs(p.org, p.id)).length).toBe(1);
+    expect(agentLimit('Codex: usage limit reached, try again later')).toBe('');
+    expect(agentLimit('All good.')).toBeNull();
   });
 
   it('blocks the task when no coding agent is connected on the sandbox', async () => {
@@ -435,4 +502,79 @@ describe.skipIf(process.platform === 'win32')('the launch commands in a real she
     await new Promise((r) => setTimeout(r, 300));
     expect(existsSync(join(root, `curl.${slow}`))).toBe(false);
   }, 20_000);
+});
+
+describe('a task that waits for the person (104)', () => {
+  it('is told at once by email, with the way to decide and the preview; not in the quiet hours', async () => {
+    const p = await project();
+    const owner = createPool(inject('ownerUrl'));
+    await owner.query(
+      `UPDATE people SET email = 'ada@example.com' WHERE id IN (SELECT person_id FROM members WHERE organization_id = $1)`,
+      [p.org],
+    );
+    await owner.end();
+    await withOrganization(t.pool, p.org, (c) =>
+      c.query(
+        `INSERT INTO task_runs (organization_id, project_id, number, title, state, last_note)
+         VALUES ($1, $2, 3, 'Page des tarifs', 'to_decide', 'Tarifs ajoutés.')
+         ON CONFLICT (project_id, number) DO UPDATE SET state = 'to_decide', title = 'Page des tarifs'`,
+        [p.org, p.id],
+      ),
+    );
+    const sent: { to: string[]; subject: string; text: string }[] = [];
+    const told = {
+      ...deps(),
+      publicUrl: 'https://pono.test',
+      notifier: { send: async (m: (typeof sent)[number]) => void sent.push(m) },
+    };
+    t.now.value = new Date('2026-12-10T12:00:00Z');
+    expect(await tellTaskReady(told, p.org, p.id, 3)).toBe(true);
+    expect(sent[0]!.to).toEqual(['ada@example.com']);
+    expect(sent[0]!.text).toContain('Page des tarifs');
+    expect(sent[0]!.text).toContain('https://pono.test/decide');
+    expect(sent[0]!.text).toContain(`https://pono.test/v1/projects/${p.id}/preview`);
+    // 23 h: quiet hours, the morning summary will say it.
+    t.now.value = new Date('2026-12-10T23:00:00Z');
+    expect(await tellTaskReady(told, p.org, p.id, 3)).toBe(false);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('with « accept when green », Pono accepts the task by the rule and says so (104)', async () => {
+    const p = await project();
+    const owner = createPool(inject('ownerUrl'));
+    await owner.query(
+      `UPDATE people SET email = 'ada@example.com' WHERE id IN (SELECT person_id FROM members WHERE organization_id = $1)`,
+      [p.org],
+    );
+    await owner.end();
+    const set = await call(t, p.cookie, '/v1/policy/auto_accept', {
+      method: 'PUT',
+      body: { value: true },
+    });
+    expect(set.status).toBe(200);
+    await withOrganization(t.pool, p.org, (c) =>
+      c.query(
+        `INSERT INTO task_runs (organization_id, project_id, number, title, state)
+         VALUES ($1, $2, 3, 'Page des tarifs', 'to_decide')
+         ON CONFLICT (project_id, number) DO UPDATE SET state = 'to_decide'`,
+        [p.org, p.id],
+      ),
+    );
+    const sent: { to: string[]; subject: string; text: string }[] = [];
+    t.now.value = new Date('2026-12-10T12:00:00Z');
+    await whenTaskReady(
+      {
+        ...deps(),
+        publicUrl: 'https://pono.test',
+        notifier: { send: async (m: (typeof sent)[number]) => void sent.push(m) },
+      },
+      p.org,
+      p.id,
+      3,
+    );
+    expect(await taskState(p.org, p.id)).toMatchObject({ state: 'accepted' });
+    expect(sent[0]!.subject).toContain('acceptée');
+    const journal = await (await call(t, p.cookie, `/v1/journal?project=${p.id}`)).json();
+    expect(journal.lines.map((l: { action: string }) => l.action)).toContain('task.accepted');
+  });
 });

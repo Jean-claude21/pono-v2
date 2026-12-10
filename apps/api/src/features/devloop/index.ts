@@ -53,6 +53,7 @@ import {
   PASTED_CODE,
   plain,
   readAccounts,
+  readClaudeToken,
   readLogin,
   taskCommand,
   type AgentAccounts,
@@ -71,6 +72,14 @@ import {
   type PageFacts,
 } from './shot.js';
 import { declaredDemo } from '../releases/guards.js';
+import {
+  forgetShared,
+  keepShared,
+  pasteClaudeToken,
+  readyAgents,
+  shareCodexFrom,
+  sharedAccounts,
+} from './shared.js';
 
 export type DevLoopDeps = ProjectsDeps &
   ServersDeps & {
@@ -613,15 +622,28 @@ const consoleOnly = (actor: Actor) => {
     );
 };
 
-/** Whether Claude Code and Codex are signed in on the project's server (063). */
+/**
+ * Whether Claude Code and Codex are signed in for the project's server (063): on the sandbox, or
+ * once for every project (100). A Codex sign-in the person just made there becomes the shared one.
+ */
 export async function agentAccounts(
   deps: DevLoopDeps,
   actor: Actor,
   projectId: string,
 ): Promise<AgentAccounts> {
   const t = await target(deps, actor, projectId);
+  const server = { externalId: t.externalId, projectId };
   const out = await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 });
-  return readAccounts(out.stdout);
+  const sandbox = readAccounts(out.stdout);
+  const kept = await sharedAccounts(deps, actor);
+  if (
+    actor.channel === 'console' &&
+    sandbox.codex.connected &&
+    sandbox.codex.method === 'ChatGPT' &&
+    !kept.some((k) => k.agent === 'codex')
+  )
+    await shareCodexFrom(deps, actor, server);
+  return (await readyAgents(deps, actor, server, sandbox)).accounts;
 }
 
 /**
@@ -668,7 +690,21 @@ export async function finishAgentLogin(
   });
   if (out.stdout.includes('<<<no_login>>>'))
     throw new AppError('agent.no_login', 409, 'No sign-in is waiting: start it again.');
-  const accounts = readAccounts(out.stdout);
+  let accounts = readAccounts(out.stdout);
+  // The long-lived token (100): kept sealed for every project, never left on the sandbox.
+  const token = readClaudeToken(out.stdout);
+  if (token) {
+    await keepShared(deps, actor, {
+      agent: 'claude-code',
+      credential: token,
+      method: 'claude.ai',
+      projectId,
+    });
+    accounts = {
+      ...accounts,
+      'claude-code': { connected: true, method: 'claude.ai', shared: true },
+    };
+  }
   const connected = accounts['claude-code'].connected;
   if (connected) await journal(deps, actor, projectId, 'agent.connected', { agent: 'claude-code' });
   return { accounts, failure: connected ? null : (loginFailure(out.stdout) ?? 'not_connected') };
@@ -697,23 +733,41 @@ export async function handTask(
   deps: DevLoopDeps,
   actor: Actor,
   projectId: string,
-  input: { task: string; agent?: CodingAgent | undefined; minutes: number },
+  input: {
+    task: string;
+    agent?: CodingAgent | undefined;
+    minutes: number;
+    /** 106: the skills written on the sandbox just before. */
+    skills?: string[];
+  },
 ): Promise<Record<string, unknown>> {
   const t = await target(deps, actor, projectId);
-  const accounts = readAccounts(
-    (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
+  const { accounts, env } = await readyAgents(
+    deps,
+    actor,
+    { externalId: t.externalId, projectId },
+    readAccounts(
+      (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
+    ),
   );
   const agent = input.agent ?? CODING_AGENTS.find((a) => accounts[a].connected);
   if (!agent || !accounts[agent].connected)
     throw new AppError(
       'agent.not_connected',
       409,
-      "No coding agent is signed in on this project's server. The person connects theirs in the console, on the project's page, with their own account (Claude or ChatGPT); never ask for it in the conversation.",
+      "No coding agent is connected. The person connects theirs once, in the console (on any project's page, Sandbox tab), with their own account (Claude or ChatGPT); it then works on every project. Never ask for it in the conversation.",
       { connectAt: `${deps.publicUrl ?? ''}/projects/${projectId}`, accounts },
     );
   const out = await deps.serverHost.run(
     t.externalId,
-    taskCommand(t.repository, agent, input.task, input.minutes),
+    taskCommand(
+      t.repository,
+      agent,
+      input.task,
+      input.minutes,
+      agent === 'claude-code' ? env : {},
+      input.skills ?? [],
+    ),
     { timeoutMs: 30_000 },
   );
   const result = readRun(out.stdout);
@@ -809,6 +863,21 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
         accounts: await agentLogout(deps, c.var.actor, c.req.param('id'), body.data.agent),
       });
     })
+    .get('/agent-accounts', async (c) =>
+      c.json({ accounts: await sharedAccounts(deps, c.var.actor) }),
+    )
+    .post('/agent-accounts/claude-code', async (c) => {
+      const body = z
+        .object({ token: z.string().min(1).max(400) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected the token.');
+      return c.json({ accounts: await pasteClaudeToken(deps, c.var.actor, body.data.token) });
+    })
+    .delete('/agent-accounts/:agent', async (c) => {
+      const agent = z.enum(CODING_AGENTS).safeParse(c.req.param('agent'));
+      if (!agent.success) throw new AppError('request.invalid', 400, 'Expected an agent.');
+      return c.json({ accounts: await forgetShared(deps, c.var.actor, agent.data) });
+    })
     .post('/projects/:id/preview/share', async (c) => {
       const body = z
         .object({ hours: z.number().int().min(1).max(168) })
@@ -823,6 +892,54 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
  * project's server, with the page's answer and its console errors. Development values are hidden
  * from the errors like from the logs.
  */
+/** What the last change touched (104): the last commit's files, and those not committed yet. */
+export async function lastChangedFiles(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<string[]> {
+  const t = await target(deps, actor, projectId);
+  const out = await deps.serverHost.run(
+    t.externalId,
+    `cd "${workdir(t.repository)}" 2>/dev/null && { git diff --name-only HEAD~1 HEAD 2>/dev/null; git diff --name-only; git ls-files --others --exclude-standard; } | sort -u | head -200`,
+    { timeoutMs: 30_000 },
+  );
+  return out.stdout
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+/**
+ * The page as it is online now (104): the « before » of a task, seen by the sandbox's browser at the
+ * production address. Null without a production, or when it does not answer.
+ */
+export async function liveShot(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+  path: string,
+): Promise<{ image: string } | null> {
+  if (!PREVIEW_PATH.test(path)) return null;
+  const base = await withOrganization(deps.pool, actor.organizationId, (client) =>
+    client
+      .query<{ production_url: string | null }>(
+        'SELECT production_url FROM projects WHERE id = $1',
+        [projectId],
+      )
+      .then((r) => r.rows[0]?.production_url ?? null),
+  );
+  if (!base || !/^https:\/\//.test(base)) return null;
+  const t = await target(deps, actor, projectId);
+  const out = await deps.serverHost.run(
+    t.externalId,
+    shotCommand({ base, path, device: 'desktop' }),
+    { timeoutMs: 90_000 },
+  );
+  const shot = readShot(out.stdout);
+  return shot.ok && (shot.status === null || shot.status < 400) ? { image: shot.image } : null;
+}
+
 export async function previewShot(
   deps: DevLoopDeps,
   actor: Actor,

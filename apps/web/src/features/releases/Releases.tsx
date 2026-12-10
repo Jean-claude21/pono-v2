@@ -25,6 +25,9 @@ interface Release {
 }
 
 interface ReleasesView {
+  /** 105: the branch dev goes into before production, or null. */
+  releaseBranch: string | null;
+  productionBranch: string;
   mode: 'ask' | 'auto' | 'bypass';
   /** « Sans validation » closed by the rules (055), by the person or locked by Pono. */
   bypass: { allowed: boolean; locked: boolean };
@@ -56,6 +59,7 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
   const [notice, setNotice] = useState<string | null>(null);
   if (!data.result?.ok) return null;
   const { mode, modeUntil, protection, canRollBack, releases, bypass } = data.result.data;
+  const { releaseBranch, productionBranch } = data.result.data;
 
   const act = async (path: string, method = 'POST', body?: unknown) => {
     setBusy(true);
@@ -155,6 +159,13 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
           </div>
         </details>
       )}
+      <ReleaseStep
+        key={releaseBranch ?? ''}
+        current={releaseBranch}
+        production={productionBranch}
+        busy={busy}
+        save={(branch) => act(`/v1/projects/${projectId}/release-branch`, 'PUT', { branch })}
+      />
       {error && <p className="notice warning">{error}</p>}
       {notice && <p className="notice healthy">{notice}</p>}
 
@@ -248,5 +259,45 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
         </button>
       </div>
     </Card>
+  );
+}
+
+/** 105: the branch dev goes through before production (staging), set by the person. */
+function ReleaseStep({
+  current,
+  production,
+  busy,
+  save,
+}: Readonly<{
+  current: string | null;
+  production: string;
+  busy: boolean;
+  save: (branch: string | null) => Promise<void>;
+}>) {
+  const [value, setValue] = useState(current ?? '');
+  return (
+    <form
+      className="release-step mt-md"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(value.trim() || null);
+      }}
+    >
+      <label className="field-inline">
+        <span className="small">{m.releases_step_label()}</span>
+        <input
+          value={value}
+          placeholder={m.releases_step_placeholder()}
+          onChange={(e) => setValue(e.target.value)}
+          disabled={busy}
+        />
+      </label>
+      <button type="submit" className="btn btn-ghost btn-sm" disabled={busy}>
+        {m.releases_step_save()}
+      </button>
+      <p className="mute small">
+        {current ? m.releases_step_now({ branch: current, production }) : m.releases_step_direct()}
+      </p>
+    </form>
   );
 }

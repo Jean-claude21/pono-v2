@@ -1990,3 +1990,96 @@ ligne qui l'attend.
   098 ne montrait que les heures couvertes, ce qui sautait de 13 h à 21 h sans le dire.
 - La phrase du Planning cite un créneau sur mesure entre guillemets (« pendant « Pause
   déjeuner » ») et les relie comme une phrase de la langue de la personne.
+
+## D-106 — L'agent de code se connecte une fois, pour tous les projets (100)
+
+**Tranché le 2026-12-09.** Remplace, dans D-073, « la connexion reste sur le disque du sandbox :
+Pono ne la lit pas, ne la garde pas ».
+
+- **Le besoin** : chaque projet a son sandbox ; connecter Claude Code ou Codex dans chacun était
+  un geste par projet. La personne veut se connecter une fois.
+- **Pono garde une copie scellée** (chiffrement authentifié, comme les clés des outils) d'une
+  seule connexion par agent et par compte, et la pose dans un sandbox seulement pour le travail.
+  L'API ne la rend jamais ; le journal note qui l'a connectée, jamais sa valeur.
+- **Claude Code : le jeton longue durée officiel** (`claude setup-token`, un an, fait pour les
+  machines sans écran). Pono le lance dans un sandbox (dans un terminal, `script`, sinon sa page
+  ne s'affiche pas), transmet le code de la personne, lit le jeton une fois et efface le journal
+  de connexion. La personne peut aussi coller un jeton fait sur son ordinateur : sans sandbox
+  éveillé. Le jeton va dans l'environnement de l'agent (`CLAUDE_CODE_OAUTH_TOKEN`), jamais sur
+  le disque. Le compte API (Console) reste par sandbox.
+- **Codex : son fichier de connexion ChatGPT** (`~/.codex/auth.json`). La première connexion
+  faite dans un sandbox devient celle de tous les projets ; Pono pose le fichier (lisible par son
+  seul utilisateur, marqué comme celui de Pono) avant chaque tâche. Codex renouvelle lui-même sa
+  connexion : la copie la plus récente gagne, où qu'elle ait été renouvelée. Jamais une clé API.
+- **« Déconnecter partout »** efface la copie ; les sandboxes éveillés perdent aussitôt le fichier
+  de Codex posé par Pono, un sandbox endormi le perd la prochaine fois que Pono s'en sert. Une
+  connexion faite à la main dans un sandbox, sans Pono, reste à ce sandbox.
+- **Toujours dans la console seulement** : aucun outil MCP ne connecte, ne lit ni n'efface un
+  agent ; un jeton d'IA reçoit 401 ou 403.
+- **Pourquoi c'est acceptable** : c'est l'outil officiel, sur le compte de la personne, dans ses
+  propres sandboxes, avec le jeton que l'éditeur fournit pour cet usage ; Pono ne fait passer
+  aucune requête de modèle par lui-même.
+
+**Prouvé** sur un vrai sandbox le 2026-12-09 : `claude setup-token` affiche la page officielle
+d'Anthropic depuis la console, un code faux est refusé dans les mots de Claude, rien ne reste sur
+le disque, le sandbox se rendort. 11 tests dédiés (`agent-shared.test.ts`) : jeton collé donné à
+l'agent de chaque projet et jamais rendu, refus à un agent, oubli ; fichier de Codex posé, le plus
+récent gardé, retiré à l'oubli. La dernière marche est faite le 2026-12-10 avec le
+compte Claude de l'auteur, après deux corrections (101) : Entrée envoyée seule après le code, et la
+page du terminal rejouée sur une grille pour lire le jeton entier. Une vraie tâche a été faite par
+Claude Code dans le sandbox.
+
+## D-107 — pnpm toujours là, et la limite d'un abonnement n'est pas un échec (102)
+
+**Tranché le 2026-12-10.** Complète D-078 et D-106.
+
+- **Avant chaque travail d'agent**, Pono met `pnpm` sur le chemin par corepack s'il manque.
+- **Une limite d'abonnement** (Claude « hit your … limit », Codex « usage limit ») n'est pas un
+  essai : la tâche revient prête, sans second essai immédiat ni disjoncteur, avec l'heure de reprise
+  dite à la personne. Elle repart au créneau suivant.
+- **Écarté pour l'instant** : retirer le jeton des commandes de Claude
+  (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`). Il exige `bubblewrap` et force le mode « demander », ce qui
+  casse le travail autonome sans liste d'outils. Repris avec l'image suivante, après un essai réel.
+
+## D-108 — Confidentialité publique, et Moneroo hors du paiement de Pono (103)
+
+**Tranché le 2026-12-10.** Remplace la partie Moneroo de D-023.
+
+- **`/confidentialite`** dit seulement ce que Pono fait : données gardées, non vues, confiées,
+  protection, cookies réels, droits, contact `contact@kete.digital`. Le fournisseur de sandbox n'est
+  pas nommé (D-072).
+- **Les forfaits de Pono se vendent par licence Chariow.** L'adaptateur Moneroo de Pono est retiré.
+  La skill `moneroo-payments` reste pour les projets des clients.
+- **Les erreurs** vont à GlitchTip, hébergé par Kete, par le format Sentry (D-046), déjà en place.
+
+## D-109 — Une tâche prête se dit, se voit avant et après, et peut s'accepter seule (104)
+
+**Tranché le 2026-12-10.** Complète D-067, D-076 et D-078.
+
+- **Un e-mail dès qu'une tâche attend la personne**, hors heures calmes, avec les liens « À décider »
+  et aperçu.
+- **Les captures montrent la page touchée** : avant (en ligne) et après (aperçu, ordinateur et
+  téléphone). L'aperçu est démarré avant les contrôles d'une tâche lancée par Pono.
+- **« Accepter seul quand c'est vert »** est une règle de la personne, éteinte par défaut : Pono
+  accepte et propose la mise en ligne ; la règle de mise en ligne du projet garde le dernier mot.
+
+## D-110 — Pono suit le flux du projet : staging d'abord, la CI attendue (105)
+
+**Tranché le 2026-12-10.** Complète D-006, D-039 et D-048.
+
+- **Branche de passage par projet**, réglée par la personne : `dev → staging → production`, chaque
+  étape sous la règle du projet. Sans branche de passage, rien ne change.
+- **La CI du projet est un contrôle de plus** : verte ou absente passe, en cours attend, rouge refuse.
+  Pono ne force jamais une branche protégée.
+- **Une branche par spec** n'est pas faite ici : elle viendra si l'usage la demande.
+
+## D-111 — La méthode dans chaque projet, posée à chaque travail (106)
+
+**Tranché le 2026-12-10.** Complète D-028 et D-053.
+
+- **La méthode Kete devient des skills** de famille « façon de faire » : spec avant le code, décisions
+  et preuves écrites, aucun texte en dur, base qui dort, CI et branches. La personne peut les éteindre.
+- **Tous les gabarits les portent** ; un projet importé garde sa propre architecture (seules les
+  skills de sécurité y sont actives, D-028).
+- **Chaque travail d'agent reçoit les skills actives**, quel que soit son départ, et son prompt les
+  nomme. Les conventions du dépôt passent avant.

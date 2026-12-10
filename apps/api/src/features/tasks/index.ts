@@ -1,12 +1,14 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { Actor, AppEnv } from '../../platform/context.js';
+import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
 import { withOrganization, type Client } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
+import { isQuiet, summarySettings } from '../night/index.js';
 import { isStopped, stoppedProjects } from '../minutes/index.js';
 import { policyOf } from '../policy/index.js';
+import { evaluateReleases, proposeFromDev } from '../releases/index.js';
 import type { CodeHost, Issue, ProjectsDeps } from '../projects/index.js';
 import { proposeNote } from '../business/index.js';
 import type { ChangedFile } from '../releases/guards.js';
@@ -685,6 +687,8 @@ export async function reportAttempt(
             ? 'The task went back to the person: say plainly what blocks it.'
             : 'The routine will try again on a later night.';
   if (state === 'verifying') return { handedBack: false, attempts, state, checks: null, next };
+  if (state === 'to_decide')
+    await whenTaskReady(deps, actor.organizationId, projectId, input.number).catch(() => undefined);
   const head =
     state === 'to_decide'
       ? 'Pono · essai réussi et vérifié, en attente de ta décision. Attempt done and checked, waiting for your decision.'
@@ -852,8 +856,98 @@ export async function recordVerify(
       return to;
     });
     if (state) settled.push({ number, state });
+    if (state === 'to_decide')
+      await whenTaskReady(deps, actor.organizationId, projectId, number).catch(() => undefined);
   }
   return { settled };
+}
+
+/**
+ * A task reached « to decide » (104). With the person's rule « accept when green », Pono accepts it,
+ * proposes dev for release and lets the project's release rule decide (Auto ships, Ask waits);
+ * otherwise the person is told at once.
+ */
+export async function whenTaskReady(
+  deps: ProjectsDeps,
+  organizationId: string,
+  projectId: string,
+  number: number,
+): Promise<void> {
+  const auto = await withOrganization(
+    deps.pool,
+    organizationId,
+    async (client) => (await policyOf(client)).auto_accept.value === true,
+  );
+  if (!auto) {
+    await tellTaskReady(deps, organizationId, projectId, number);
+    return;
+  }
+  const system = systemActor(organizationId);
+  await decideTask(deps, system, projectId, number, {
+    verdict: 'accept',
+    note: 'Acceptée par ta règle : les contrôles sont verts. Accepted by your rule: the checks are green.',
+  });
+  const proposed = await proposeFromDev(deps, system, projectId).catch(() => null);
+  if (proposed) await evaluateReleases(deps, system, projectId).catch(() => undefined);
+  await tellTaskReady(deps, organizationId, projectId, number, true);
+}
+
+/**
+ * A task waits for the person's decision (104): one short email at once, with the way to it, the
+ * verdict and the preview. In the quiet hours it waits for the morning summary instead (D-067).
+ */
+export async function tellTaskReady(
+  deps: ProjectsDeps,
+  organizationId: string,
+  projectId: string,
+  number: number,
+  accepted = false,
+): Promise<boolean> {
+  if (!deps.notifier || !deps.publicUrl) return false;
+  const facts = await withOrganization(deps.pool, organizationId, async (client) => {
+    if (isQuiet(await summarySettings(client), deps.now())) return null;
+    const row = (
+      await client.query<{ name: string; title: string | null; note: string | null }>(
+        `SELECT p.name, t.title, t.last_note AS note FROM task_runs t JOIN projects p ON p.id = t.project_id
+         WHERE t.project_id = $1 AND t.number = $2 AND t.state = $3`,
+        [projectId, number, accepted ? 'accepted' : 'to_decide'],
+      )
+    ).rows[0];
+    if (!row) return null;
+    const to = (
+      await client.query<{ email: string }>('SELECT email FROM organization_recipients($1)', [
+        organizationId,
+      ])
+    ).rows.map((r) => r.email);
+    return to.length ? { ...row, to } : null;
+  });
+  if (!facts) return false;
+  const task = `${facts.title ?? `#${number}`} (${facts.name})`;
+  const open = `${deps.publicUrl}/decide`;
+  const preview = `${deps.publicUrl}/v1/projects/${projectId}/preview`;
+  await deps.notifier.send({
+    to: facts.to,
+    subject: accepted
+      ? `Pono : une tâche est acceptée · A task was accepted`
+      : `Pono : une tâche t'attend · A task is waiting for you`,
+    text: [
+      accepted
+        ? `Contrôles verts : Pono a accepté ta tâche selon ta règle, et l'a proposée à la mise en ligne : ${task}.`
+        : `Ta tâche est prête et les contrôles sont verts : ${task}.`,
+      ...(facts.note ? [facts.note] : []),
+      '',
+      `Décider (captures, changements) : ${open}`,
+      `Voir l'aperçu : ${preview}`,
+      '',
+      'In English',
+      accepted
+        ? `Green checks: Pono accepted your task by your rule, and proposed its release: ${task}.`
+        : `Your task is ready and the checks are green: ${task}.`,
+      `Decide (captures, changes): ${open}`,
+      `See the preview: ${preview}`,
+    ].join('\n'),
+  });
+  return true;
 }
 
 /** The captures Pono took when it checked the last attempt (069). */
@@ -870,6 +964,28 @@ export async function taskShots(
       [projectId, number],
     );
     return { shots: rows[0]?.shots ?? [] };
+  });
+}
+
+/**
+ * The agent's subscription hit its limit (102): the task goes back to the queue with a word for the
+ * person, and the attempt is not counted. It leaves at the next window, once the limit is lifted.
+ */
+export async function pauseAttempt(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  note: string,
+): Promise<void> {
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await projectRow(client, projectId);
+    await transition(client, actor, p.id, number, 'pause', { note });
+    await client.query(
+      `UPDATE task_runs SET last_note = $3, last_attempt_at = $4, claimed_at = NULL
+       WHERE project_id = $1 AND number = $2`,
+      [p.id, number, note.slice(0, 2000), deps.now()],
+    );
   });
 }
 

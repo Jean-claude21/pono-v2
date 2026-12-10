@@ -22,7 +22,6 @@ import {
 } from './infrastructure/providers/stripe.js';
 import { chariowLicences } from './infrastructure/providers/chariow.js';
 import { chariowSales, stripeSales } from './infrastructure/providers/sales.js';
-import { monerooBilling } from './infrastructure/providers/moneroo.js';
 import { unavailableServerHost } from './infrastructure/providers/no-server-host.js';
 import { cloudflareHosting, cloudflareKeys } from './infrastructure/providers/cloudflare.js';
 import { githubCodeHost } from './infrastructure/providers/github.js';
@@ -138,6 +137,11 @@ const NETWORK_BASE = [
   '*.chatgpt.com',
 ];
 
+// Emails to the person (alerts, summaries, 104: a task that waits for them), when Resend is set.
+const notifier =
+  config.RESEND_API_KEY && config.PONO_ALERTS_FROM
+    ? resendNotifier({ apiKey: config.RESEND_API_KEY, from: config.PONO_ALERTS_FROM, fetch })
+    : undefined;
 const deps: AppDeps = {
   pool: createPool(config.PONO_DATABASE_URL),
   sealer: new Sealer(config.PONO_SECRETS_KEY),
@@ -173,31 +177,24 @@ const deps: AppDeps = {
   serverIdleSeconds: config.PONO_SERVER_IDLE_MINUTES * 60,
   catalog: loadCatalog(),
   billing:
-    config.MONEROO_SECRET_KEY && config.MONEROO_WEBHOOK_SECRET
-      ? monerooBilling({
-          secretKey: config.MONEROO_SECRET_KEY,
-          webhookSecret: config.MONEROO_WEBHOOK_SECRET,
-          currency: config.PONO_MONEROO_CURRENCY,
+    config.STRIPE_SECRET_KEY &&
+    config.STRIPE_WEBHOOK_SECRET &&
+    config.PONO_STRIPE_PRICE_SOLO &&
+    config.PONO_STRIPE_PRICE_PRO
+      ? stripeBilling({
+          secretKey: config.STRIPE_SECRET_KEY,
+          webhookSecret: config.STRIPE_WEBHOOK_SECRET,
+          prices: { solo: config.PONO_STRIPE_PRICE_SOLO, pro: config.PONO_STRIPE_PRICE_PRO },
           fetch,
         })
-      : config.STRIPE_SECRET_KEY &&
-          config.STRIPE_WEBHOOK_SECRET &&
-          config.PONO_STRIPE_PRICE_SOLO &&
-          config.PONO_STRIPE_PRICE_PRO
-        ? stripeBilling({
-            secretKey: config.STRIPE_SECRET_KEY,
-            webhookSecret: config.STRIPE_WEBHOOK_SECRET,
-            prices: { solo: config.PONO_STRIPE_PRICE_SOLO, pro: config.PONO_STRIPE_PRICE_PRO },
+      : config.PONO_DEV_SIGN_IN === '1'
+        ? devBilling({
+            secret: config.PONO_SECRETS_KEY,
+            publicUrl: config.PONO_PUBLIC_URL,
+            apiUrl: config.PONO_API_URL,
             fetch,
           })
-        : config.PONO_DEV_SIGN_IN === '1'
-          ? devBilling({
-              secret: config.PONO_SECRETS_KEY,
-              publicUrl: config.PONO_PUBLIC_URL,
-              apiUrl: config.PONO_API_URL,
-              fetch,
-            })
-          : unavailableBilling(),
+        : unavailableBilling(),
   // Licences are always offered to the operator: the store key may come from the console (D-041).
   licences: chariowLicences(fetch),
   settingsEnv: {
@@ -218,16 +215,13 @@ const deps: AppDeps = {
       }
     : {}),
   ...(config.PONO_WEBHOOK_SECRET ? { webhookSecret: config.PONO_WEBHOOK_SECRET } : {}),
+  ...(notifier ? { notifier } : {}),
   now: () => new Date(),
 };
 const app = createApp(deps);
 
 // Pono's periodic task (D-018): every workshop read again, automatic rollbacks, alerts by email.
 if (config.PONO_JOBS === '1') {
-  const notifier =
-    config.RESEND_API_KEY && config.PONO_ALERTS_FROM
-      ? resendNotifier({ apiKey: config.RESEND_API_KEY, from: config.PONO_ALERTS_FROM, fetch })
-      : undefined;
   const backup =
     config.PONO_BACKUP_GITHUB_TOKEN && config.PONO_BACKUP_REPO && config.PONO_DATABASE_OWNER_URL
       ? {

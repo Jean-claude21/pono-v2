@@ -1,3 +1,4 @@
+import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { OutsideServers } from '@/features/tools/OutsideServers';
 import { ToolsByUse } from '@/features/tools/ToolsByUse';
 import { createFileRoute } from '@tanstack/react-router';
@@ -187,6 +188,8 @@ function Connections() {
       </section>
 
       <ToolsByUse />
+
+      <ProjectAgent />
 
       <OutsideServers />
 

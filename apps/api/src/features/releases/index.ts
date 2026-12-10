@@ -21,6 +21,7 @@ import {
   migrationsGuard,
   nextStep,
   previewGuard,
+  ciGuard,
   secretsGuard,
   verdict,
   waitedForPreview,
@@ -38,7 +39,13 @@ interface ProjectRow {
   hosting_ref: string | null;
   release_mode: ReleaseMode;
   release_mode_until: Date | null;
+  /** 105: where Pono's proposals from dev go first (staging); production when null. */
+  release_branch: string | null;
 }
+
+/** The branch dev is proposed into (105): staging when the project has one, else production. */
+const firstStep = (p: ProjectRow): string =>
+  p.release_branch && p.release_branch !== p.default_branch ? p.release_branch : p.default_branch;
 
 export interface ReleaseView {
   id: string;
@@ -63,6 +70,8 @@ export interface ReleaseView {
 
 interface ReleaseRow {
   id: string;
+  /** 105: the branch it goes into; production when null (before 105). */
+  base: string | null;
   project_id: string;
   number: number;
   title: string;
@@ -144,7 +153,7 @@ async function project(client: Client, id: string): Promise<ProjectRow> {
   if (!z.uuid().safeParse(id).success)
     throw new AppError('project.not_found', 404, 'No such project.');
   const { rows } = await client.query<ProjectRow>(
-    'SELECT id, repository, default_branch, hosting_provider, hosting_ref, release_mode, release_mode_until FROM projects WHERE id = $1',
+    'SELECT id, repository, default_branch, hosting_provider, hosting_ref, release_mode, release_mode_until, release_branch FROM projects WHERE id = $1',
     [id],
   );
   if (!rows[0]) throw new AppError('project.not_found', 404, 'No such project.');
@@ -193,9 +202,10 @@ export async function proposeFromDev(
     project(client, projectId),
   );
   const { host, code } = await tools(deps, actor, p);
-  if (!host.openProposal || p.default_branch === 'dev') return null;
+  const into = firstStep(p);
+  if (!host.openProposal || into === 'dev') return null;
   if (host.compareBranches) {
-    let diff = await host.compareBranches(code, p.repository, p.default_branch, 'dev');
+    let diff = await host.compareBranches(code, p.repository, into, 'dev');
     if (diff.behindBy > 0) {
       // Production holds commits dev lacks. When every one of them is a release Pono merged (an
       // earlier squash, a merge commit), dev is brought back into production's history without
@@ -221,7 +231,7 @@ export async function proposeFromDev(
               .map((c) => ({ sha: c.sha.slice(0, 7), message: c.message })),
           },
         );
-      const head = await host.realignBranch(code, p.repository, 'dev', p.default_branch);
+      const head = await host.realignBranch(code, p.repository, 'dev', into);
       await withOrganization(deps.pool, actor.organizationId, (client) =>
         record(client, {
           organizationId: actor.organizationId,
@@ -232,13 +242,13 @@ export async function proposeFromDev(
           detail: { head: head.slice(0, 7), releases: diff.baseOnly.length },
         }),
       );
-      diff = await host.compareBranches(code, p.repository, p.default_branch, 'dev');
+      diff = await host.compareBranches(code, p.repository, into, 'dev');
     }
     // Nothing production lacks, or the same files under another history: nothing to release.
     if (diff.aheadBy === 0 || diff.filesChanged === 0) return null;
   }
   const opened = await host.openProposal(code, p.repository, {
-    base: p.default_branch,
+    base: into,
     branch: 'dev',
     title: 'Release dev',
     body: "Proposed by Pono from the dev branch. What ships follows the project's release rule.",
@@ -276,7 +286,16 @@ export async function evaluateReleases(
   const inForce = modeInForce(p, deps.now());
   const mode = inForce === 'bypass' && policy.bypass_allowed.value === false ? 'ask' : inForce;
   const { host, code, hosting, hostingCred } = await tools(deps, actor, p);
-  const proposals = await host.listProposals(code, p.repository, p.default_branch);
+  // 105: the proposals into staging (when the project has one) and into production.
+  const proposals = (
+    await Promise.all(
+      [...new Set([firstStep(p), p.default_branch])].map((base) =>
+        host
+          .listProposals(code, p.repository, base)
+          .then((list) => list.map((x) => ({ ...x, base }))),
+      ),
+    )
+  ).flat();
   const readDeployments = () =>
     hosting && hostingCred && p.hosting_ref
       ? hosting.deployments(hostingCred, p.hosting_ref).catch(() => [])
@@ -344,6 +363,9 @@ export async function evaluateReleases(
       secretsGuard(files),
       migrationsGuard(files, declaredDestructions(manifest)),
       previewGuard(preview),
+      ...(host.checksOf
+        ? [ciGuard(await host.checksOf(code, p.repository, proposal.headSha).catch(() => null))]
+        : []),
       ...(demo ? [demoGuard(demoFiles, demo.markers)] : []),
       ...(vulnerabilities && lock ? [dependenciesGuard(lock.path, advisories, packages)] : []),
     ];
@@ -358,9 +380,9 @@ export async function evaluateReleases(
         [p.id, proposal.number],
       );
       const { rows } = await client.query<{ id: string }>(
-        `INSERT INTO releases (organization_id, project_id, number, title, head_sha, branch, url, mode, verdict, guards, status, summary)
+        `INSERT INTO releases (organization_id, project_id, number, title, head_sha, branch, url, mode, verdict, guards, status, summary, base)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-           COALESCE($12, (SELECT summary FROM releases WHERE project_id = $2 AND number = $3 AND summary IS NOT NULL ORDER BY created_at DESC LIMIT 1)))
+           COALESCE($12, (SELECT summary FROM releases WHERE project_id = $2 AND number = $3 AND summary IS NOT NULL ORDER BY created_at DESC LIMIT 1)), $13)
          ON CONFLICT (project_id, number, head_sha) DO UPDATE
            SET mode = EXCLUDED.mode, verdict = EXCLUDED.verdict, guards = EXCLUDED.guards,
                status = EXCLUDED.status, created_at = now(),
@@ -379,6 +401,7 @@ export async function evaluateReleases(
           JSON.stringify(guards),
           status,
           options.summary?.number === proposal.number ? options.summary.text.slice(0, 500) : null,
+          proposal.base,
         ],
       );
       await record(client, {
@@ -422,7 +445,18 @@ export async function evaluateReleases(
       description,
     );
     if (step === 'ship')
-      await ship(deps, actor, p, releaseId, host, code, proposal.number, proposal.headSha, null);
+      await ship(
+        deps,
+        actor,
+        p,
+        releaseId,
+        host,
+        code,
+        proposal.number,
+        proposal.headSha,
+        null,
+        proposal.base,
+      );
   }
   return listReleases(deps, actor, projectId);
 }
@@ -437,7 +471,10 @@ async function ship(
   number: number,
   sha: string,
   decidedBy: string | null,
+  base: string = p.default_branch,
 ): Promise<void> {
+  // 105: a merge into staging is not production: no live check, and staging is proposed onward.
+  const production = base === p.default_branch;
   await host.setReleaseStatus(
     code,
     p.repository,
@@ -476,8 +513,8 @@ async function ship(
     await host.fastForward(code, p.repository, 'dev', merged.sha).catch(() => false);
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     await client.query(
-      "UPDATE releases SET status = 'merged', decided_by = $2, decided_at = now(), merged_sha = $3, live = 'checking' WHERE id = $1",
-      [releaseId, decidedBy, merged.sha],
+      "UPDATE releases SET status = 'merged', decided_by = $2, decided_at = now(), merged_sha = $3, live = CASE WHEN $4 THEN 'checking' END WHERE id = $1",
+      [releaseId, decidedBy, merged.sha, production],
     );
     await record(client, {
       organizationId: actor.organizationId,
@@ -485,9 +522,31 @@ async function ship(
       action: decidedBy ? 'release.approved' : 'release.auto_merged',
       actorPerson: actor.personId,
       channel: actor.channel,
-      detail: { number, sha },
+      detail: { number, sha, base },
     });
   });
+  // 105: what reached staging is proposed to production at once; the release rule decides there too.
+  if (!production && host.openProposal) {
+    const onward = await host
+      .openProposal(code, p.repository, {
+        base: p.default_branch,
+        branch: base,
+        title: `Release ${base}`,
+        body: `Proposed by Pono once ${base} received a release. What ships follows the project's release rule.`,
+      })
+      .catch(() => null);
+    if (onward)
+      await withOrganization(deps.pool, actor.organizationId, (client) =>
+        record(client, {
+          organizationId: actor.organizationId,
+          projectId: p.id,
+          action: 'release.proposed',
+          actorPerson: actor.personId,
+          channel: actor.channel,
+          detail: { number: onward.number, from: base },
+        }),
+      );
+  }
 }
 
 export async function listReleases(
@@ -533,7 +592,8 @@ export async function approveRelease(
   await releaseDecider(deps, actor);
   const { release, p } = await waitingRelease(deps, actor, releaseId);
   const { host, code } = await tools(deps, actor, p);
-  const current = (await host.listProposals(code, p.repository, p.default_branch)).find(
+  const base = release.base ?? p.default_branch;
+  const current = (await host.listProposals(code, p.repository, base)).find(
     (x) => x.number === release.number,
   );
   if (!current || current.headSha !== release.head_sha)
@@ -548,6 +608,7 @@ export async function approveRelease(
     release.number,
     release.head_sha,
     actor.personId,
+    base,
   );
 }
 
@@ -644,6 +705,34 @@ export async function setReleaseMode(
       actorPerson: actor.personId,
       channel: actor.channel,
       detail: { mode, until: until?.toISOString() ?? null },
+    });
+  });
+}
+
+/**
+ * 105: dev goes into this branch first (staging), then Pono proposes it to production; null, or the
+ * production branch itself, goes straight to production. A person sets it, in the console.
+ */
+export async function setReleaseBranch(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  branch: string | null,
+): Promise<void> {
+  personOnly(actor);
+  if (branch === 'dev')
+    throw new AppError('release.branch_is_dev', 400, 'dev is where the work happens, not a step.');
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await project(client, projectId);
+    const value = branch && branch !== p.default_branch ? branch : null;
+    await client.query('UPDATE projects SET release_branch = $2 WHERE id = $1', [projectId, value]);
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'release.branch_changed',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { branch: value },
     });
   });
 }
@@ -1079,8 +1168,10 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
                 release_mode: ReleaseMode;
                 release_mode_until: Date | null;
                 production_protection: string;
+                release_branch: string | null;
+                default_branch: string;
               }>(
-                'SELECT release_mode, release_mode_until, production_protection FROM projects WHERE id = $1',
+                'SELECT release_mode, release_mode_until, production_protection, release_branch, default_branch FROM projects WHERE id = $1',
                 [c.req.param('id')],
               ),
               await policyOf(client),
@@ -1090,6 +1181,9 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
         const inForce = modeInForce(row, deps.now());
         const bypassAllowed = policy.bypass_allowed.value !== false;
         return c.json({
+          // 105: the branch dev goes into before production, when there is one.
+          releaseBranch: row.release_branch,
+          productionBranch: row.default_branch,
           mode: inForce === 'bypass' && !bypassAllowed ? 'ask' : inForce,
           // « Sans validation » closed by the rules (055): who closed it, so the console says so.
           bypass: { allowed: bypassAllowed, locked: policy.bypass_allowed.locked },
@@ -1128,6 +1222,20 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
           c.req.param('id'),
           body.success ? body.data.note : null,
         );
+        return c.body(null, 204);
+      })
+      .put('/projects/:id/release-branch', async (c) => {
+        const body = z
+          .object({
+            branch: z
+              .string()
+              .trim()
+              .regex(/^[A-Za-z0-9._/-]{1,100}$/)
+              .nullable(),
+          })
+          .safeParse(await c.req.json().catch(() => null));
+        if (!body.success) throw new AppError('request.invalid', 400, 'Expected a branch or null.');
+        await setReleaseBranch(deps, c.var.actor, c.req.param('id'), body.data.branch);
         return c.body(null, 204);
       })
       .put('/projects/:id/release-mode', async (c) => {
