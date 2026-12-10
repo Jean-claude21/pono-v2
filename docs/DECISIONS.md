@@ -2152,3 +2152,20 @@ dans la console et dans le chat.
 - **Trois blocs** : ton chemin, tes outils, ajouter un outil.
 - **Un compte relié quitte « Ajouter »** et vit dans sa carte, avec ses réglages.
 - **Grille ou liste**, au choix de la personne, gardé sur l'appareil.
+
+## D-118 — Skills : une page par skill, sa version à soi, l'historique, l'import (114)
+
+**Tranché le 2026-12-10.** Sixième lot de la refonte.
+
+- **Une page par skill** : arbre des fichiers, Markdown rendu (nettoyé), code coloré.
+- **Ma version d'un skill de base** remplace celui de Pono pour l'organisation seule ; « Revenir au
+  skill de Pono » la retire. Même nom : les projets qui citent le skill prennent la version.
+- **Verrous** : l'opérateur verrouille des skills de base (`skills.locked`) ; un skill verrouillé
+  refuse une version (403) et une version faite avant cesse de s'appliquer. La sûreté est toujours
+  verrouillée.
+- **Historique** : chaque enregistrement est gardé (`catalog_versions`, RLS par organisation) ;
+  revenir à une version en crée une nouvelle, rien n'est réécrit.
+- **Import** : dossier et zip lus dans le navigateur (fichiers texte, 100 ko au plus, 400 au plus),
+  lien GitHub lu avec la connexion de la personne ; 30 skills et 40 fichiers par skill au plus.
+- **Descriptions françaises** dans `metadata.description-fr` du SKILL.md : l'IA lit l'anglais, la
+  personne lit le français.

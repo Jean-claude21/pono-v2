@@ -3,6 +3,7 @@ name: ci-and-branches
 description: 'Work on branches, merge through pull requests with green checks, never push to protected branches or bypass them. Use before committing, pushing or merging anything.'
 metadata:
   family: opinion
+  description-fr: 'Travailler sur des branches, fusionner par des PR aux vérifications vertes, ne jamais pousser sur une branche protégée ni la contourner. Avant tout commit, push ou fusion.'
   author: pono
 ---
 

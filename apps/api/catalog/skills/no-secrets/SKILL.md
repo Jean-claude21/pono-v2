@@ -3,6 +3,7 @@ name: no-secrets
 description: 'Keep keys out of the code. Use before writing any configuration, client or integration.'
 metadata:
   family: safety
+  description-fr: 'Garder les clés hors du code. Avant d’écrire une configuration, un client ou une intégration.'
   author: pono
 ---
 

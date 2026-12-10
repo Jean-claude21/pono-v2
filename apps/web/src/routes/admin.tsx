@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { AdminCatalog, type Entry } from '@/features/admin/AdminCatalog';
 import { AdminOffers } from '@/features/admin/AdminOffers';
+import { SkillLocks } from '@/features/admin/SkillLocks';
 import { AdminPolicy } from '@/features/rules/Rules';
 import { Shell } from '@/features/shell/Shell';
 import { Card, PageHead, StateDot, Stats, Thin, Loading } from '@/features/shell/ui';
@@ -315,6 +316,7 @@ function Admin() {
         entries={catalog.result?.ok ? catalog.result.data.entries : null}
         reload={catalog.reload}
       />
+      <SkillLocks />
     </>
   );
 }

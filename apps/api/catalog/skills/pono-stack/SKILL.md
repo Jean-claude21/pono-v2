@@ -3,6 +3,7 @@ name: pono-stack
 description: "Build on Pono's base: Hono, TanStack Start, Postgres on Neon. Use on a project launched from a template."
 metadata:
   family: opinion
+  description-fr: 'Construire sur la base de Pono : Hono, TanStack Start, Postgres sur Neon. Pour un projet lancé depuis un template.'
   author: pono
 ---
 

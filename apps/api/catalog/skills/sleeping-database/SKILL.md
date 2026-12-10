@@ -3,6 +3,7 @@ name: sleeping-database
 description: 'Let a serverless database (Neon and the like) sleep: no health check or loop that wakes it, webhooks instead of polling, scheduled jobs at most hourly. Use when adding a health route, a job, a queue or a poll.'
 metadata:
   family: opinion
+  description-fr: 'Laisser dormir une base serverless (Neon et autres) : pas de vérification ni de boucle qui la réveille, des webhooks plutôt que des interrogations, des tâches au plus une fois par heure.'
   author: pono
 ---
 

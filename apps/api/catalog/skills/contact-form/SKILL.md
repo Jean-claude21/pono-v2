@@ -3,6 +3,7 @@ name: contact-form
 description: 'Make a contact form that really sends, end to end: validation, sending through an email service, a clear answer to the visitor, and what the person must give. Use when a site has a contact or quote form.'
 metadata:
   family: opinion
+  description-fr: 'Un formulaire de contact qui envoie vraiment, de bout en bout : vérification, envoi par un service d’e-mail, réponse claire au visiteur. Quand un site a un formulaire de contact ou de devis.'
   author: pono
 ---
 

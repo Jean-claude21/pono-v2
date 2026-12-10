@@ -3,6 +3,7 @@ name: moneroo-payments
 description: 'Take mobile money and card payments in Africa with Moneroo (hosted checkout, signed webhook, payment verified again). Use when the app sells, takes a deposit or a subscription and the project uses Moneroo.'
 metadata:
   family: opinion
+  description-fr: 'Encaisser mobile money et carte avec Moneroo (paiement hébergé, webhook signé, paiement revérifié). Quand l’app vend, prend un acompte ou un abonnement avec Moneroo.'
   author: pono
 ---
 

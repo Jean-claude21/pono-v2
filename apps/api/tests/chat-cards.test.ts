@@ -202,3 +202,23 @@ describe('the journal says which chat (088)', () => {
     await w.client.close();
   });
 });
+
+describe('a skill in the chat (114)', () => {
+  it('shows one skill, in French, with its files and the way to open it in Pono', async () => {
+    const { client } = await workshop();
+    const one = (await client.callTool({
+      name: 'get_skill',
+      arguments: { name: 'impeccable' },
+    })) as unknown as Result;
+    const card = one.structuredContent!.card;
+    expect(card.title).toBe('impeccable');
+    expect(card.lead).toMatch(/^Concevoir un site/);
+    expect(card.sections[0]!.items[0]!.text).toBe('SKILL.md');
+    expect(card.open?.href).toMatch(/\/skills\/impeccable$/);
+    // Every other assistant reads the instructions in the text, as before.
+    expect(JSON.parse(one.content[0]!.text).body).toContain('Impeccable');
+    const all = (await client.callTool({ name: 'get_skill', arguments: {} })) as unknown as Result;
+    const families = all.structuredContent!.card.sections.map((s) => s.title);
+    expect(families).toEqual(expect.arrayContaining(['Sûreté', 'Design']));
+  });
+});

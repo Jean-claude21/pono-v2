@@ -86,6 +86,7 @@ import {
   decisionsCard,
   deskCard,
   planningCard,
+  skillCard,
   taskCard,
   type Card,
 } from './cards.js';
@@ -1675,9 +1676,10 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         "The skills this organization can use (Pono's, the operator's, its own). Without a name: every skill, its family and when to use it; read one only when its description fits the task. With a name: its instructions (SKILL.md) and the list of its other files (references, scripts, assets). With a name and a path: that file, as its text; read one only when the instructions point to it.",
       inputSchema: { name: z.string().optional(), path: z.string().optional() },
       annotations: read,
+      _meta: cardMeta(),
     },
     async ({ name, path }) =>
-      guard(async () => {
+      carded(async () => {
         const skills = (await catalog()).skills;
         if (!name)
           return {
@@ -1688,19 +1690,25 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
               scope: s.scope,
               files: Object.keys(s.files ?? {}),
             })),
+            card: skillCard(skills, deps.publicUrl),
           };
         const skill = skills.find((s) => s.name === name);
         if (!path) {
           if (!skill) throw new AppError('skill.not_found', 404, 'No such skill.');
           const { files, ...rest } = skill;
-          return { ...rest, files: Object.keys(files ?? {}) };
+          // 114: the card shows the skill to the person; the text keeps everything for the agent.
+          return {
+            ...rest,
+            files: Object.keys(files ?? {}),
+            card: skillCard(skills, deps.publicUrl, skill),
+          };
         }
         const content = skill?.files?.[path];
         if (content === undefined)
           throw new AppError('skill.file_not_found', 404, 'No such file in this skill.', {
             files: Object.keys(skill?.files ?? {}),
           });
-        return { name, path, content };
+        return { name, path, content, card: skillCard(skills, deps.publicUrl, skill) };
       }),
   );
 

@@ -34,6 +34,7 @@ import { Route as WindowsRouteImport } from './routes/windows'
 import { Route as AdminDesignRouteImport } from './routes/admin_.design'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
+import { Route as SkillsNameRouteImport } from './routes/skills.$name'
 import { Route as ProjectsProjectIdHandoverRouteImport } from './routes/projects.$projectId_.handover'
 
 const IndexRoute = IndexRouteImport.update({
@@ -161,6 +162,11 @@ const ProjectsProjectIdRoute = ProjectsProjectIdRouteImport.update({
   path: '/projects/$projectId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SkillsNameRoute = SkillsNameRouteImport.update({
+  id: '/skills/$name',
+  path: '/skills/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProjectsProjectIdHandoverRoute =
   ProjectsProjectIdHandoverRouteImport.update({
     id: '/projects/$projectId_/handover',
@@ -193,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/windows': typeof WindowsRoute
   '/admin/design': typeof AdminDesignRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/skills/$name': typeof SkillsNameRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/handover': typeof ProjectsProjectIdHandoverRoute
 }
@@ -221,6 +228,7 @@ export interface FileRoutesByTo {
   '/windows': typeof WindowsRoute
   '/admin/design': typeof AdminDesignRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/skills/$name': typeof SkillsNameRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$projectId/handover': typeof ProjectsProjectIdHandoverRoute
 }
@@ -250,6 +258,7 @@ export interface FileRoutesById {
   '/windows': typeof WindowsRoute
   '/admin_/design': typeof AdminDesignRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/skills/$name': typeof SkillsNameRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId_/handover': typeof ProjectsProjectIdHandoverRoute
 }
@@ -280,6 +289,7 @@ export interface FileRouteTypes {
     | '/windows'
     | '/admin/design'
     | '/projects/$projectId'
+    | '/skills/$name'
     | '/projects/'
     | '/projects/$projectId/handover'
   fileRoutesByTo: FileRoutesByTo
@@ -308,6 +318,7 @@ export interface FileRouteTypes {
     | '/windows'
     | '/admin/design'
     | '/projects/$projectId'
+    | '/skills/$name'
     | '/projects'
     | '/projects/$projectId/handover'
   id:
@@ -336,6 +347,7 @@ export interface FileRouteTypes {
     | '/windows'
     | '/admin_/design'
     | '/projects/$projectId'
+    | '/skills/$name'
     | '/projects/'
     | '/projects/$projectId_/handover'
   fileRoutesById: FileRoutesById
@@ -365,6 +377,7 @@ export interface RootRouteChildren {
   WindowsRoute: typeof WindowsRoute
   AdminDesignRoute: typeof AdminDesignRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
+  SkillsNameRoute: typeof SkillsNameRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   ProjectsProjectIdHandoverRoute: typeof ProjectsProjectIdHandoverRoute
 }
@@ -546,6 +559,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/skills/$name': {
+      id: '/skills/$name'
+      path: '/skills/$name'
+      fullPath: '/skills/$name'
+      preLoaderRoute: typeof SkillsNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/$projectId_/handover': {
       id: '/projects/$projectId_/handover'
       path: '/projects/$projectId/handover'
@@ -581,6 +601,7 @@ const rootRouteChildren: RootRouteChildren = {
   WindowsRoute: WindowsRoute,
   AdminDesignRoute: AdminDesignRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
+  SkillsNameRoute: SkillsNameRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   ProjectsProjectIdHandoverRoute: ProjectsProjectIdHandoverRoute,
 }

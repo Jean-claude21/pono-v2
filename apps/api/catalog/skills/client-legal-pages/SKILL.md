@@ -3,6 +3,7 @@ name: client-legal-pages
 description: 'Add the legal pages a client site needs (legal notice, privacy, cookies) from the client real information, without inventing it and without giving legal advice. Use for any public site, before its first release.'
 metadata:
   family: opinion
+  description-fr: 'Ajouter les pages légales d’un site client (mentions, confidentialité, cookies) à partir de ses vraies informations, sans rien inventer ni donner de conseil juridique. Pour tout site public, avant sa première mise en ligne.'
   author: pono
 ---
 

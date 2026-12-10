@@ -4,6 +4,7 @@ description: Toolkit for interacting with and testing local web applications usi
 license: Apache-2.0
 metadata:
   family: opinion
+  description-fr: 'Tester une application web locale avec Playwright : vérifier l’interface, déboguer, prendre des captures, lire les journaux du navigateur.'
   author: anthropics
   source: https://github.com/anthropics/skills/tree/2c5958ecac7cee2b583967a2c4981d0f4a75c579/skills/webapp-testing
 ---

@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { label } from '@/lib/labels';
@@ -7,7 +8,11 @@ export interface SkillCard {
   name: string;
   family: string;
   description: string;
+  /** 114: the French description, when the skill has one. */
+  descriptionFr?: string;
   scope: string;
+  /** 114: « pono » when this is the organization's own version of a base skill. */
+  basedOn?: string;
   /** Paths of its other files: references, scripts, examples. */
   files?: string[];
 }
@@ -95,12 +100,25 @@ export function OwnSkills({
           <tbody>
             {own.map((s) => (
               <tr key={s.name}>
-                <td className="project figures">{s.name}</td>
+                <td className="project figures">
+                  <Link to="/skills/$name" params={{ name: s.name }}>
+                    {s.name}
+                  </Link>
+                </td>
                 <td className="small">
-                  <span className="tag">{label('scope', s.scope)}</span>
+                  <span className="tag">
+                    {s.basedOn ? m.skill_whose_version() : label('scope', s.scope)}
+                  </span>
                 </td>
                 <td className="num">
-                  {s.scope !== 'proposed' && (
+                  <Link
+                    to="/skills/$name"
+                    params={{ name: s.name }}
+                    className="btn btn-ghost btn-xs"
+                  >
+                    {m.skill_open()}
+                  </Link>{' '}
+                  {s.scope !== 'proposed' && !s.basedOn && (
                     <button
                       type="button"
                       className="btn btn-ghost btn-xs"

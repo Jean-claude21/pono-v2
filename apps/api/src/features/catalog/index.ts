@@ -3,9 +3,12 @@ import { Hono } from 'hono';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
-import { withOrganization, type Pool } from '../../platform/db.js';
+import { withOrganization, type Client, type Pool } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { record } from '../journal/index.js';
+import type { Sealer } from '../../platform/secrets.js';
+import { activeCredentials } from '../connections/index.js';
+import type { CodeHost } from '../projects/ports.js';
 
 export type SkillFamily = 'safety' | 'opinion' | 'design';
 /** Where an entry comes from (D-016): Pono's files, the operator, an organization, or shared. */
@@ -63,6 +66,10 @@ export interface Skill {
   license?: string | undefined;
   compatibility?: string | undefined;
   scope?: Scope;
+  /** 114: the description in French, for the console (`metadata.description-fr`). */
+  descriptionFr?: string | undefined;
+  /** 114: the person's own version of a base skill: the base it replaces for them. */
+  basedOn?: Scope | undefined;
 }
 
 export interface Catalog {
@@ -91,7 +98,7 @@ export function parseSkillFile(text: string, folder?: string): Skill {
     license?: string;
     compatibility?: string;
     family?: string;
-    metadata?: { family?: string };
+    metadata?: { family?: string; 'description-fr'?: string };
   };
   const name = String(meta.name ?? '');
   if (!SKILL_NAME.test(name) || name.length > 64)
@@ -109,6 +116,9 @@ export function parseSkillFile(text: string, folder?: string): Skill {
     family,
     description,
     body: m[2]!.trim(),
+    ...(meta.metadata?.['description-fr']
+      ? { descriptionFr: String(meta.metadata['description-fr']).trim().slice(0, 1024) }
+      : {}),
     ...(meta.license ? { license: String(meta.license) } : {}),
     ...(meta.compatibility ? { compatibility: String(meta.compatibility) } : {}),
   };
@@ -124,6 +134,7 @@ export function renderSkillFile(skill: Skill): string {
     ...(skill.compatibility ? [`compatibility: ${JSON.stringify(skill.compatibility)}`] : []),
     'metadata:',
     `  family: ${skill.family}`,
+    ...(skill.descriptionFr ? [`  description-fr: ${JSON.stringify(skill.descriptionFr)}`] : []),
     '---',
     '',
     skill.body,
@@ -301,10 +312,11 @@ export const skillInput = z.strictObject({
   body: z.string().min(20).max(40_000),
   files: z
     .record(z.string().regex(SKILL_FILE), z.string().max(100_000))
-    .refine((f) => Object.keys(f).length <= 20, 'At most 20 files.')
+    .refine((f) => Object.keys(f).length <= 40, 'At most 40 files.')
     .optional(),
   license: z.string().max(200).optional(),
   compatibility: z.string().max(500).optional(),
+  descriptionFr: z.string().max(1024).optional(),
 });
 
 interface EntryRow {
@@ -325,16 +337,14 @@ export async function catalogFor(
   base: Catalog,
   organizationId: string,
 ): Promise<Catalog> {
-  const rows = await withOrganization(
-    pool,
-    organizationId,
-    async (client) =>
-      (
-        await client.query<EntryRow>(
-          "SELECT id, organization_id, kind, name, body, sharing FROM catalog_entries WHERE sharing <> 'refused' OR organization_id = pono_current_organization() ORDER BY sharing = 'official' DESC, name",
-        )
-      ).rows,
-  );
+  const { rows, locks } = await withOrganization(pool, organizationId, async (client) => ({
+    rows: (
+      await client.query<EntryRow>(
+        "SELECT id, organization_id, kind, name, body, sharing FROM catalog_entries WHERE sharing <> 'refused' OR organization_id = pono_current_organization() ORDER BY sharing = 'official' DESC, name",
+      )
+    ).rows,
+    locks: await skillLocks(client),
+  }));
   const templates = new Map(base.templates.map((t) => [t.id, t]));
   const skills = new Map(base.skills.map((s) => [s.name, s]));
   for (const row of rows) {
@@ -346,8 +356,11 @@ export async function catalogFor(
         templates.set(t.id, { ...t, scope: row.sharing });
     } else {
       const s = row.body as Skill;
-      if (!skills.has(s.name) || row.sharing === 'official')
-        skills.set(s.name, { ...s, scope: row.sharing });
+      const base = skills.get(s.name);
+      if (!base || row.sharing === 'official') skills.set(s.name, { ...s, scope: row.sharing });
+      // 114: the person's own version of a base skill replaces it for them, unless it is locked.
+      else if (row.organization_id === organizationId && canVersion(base, locks))
+        skills.set(s.name, { ...s, scope: row.sharing, basedOn: base.scope ?? 'pono' });
     }
   }
   return { templates: [...templates.values()], skills: [...skills.values()] };
@@ -356,6 +369,210 @@ export async function catalogFor(
 export interface CatalogDeps {
   pool: Pool;
   catalog: Catalog;
+  /** 114: to read a skill from the person's GitHub, with their own connection. */
+  sealer?: Sealer;
+  adapters?: { codeHosts: CodeHost[] };
+}
+
+/** 114: the base skills the operator locked, and every safety skill, whatever the list says. */
+export async function skillLocks(client: Client): Promise<Set<string>> {
+  const raw = (await client.query<{ v: string | null }>('SELECT platform_skill_locks() AS v'))
+    .rows[0]?.v;
+  try {
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Whether the person may make their own version of this base skill (114). */
+export const canVersion = (base: Skill, locks: Set<string>): boolean =>
+  base.family !== 'safety' && !locks.has(base.name);
+
+export interface SkillVersion {
+  id: string;
+  savedAt: string;
+  savedBy: string | null;
+}
+
+/** The saves of the organization's own skill, newest first (114). */
+export async function skillVersions(
+  deps: CatalogDeps,
+  actor: Actor,
+  name: string,
+): Promise<SkillVersion[]> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) =>
+    (
+      await client.query<{ id: string; saved_at: Date; login: string | null }>(
+        `SELECT v.id, v.saved_at, v.saved_by_login AS login FROM catalog_versions v
+         WHERE v.kind = 'skill' AND v.name = $1 ORDER BY v.saved_at DESC LIMIT 50`,
+        [name],
+      )
+    ).rows.map((r) => ({ id: r.id, savedAt: r.saved_at.toISOString(), savedBy: r.login })),
+  );
+}
+
+/** One earlier save of the skill, whole (114). */
+export async function skillVersion(
+  deps: CatalogDeps,
+  actor: Actor,
+  name: string,
+  id: string,
+): Promise<Skill> {
+  const row = await withOrganization(deps.pool, actor.organizationId, async (client) =>
+    z.string().uuid().safeParse(id).success
+      ? (
+          await client.query<{ body: Skill }>(
+            "SELECT body FROM catalog_versions WHERE id = $1 AND kind = 'skill' AND name = $2",
+            [id, name],
+          )
+        ).rows[0]
+      : undefined,
+  );
+  if (!row) throw new AppError('catalog.not_found', 404, 'No such version.');
+  return row.body;
+}
+
+/** Goes back to an earlier save: it becomes the newest one, the others stay (114). */
+export async function restoreSkill(
+  deps: CatalogDeps,
+  actor: Actor,
+  name: string,
+  id: string,
+): Promise<Skill> {
+  const body = await skillVersion(deps, actor, name, id);
+  const input = skillInput.safeParse(body);
+  if (!input.success) throw new AppError('catalog.unreadable', 422, 'This version does not read.');
+  return createSkill(deps, actor, input.data);
+}
+
+export interface ImportResult {
+  imported: string[];
+  problems: { path: string; message: string }[];
+}
+
+/**
+ * Skills from a folder, a zip or a repository (114): every SKILL.md found starts a skill, its
+ * folder's other files (references, scripts, assets…) come with it. What does not read is said,
+ * by path; the rest is kept as the person's own skills.
+ */
+export async function importSkills(
+  deps: CatalogDeps,
+  actor: Actor,
+  files: Record<string, string>,
+): Promise<ImportResult> {
+  const paths = Object.keys(files).map((p) => p.replace(/\\/g, '/').replace(/^\/+/, ''));
+  const all = Object.fromEntries(Object.values(files).map((c, i) => [paths[i]!, c]));
+  const roots = paths
+    .filter((p) => p === 'SKILL.md' || p.endsWith('/SKILL.md'))
+    .map((p) => p.slice(0, -'SKILL.md'.length))
+    .slice(0, 30);
+  const out: ImportResult = { imported: [], problems: [] };
+  if (roots.length === 0)
+    out.problems.push({ path: '', message: 'No SKILL.md: a skill is a folder with its SKILL.md.' });
+  for (const root of roots) {
+    try {
+      const skill = parseSkillFile(all[`${root}SKILL.md`]!);
+      const extra: Record<string, string> = {};
+      for (const p of paths)
+        if (p.startsWith(root) && p !== `${root}SKILL.md`) {
+          const inner = p.slice(root.length);
+          // A nested skill's files belong to it, not to this one.
+          if (roots.some((r) => r !== root && r.startsWith(root) && p.startsWith(r))) continue;
+          if (SKILL_FILE.test(inner) && all[p]!.length <= 100_000) extra[inner] = all[p]!;
+        }
+      const input = skillInput.safeParse({
+        ...skill,
+        ...(Object.keys(extra).length
+          ? { files: Object.fromEntries(Object.entries(extra).slice(0, 40)) }
+          : {}),
+      });
+      if (!input.success)
+        throw new Error(
+          input.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        );
+      await createSkill(deps, actor, input.data);
+      out.imported.push(skill.name);
+    } catch (error) {
+      out.problems.push({
+        path: `${root}SKILL.md`,
+        message: error instanceof AppError ? error.code : (error as Error).message,
+      });
+    }
+  }
+  return out;
+}
+
+/** « github.com/owner/repo », with « /tree/ref/path » or not (114). */
+export function readGitHubLink(
+  link: string,
+): { fullName: string; ref: string | null; path: string } | null {
+  const m =
+    /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(?:tree|blob)\/([\w./-]+?))?\/?$/.exec(
+      link.trim(),
+    );
+  if (!m) return null;
+  const [owner, repo, rest] = [m[1]!, m[2]!, m[3]];
+  if (!rest) return { fullName: `${owner}/${repo}`, ref: null, path: '' };
+  const [ref, ...path] = rest.split('/');
+  return {
+    fullName: `${owner}/${repo}`,
+    ref: ref!,
+    path: path.join('/').replace(/\/SKILL\.md$/, ''),
+  };
+}
+
+/**
+ * Skills from a GitHub link, read with the person's own GitHub connection (114): the folder named
+ * by the link when it holds a SKILL.md, else each of its folders that does.
+ */
+export async function importFromGitHub(
+  deps: CatalogDeps,
+  actor: Actor,
+  link: string,
+): Promise<ImportResult> {
+  const where = readGitHubLink(link);
+  if (!where) throw new AppError('catalog.bad_link', 400, 'Expected a github.com link.');
+  if (!deps.sealer || !deps.adapters)
+    throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
+  const sealer = deps.sealer;
+  const creds = await withOrganization(deps.pool, actor.organizationId, (client) =>
+    activeCredentials(client, sealer, 'code_host'),
+  );
+  const host = deps.adapters.codeHosts.find((h) => creds.some((x) => x.provider === h.id));
+  const credential = creds.find((x) => x.provider === host?.id)?.credential;
+  if (!host || !credential)
+    throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
+  const repository = await host.repository(credential, where.fullName);
+  if (!repository) throw new AppError('project.repository_not_found', 404, 'No such repository.');
+  const ref = where.ref ?? repository.defaultBranch;
+  const at = (p: string) => host.fileAt(credential, repository.fullName, p, ref).catch(() => null);
+  const list = (p: string) =>
+    host.listDirectory(credential, repository.fullName, p, ref).catch(() => [] as string[]);
+  const folders = (p: string) =>
+    host.listFolders(credential, repository.fullName, p, ref).catch(() => [] as string[]);
+  const join = (a: string, b: string) => (a ? `${a}/${b}` : b);
+  const files: Record<string, string> = {};
+  const take = async (root: string, prefix: string) => {
+    const main = await at(join(root, 'SKILL.md'));
+    if (!main) return false;
+    files[join(prefix, 'SKILL.md')] = main;
+    for (const top of ['references', 'scripts', 'assets', 'examples'])
+      for (const f of (await list(join(root, top))).slice(0, 40)) {
+        const content = await at(join(root, `${top}/${f}`));
+        if (content !== null && content.length <= 100_000)
+          files[join(prefix, `${top}/${f}`)] = content;
+      }
+    for (const f of ['LICENSE', 'LICENSE.md', 'LICENSE.txt']) {
+      const content = await at(join(root, f));
+      if (content) files[join(prefix, f)] = content;
+    }
+    return true;
+  };
+  if (!(await take(where.path, '')))
+    for (const d of (await folders(where.path)).slice(0, 30)) await take(join(where.path, d), d);
+  return importSkills(deps, actor, files);
 }
 
 /** A private skill of the organization: opinion or design; safety stays Pono's. */
@@ -368,8 +585,13 @@ export async function createSkill(
     throw new AppError('catalog.safety_reserved', 403, 'Safety skills are Pono’s own.');
   const visible = await catalogFor(deps.pool, deps.catalog, actor.organizationId);
   const existing = visible.skills.find((s) => s.name === input.name);
-  if (existing && existing.scope !== 'private' && existing.scope !== 'refused')
-    throw new AppError('catalog.name_taken', 409, 'A skill of that name exists.');
+  const mine = existing && ['private', 'proposed', 'refused'].includes(existing.scope ?? '');
+  if (existing && !mine && !existing.basedOn) {
+    // 114: « Créer ma version » of a base skill, when it is not locked.
+    const locks = await withOrganization(deps.pool, actor.organizationId, skillLocks);
+    if (!canVersion(existing, locks))
+      throw new AppError('catalog.locked', 403, 'This base skill is locked: it cannot be changed.');
+  }
   await save(deps, actor, 'skill', input.name, input);
   return { ...input, scope: 'private' };
 }
@@ -407,6 +629,12 @@ async function save(
        ON CONFLICT (coalesce(organization_id, '00000000-0000-0000-0000-000000000000'::uuid), kind, name)
        DO UPDATE SET body = excluded.body, sharing = 'private', updated_at = now()`,
       [actor.organizationId, kind, name, JSON.stringify(body), actor.personId],
+    );
+    // 114: every save is kept, to read it again and go back to it.
+    await client.query(
+      `INSERT INTO catalog_versions (organization_id, kind, name, body, saved_by, saved_by_login)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [actor.organizationId, kind, name, JSON.stringify(body), actor.personId, actor.login],
     );
     await record(client, {
       organizationId: actor.organizationId,
@@ -447,12 +675,19 @@ async function remove(
   kind: 'template' | 'skill',
   name: string,
 ): Promise<void> {
-  const deleted = await withOrganization(deps.pool, actor.organizationId, (client) =>
-    client.query(
+  const deleted = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const gone = await client.query(
       'DELETE FROM catalog_entries WHERE organization_id = $1 AND kind = $2 AND name = $3',
       [actor.organizationId, kind, name],
-    ),
-  );
+    );
+    // 114: its saves go with it; a new version starts a new history.
+    if (gone.rowCount)
+      await client.query(
+        'DELETE FROM catalog_versions WHERE organization_id = $1 AND kind = $2 AND name = $3',
+        [actor.organizationId, kind, name],
+      );
+    return gone;
+  });
   if (!deleted.rowCount) throw new AppError('catalog.not_found', 404, 'No such private entry.');
 }
 
@@ -498,11 +733,13 @@ const kindOf = (raw: string): 'template' | 'skill' => {
   throw new AppError('route.not_found', 404, 'No such route.');
 };
 
-const card = ({ name, family, description, scope, files }: Skill) => ({
+const card = ({ name, family, description, descriptionFr, scope, files, basedOn }: Skill) => ({
   name,
   family,
   description,
+  ...(descriptionFr ? { descriptionFr } : {}),
   scope,
+  ...(basedOn ? { basedOn } : {}),
   files: Object.keys(files ?? {}),
 });
 
@@ -520,7 +757,51 @@ export function catalogRoutes(deps: CatalogDeps): Hono<AppEnv> {
     .get('/skills/:name', async (c) => {
       const skill = (await of(c.var.actor)).skills.find((s) => s.name === c.req.param('name'));
       if (!skill) throw new AppError('skill.not_found', 404, 'No such skill.');
-      return c.json({ skill });
+      // 114: whether it is the person's own, and whether a base one may get their version.
+      const mine = ['private', 'proposed', 'refused'].includes(skill.scope ?? '');
+      const locks = await withOrganization(deps.pool, c.var.actor.organizationId, skillLocks);
+      const base = deps.catalog.skills.find((b) => b.name === skill.name);
+      return c.json({
+        skill,
+        mine,
+        locked: !mine && !canVersion(skill, locks),
+        hasBase: Boolean(base),
+      });
+    })
+    .get('/skills/:name/versions', async (c) =>
+      c.json({ versions: await skillVersions(deps, c.var.actor, c.req.param('name')) }),
+    )
+    .get('/skills/:name/versions/:id', async (c) =>
+      c.json({
+        skill: await skillVersion(deps, c.var.actor, c.req.param('name'), c.req.param('id')),
+      }),
+    )
+    .post('/skills/:name/restore', async (c) => {
+      const body = z
+        .object({ id: z.string().uuid() })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected a version id.');
+      return c.json({
+        skill: await restoreSkill(deps, c.var.actor, c.req.param('name'), body.data.id),
+      });
+    })
+    .post('/skills/import', async (c) => {
+      const body = z
+        .object({
+          files: z
+            .record(z.string().max(300), z.string().max(100_000))
+            .refine((f) => Object.keys(f).length <= 400, 'At most 400 files.'),
+        })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected files by path.');
+      return c.json(await importSkills(deps, c.var.actor, body.data.files));
+    })
+    .post('/skills/import-github', async (c) => {
+      const body = z
+        .object({ link: z.string().min(10).max(400) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected a GitHub link.');
+      return c.json(await importFromGitHub(deps, c.var.actor, body.data.link));
     })
     .post('/skills', async (c) => {
       const body = skillInput.safeParse(await c.req.json().catch(() => null));

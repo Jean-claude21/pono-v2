@@ -2,11 +2,12 @@ import { adminPolicyRoutes } from '../policy/index.js';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../../platform/context.js';
-import { withOrganization, type Pool } from '../../platform/db.js';
+import { withOrganization, type Client, type Pool } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { readTemplateRepository, skillInput } from '../catalog/index.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
+import { skillLocks, type Catalog } from '../catalog/index.js';
 import type { WorkshopAdapters } from '../projects/index.js';
 import type { Sealer } from '../../platform/secrets.js';
 import type { LicenceProvider } from '../billing/licences.js';
@@ -20,6 +21,8 @@ export interface AdminDeps {
   serverHost: ProjectServerHost;
   /** Logins of the platform's operators (`PONO_ADMIN_LOGINS`). */
   admins: string[];
+  /** 114: Pono's base skills, to lock some of them. */
+  catalog: Catalog;
   /** The server provider's workspace wallet, when it says it. */
   serverAccount?: () => Promise<{ balanceMicros: number; activeLimit: number } | null>;
   /** Tops up that wallet: answers the provider's payment page. */
@@ -45,6 +48,41 @@ export function adminRoutes(deps: AdminDeps): Hono<AppEnv> {
       .use('*', onlyAdmins(deps))
       // The operator's policy (055): each criterion's value, locked or left to the client.
       .route('/', adminPolicyRoutes(deps))
+      // 114: the base skills nobody may make their own version of. Safety ones always are.
+      .get('/skill-locks', async (c) => {
+        const locks = await skillLocks(deps.pool as unknown as Client);
+        return c.json({
+          skills: deps.catalog.skills.map((s) => ({
+            name: s.name,
+            family: s.family,
+            locked: s.family === 'safety' || locks.has(s.name),
+            fixed: s.family === 'safety',
+          })),
+        });
+      })
+      .put('/skill-locks', async (c) => {
+        const known = new Set(deps.catalog.skills.map((s) => s.name));
+        const body = z
+          .object({ names: z.array(z.string().max(64)).max(200) })
+          .safeParse(await c.req.json().catch(() => null));
+        if (!body.success || body.data.names.some((n) => !known.has(n)))
+          throw new AppError('request.invalid', 400, 'Expected names of base skills.');
+        await deps.pool.query('SELECT admin_set_setting($1, $2, $3)', [
+          'skills.locked',
+          JSON.stringify([...new Set(body.data.names)].sort()),
+          false,
+        ]);
+        await withOrganization(deps.pool, c.var.actor.organizationId, (client) =>
+          record(client, {
+            organizationId: c.var.actor.organizationId,
+            action: 'admin.skills_locked',
+            actorPerson: c.var.actor.personId,
+            channel: 'console',
+            detail: { count: body.data.names.length },
+          }),
+        );
+        return c.body(null, 204);
+      })
       .get('/overview', async (c) => {
         const orgs = (
           await deps.pool.query<{

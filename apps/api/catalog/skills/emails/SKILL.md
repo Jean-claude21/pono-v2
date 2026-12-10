@@ -3,6 +3,7 @@ name: emails
 description: 'Send transactional emails that arrive: a verified sending domain, a key kept out of the code, plain and HTML versions, no duplicate sends. Use for confirmations, reminders, password resets and receipts.'
 metadata:
   family: opinion
+  description-fr: 'Envoyer des e-mails transactionnels qui arrivent : domaine d’envoi vérifié, clé hors du code, versions texte et HTML, pas de double envoi. Pour confirmations, rappels, mots de passe et reçus.'
   author: pono
 ---
 
