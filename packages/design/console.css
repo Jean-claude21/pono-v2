@@ -2307,3 +2307,34 @@ select.rule-number { width: auto; text-align: left; }
   .all-tools-form { padding-left: 14px; }
   .all-tools-fields { grid-template-columns: 1fr; }
 }
+
+/* 111 · Tes IA: two blocks, the chats then the coding agent, each with its own mark. */
+.ais-block { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 28px 0 10px; font-size: 16px; font-weight: 650; }
+.ais-block:first-of-type { margin-top: 8px; }
+.ais-block span { font-size: 13px; font-weight: 400; color: var(--ink-mute); }
+.agent-who { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.agent-who .tool-mark { flex: none; margin-top: 1px; }
+.agent-who h4 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lines .line-top .tool-mark { flex: none; }
+.agent-choice { border-top: 1px solid var(--hairline); }
+.agent-default { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; font-size: 13.5px; border-bottom: 1px solid var(--hairline); }
+.agent-select { display: inline-flex; align-items: center; gap: 6px; padding: 0 0 0 8px; border: 1px solid var(--hairline-strong); background: var(--paper); }
+.agent-select select { border: 0; background: transparent; padding: 5px 8px 5px 0; font: inherit; color: var(--ink); }
+.agent-exceptions { display: grid; gap: 8px; padding: 12px 0 0; }
+.agent-exceptions ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.agent-exceptions li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.agent-exceptions li .btn { margin-left: auto; }
+.agent-exceptions form { gap: 8px; flex-wrap: wrap; }
+.agent-exceptions select { padding: 5px 8px; border: 1px solid var(--hairline-strong); background: var(--paper); font: inherit; color: var(--ink); }
+.agent-moved { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.connect-agent .segmented .tool-mark, .connect-agent .segmented .icon { width: 16px; height: 16px; }
+.first-steps li .tool-mark { flex: none; }
+.tool-generic { display: inline-grid; place-items: center; width: 20px; height: 20px; color: var(--ink-mute); flex: none; }
+.tool-generic .icon, .tool-generic svg { width: 16px; height: 16px; }
+.fold-inline { margin-top: 8px; }
+.fold-inline summary { cursor: pointer; font-size: 13px; color: var(--ink-soft); padding: 6px 0; }
+@media (max-width: 760px) {
+  .item:has(> .agent-who) { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .item:has(> .agent-who) > .row { justify-content: flex-start; padding-left: 34px; flex-wrap: wrap; }
+}
+.agent-exceptions > .btn { justify-self: start; }

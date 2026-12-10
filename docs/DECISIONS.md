@@ -2122,3 +2122,15 @@ dans la console et dans le chat.
 - **Une prochaine étape, un bouton** : la ligne d'état du plan ; l'en-tête ne la répète pas.
 - **Le chat montre le même plan** (D-092) ; le texte reste suffisant.
 - **Pas de rond** : ports et états sont des carrés (règle de forme de la console).
+
+## D-115 — Tes IA : un agent par défaut, une exception par projet (111)
+
+**Tranché le 2026-12-10.** Troisième lot de la refonte.
+
+- **Deux blocs, deux rôles** : le chat parle à Pono (MCP), l'agent de code écrit dans le sandbox.
+  Les deux se connectent sur « Tes IA » ; « Outils » ne garde qu'un renvoi.
+- **Qui reçoit une tâche** : l'agent nommé dans la demande, sinon l'exception du projet, sinon le
+  défaut, sinon le premier connecté. Un choix dont l'agent n'est plus connecté est passé, jamais
+  bloquant.
+- **Choisir est un geste de console**, comme connecter (D-073).
+- **Chaque assistant porte son vrai logo** ; un nom inconnu a une icône neutre, jamais une initiale.

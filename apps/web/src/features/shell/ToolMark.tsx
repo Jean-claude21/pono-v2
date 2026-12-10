@@ -27,6 +27,8 @@ const NAMES: Record<string, string> = {
   chatgpt: 'ChatGPT',
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  gemini: 'Gemini',
+  copilot: 'Copilot',
   monday: 'monday.com',
   webflow: 'Webflow',
   canva: 'Canva',
@@ -47,6 +49,12 @@ const ALIASES: Record<string, string> = {
   'monday-com': 'monday',
   mondaycom: 'monday',
   atlassian: 'jira',
+  mistral: 'le-chat',
+  'mistral-ai': 'le-chat',
+  lechat: 'le-chat',
+  'github-copilot': 'copilot',
+  githubcopilot: 'copilot',
+  'google-gemini': 'gemini',
 };
 
 /** « Resend », « resend.com », « Google Analytics » → the id the marks are filed under. */
@@ -133,3 +141,22 @@ export const KNOWN_TOOLS: string[] = [
     ...['postmark', 'chariow', 'glitchtip', 'monday', 'webflow', 'canva', 'paypal'],
   ]),
 ].filter((id) => !['claude', 'chatgpt', 'claude-code', 'codex', 'umami-self'].includes(id));
+
+/** Which assistant an access is for, from the name it was given: its real mark, never a letter. */
+const ASSISTANTS: readonly [RegExp, string][] = [
+  [/claude[\s-]?code/i, 'claude-code'],
+  [/codex/i, 'codex'],
+  [/chatgpt|openai/i, 'chatgpt'],
+  [/claude/i, 'claude'],
+  [/cursor/i, 'cursor'],
+  [/copilot|vs\s?code/i, 'copilot'],
+  [/gemini/i, 'gemini'],
+  [/le\s?chat|mistral/i, 'le-chat'],
+  [/windsurf/i, 'windsurf'],
+];
+
+/** The assistant an access or a chat is for, from the name it was given (111); null if unknown. */
+export function assistantId(name: string | null | undefined): string | null {
+  if (!name) return null;
+  return ASSISTANTS.find(([re]) => re.test(name))?.[1] ?? (hasMark(name) ? name : null);
+}

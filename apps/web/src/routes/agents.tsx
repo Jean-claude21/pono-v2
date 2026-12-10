@@ -3,6 +3,8 @@ import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { Card, Icon, PageHead, StateDot } from '@/features/shell/ui';
 import { ConnectAgent } from '@/features/start/Start';
+import { ProjectAgent } from '@/features/projects/ProjectAgent';
+import { assistantId, ToolMark } from '@/features/shell/ToolMark';
 import { RoutineCard } from '@/features/tasks/Tasks';
 import { api, useApi } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
@@ -24,6 +26,17 @@ interface AgentView {
   lastUsedAt: string | null;
   /** It read Pono's tools before they last changed: it misses the new ones (040). */
   staleTools?: boolean;
+}
+
+function AssistantMark({ name }: Readonly<{ name: string }>) {
+  const known = assistantId(name);
+  return known ? (
+    <ToolMark name={known} size={20} />
+  ) : (
+    <span className="tool-mark tool-generic" aria-hidden="true">
+      <Icon name="bot" />
+    </span>
+  );
 }
 
 /** An agent that called within the hour is shown as live. */
@@ -70,8 +83,10 @@ const CAN: readonly { title: () => string; body: () => string; tools: string }[]
 ];
 
 /**
- * The coding agents linked to the person's workshop (D-022): how it works, who is linked, how to
- * give an access, and what an agent may and may never do.
+ * Tes IA (111): the two kinds of AI that work with Pono, each in its own block. The chats that
+ * talk to Pono through MCP (who is linked, how to link one, how to give an access, what an agent
+ * may and may never do, D-022), then the coding agent that writes the code in the sandbox, with
+ * the one that gets the tasks by default and the projects that name another one.
  */
 function Agents() {
   const data = useApi<{ agents: AgentView[] }>('/v1/agents');
@@ -109,65 +124,83 @@ function Agents() {
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const agents = data.result?.ok ? data.result.data.agents : [];
   const now = Date.now();
+  // 111: the three most recent first; the others fold away so the coding agent stays in sight.
+  const recent = [...agents].sort(
+    (x, y) =>
+      (y.lastUsedAt ? Date.parse(y.lastUsedAt) : 0) - (x.lastUsedAt ? Date.parse(x.lastUsedAt) : 0),
+  );
+  const shown = recent.slice(0, 3);
+  const rest = recent.slice(3);
+  const row = (a: AgentView) => {
+    const live = a.lastUsedAt ? now - new Date(a.lastUsedAt).getTime() < LIVE_MS : false;
+    return (
+      <li key={a.id}>
+        <div className="line-top">
+          <AssistantMark name={a.name} />
+          <span className="name">{a.name}</span>
+          <span className="tag">
+            {a.scope === 'act' ? m.agents_scope_act() : m.agents_scope_read()}
+          </span>
+          <button type="button" className="btn btn-danger btn-xs" onClick={() => cut(a.id, a.name)}>
+            {m.agents_cut()}
+          </button>
+        </div>
+        <div className="line-top" style={{ marginTop: 4 }}>
+          <StateDot
+            state={live ? 'healthy' : 'idle'}
+            live={live}
+            text={
+              a.lastUsedAt ? m.agents_last_used({ when: ago(a.lastUsedAt) }) : m.agents_never_used()
+            }
+          />
+          <span className="sub" style={{ marginLeft: 'auto' }}>
+            {m.agents_created({ when: ago(a.createdAt) })}
+          </span>
+        </div>
+        {a.staleTools && (
+          <p className="notice warning small" style={{ marginTop: 8 }}>
+            {m.agents_stale_tools()}
+          </p>
+        )}
+      </li>
+    );
+  };
 
   return (
     <>
       <PageHead title={m.agents_title()} intro={m.agents_what()} />
 
-      <Card title={m.agents_connect_title()} icon="plug">
-        <ConnectAgent />
-      </Card>
-
-      <RoutineCard />
-
+      <h2 className="ais-block" id="chats">
+        {m.ais_chat_title()} <span>{m.ais_chat_sub()}</span>
+      </h2>
       <Card
         title={m.agents_linked({ count: String(agents.length) })}
         icon="bot"
         foot={m.agents_never()}
       >
         {data.result?.ok && agents.length === 0 && <p className="mute small">{m.agents_none()}</p>}
-        <ul className="lines">
-          {agents.map((a) => {
-            const live = a.lastUsedAt ? now - new Date(a.lastUsedAt).getTime() < LIVE_MS : false;
-            return (
-              <li key={a.id}>
-                <div className="line-top">
-                  <span className="name">{a.name}</span>
-                  <span className="tag">
-                    {a.scope === 'act' ? m.agents_scope_act() : m.agents_scope_read()}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-xs"
-                    onClick={() => cut(a.id, a.name)}
-                  >
-                    {m.agents_cut()}
-                  </button>
-                </div>
-                <div className="line-top" style={{ marginTop: 4 }}>
-                  <StateDot
-                    state={live ? 'healthy' : 'idle'}
-                    live={live}
-                    text={
-                      a.lastUsedAt
-                        ? m.agents_last_used({ when: ago(a.lastUsedAt) })
-                        : m.agents_never_used()
-                    }
-                  />
-                  <span className="sub" style={{ marginLeft: 'auto' }}>
-                    {m.agents_created({ when: ago(a.createdAt) })}
-                  </span>
-                </div>
-                {a.staleTools && (
-                  <p className="notice warning small" style={{ marginTop: 8 }}>
-                    {m.agents_stale_tools()}
-                  </p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <ul className="lines">{shown.map(row)}</ul>
+        {rest.length > 0 && (
+          <details className="fold-inline">
+            <summary>{m.agents_more({ count: String(rest.length) })}</summary>
+            <ul className="lines">{rest.map(row)}</ul>
+          </details>
+        )}
       </Card>
+
+      <Card title={m.agents_connect_title()} icon="plug">
+        <ConnectAgent />
+      </Card>
+
+      <h2 className="ais-block" id="code">
+        {m.ais_code_title()} <span>{m.ais_code_sub()}</span>
+      </h2>
+      <ProjectAgent title={m.agent_title()} />
+
+      <h2 className="ais-block" id="more">
+        {m.ais_more_title()} <span>{m.ais_more_sub()}</span>
+      </h2>
+      <RoutineCard />
 
       <details className="fold">
         <summary>

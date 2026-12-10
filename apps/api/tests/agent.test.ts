@@ -229,7 +229,7 @@ describe("connecting the person's coding agent, in the console only (063, D-073)
     expect(answer).not.toContain(TOKEN);
     const kept = await (await call(t, p.cookie, '/v1/agent-accounts')).text();
     expect(JSON.parse(kept).accounts).toEqual([
-      { agent: 'claude-code', method: 'claude.ai', since: expect.any(String) },
+      { agent: 'claude-code', method: 'claude.ai', since: expect.any(String), isDefault: false },
     ]);
     expect(kept).not.toContain(TOKEN);
 

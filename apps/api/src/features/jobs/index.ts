@@ -6,7 +6,6 @@ import { withOrganization, type Client } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { hashToken, newToken } from '../../platform/secrets.js';
 import {
-  CODING_AGENTS,
   accountsCommand,
   agentLimit,
   launchCommand,
@@ -21,7 +20,7 @@ import { redact } from '../devloop/domain.js';
 import { readRun } from '../devloop/code.js';
 import { devStatus, pushChanges, startDev, target, type DevLoopDeps } from '../devloop/index.js';
 import { installSkills } from '../manifest/index.js';
-import { readyAgents } from '../devloop/shared.js';
+import { agentChoice, chooseAgent, readyAgents } from '../devloop/shared.js';
 import { verifyProject } from '../devloop/verify.js';
 import { record } from '../journal/index.js';
 import { addTokens, isStopped, readTokens, stoppedProjects } from '../minutes/index.js';
@@ -208,11 +207,15 @@ async function startAttempt(
         (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
       ),
     );
-    const agent = CODING_AGENTS.find((a) => accounts[a].connected);
+    // 111: the project's exception, else the default, else the first connected agent.
+    const agent = chooseAgent(
+      (a) => accounts[a].connected,
+      await agentChoice(deps, actor, projectId),
+    );
     if (!agent)
       return fail(
         'blocked',
-        "Aucun agent de code n'est connecté : connecte le tien une fois, depuis la page Outils.",
+        "Aucun agent de code n'est connecté : connecte le tien une fois, depuis la page Tes IA.",
       );
     // 106: the project's method is on the sandbox before the agent starts, and named in its prompt.
     const skills = await installSkills(deps as never, actor, projectId).catch(() => []);

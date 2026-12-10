@@ -1,3 +1,4 @@
+import { assistantId } from '@/features/shell/ToolMark';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApi } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
@@ -241,7 +242,8 @@ export function planBlocks(view: PlanView): { blocks: Block[]; links: Link[] } {
       id: 'ai',
       x: COL[0]!,
       y: ROW[1]!,
-      mark: { icon: 'bot' },
+      // 111: the chat's real mark when its name tells which one it is.
+      mark: assistantId(ai.service) ? { tool: assistantId(ai.service)! } : { icon: 'bot' },
       // The chat's token name is the person's own label (« chat agent »…): the block says « Ton IA ».
       name: m.path_ai(),
       kind: m.plan_kind_chat(),

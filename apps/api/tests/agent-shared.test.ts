@@ -236,7 +236,7 @@ describe('Claude Code, connected once, works on every project (100)', () => {
     });
     const okText = await ok.text();
     expect(JSON.parse(okText).accounts).toEqual([
-      { agent: 'claude-code', method: 'claude.ai', since: expect.any(String) },
+      { agent: 'claude-code', method: 'claude.ai', since: expect.any(String), isDefault: false },
     ]);
     expect(okText).not.toContain(TOKEN);
 
@@ -307,7 +307,7 @@ describe('Codex, signed in on one sandbox, works on every project (100)', () => 
     expect(disk(first).mark).toBe(true);
     const kept = await (await call(t, p.cookie, '/v1/agent-accounts')).text();
     expect(JSON.parse(kept).accounts).toEqual([
-      { agent: 'codex', method: 'ChatGPT', since: expect.any(String) },
+      { agent: 'codex', method: 'ChatGPT', since: expect.any(String), isDefault: false },
     ]);
     expect(kept).not.toContain('rt-first');
 
@@ -346,5 +346,84 @@ describe('Codex, signed in on one sandbox, works on every project (100)', () => 
     const view = await (await call(t, p.cookie, `/v1/projects/${b}/agent`)).json();
     expect(view.accounts.codex).toEqual({ connected: false, method: null });
     expect(disk(second)).toEqual({ auth: null, mark: false });
+  });
+});
+
+describe('which agent gets the tasks (111)', () => {
+  it('the exception, else the default, else the first connected, and never one forgotten', async () => {
+    const p = await person(2);
+    const disk = sandboxes();
+    const [a, b] = p.ids as [string, string];
+    // Both connected: Claude Code by its token, Codex signed in on a's sandbox.
+    await call(t, p.cookie, '/v1/agent-accounts/claude-code', {
+      method: 'POST',
+      body: { token: TOKEN },
+    });
+    disk(await serverOf(p.cookie, a)).auth = codexFile('2026-12-01T00:00:00Z');
+    await call(t, p.cookie, `/v1/projects/${a}/agent`);
+    // No choice yet: the first connected, as before.
+    expect((await handTask(p.act, a)).body.agent).toBe('claude-code');
+
+    const unknown = await call(t, p.cookie, '/v1/agent-accounts/default', {
+      method: 'PUT',
+      body: { agent: 'nobody' },
+    });
+    expect(unknown.status).toBe(400);
+    const def = await call(t, p.cookie, '/v1/agent-accounts/default', {
+      method: 'PUT',
+      body: { agent: 'codex' },
+    });
+    expect((await def.json()).accounts).toEqual([
+      expect.objectContaining({ agent: 'claude-code', isDefault: false }),
+      expect.objectContaining({ agent: 'codex', isDefault: true }),
+    ]);
+    expect((await handTask(p.act, a)).body.agent).toBe('codex');
+    expect((await handTask(p.act, b)).body.agent).toBe('codex');
+
+    // b keeps Claude Code: its exception wins over the default, a still follows the default.
+    const ex = await call(t, p.cookie, `/v1/projects/${b}/coding-agent`, {
+      method: 'PUT',
+      body: { agent: 'claude-code' },
+    });
+    expect((await ex.json()).exceptions).toEqual([
+      { projectId: b, name: expect.any(String), agent: 'claude-code' },
+    ]);
+    expect((await handTask(p.act, b)).body.agent).toBe('claude-code');
+    expect((await handTask(p.act, a)).body.agent).toBe('codex');
+    const listed = await (await call(t, p.cookie, '/v1/agent-accounts')).json();
+    expect(listed.exceptions).toHaveLength(1);
+
+    // Claude Code forgotten: b's exception is passed over, the default works, nothing blocks.
+    await call(t, p.cookie, '/v1/agent-accounts/claude-code', { method: 'DELETE' });
+    expect((await handTask(p.act, b)).body.agent).toBe('codex');
+
+    // Back to the default, and an agent's token can neither choose nor name one.
+    await call(t, p.cookie, `/v1/projects/${b}/coding-agent`, {
+      method: 'PUT',
+      body: { agent: null },
+    });
+    expect((await (await call(t, p.cookie, '/v1/agent-accounts')).json()).exceptions).toEqual([]);
+    const headers = { authorization: `Bearer ${p.act}`, 'content-type': 'application/json' };
+    for (const [path, agent] of [
+      ['/v1/agent-accounts/default', 'codex'],
+      [`/v1/projects/${a}/coding-agent`, 'codex'],
+    ] as const) {
+      const r = await t.app.request(path, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ agent }),
+      });
+      expect([401, 403]).toContain(r.status);
+    }
+  });
+
+  it('refuses to make an agent the default before it is connected', async () => {
+    const p = await person(1);
+    const r = await call(t, p.cookie, '/v1/agent-accounts/default', {
+      method: 'PUT',
+      body: { agent: 'codex' },
+    });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.code).toBe('agent.not_connected');
   });
 });
