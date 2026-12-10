@@ -2167,12 +2167,6 @@ select.rule-number { width: auto; text-align: left; }
 .connect-agent .how li > :not(:first-child) { grid-column: 2; }
 .connect-go { justify-self: start; width: fit-content; margin: 10px 0 4px; }
 .connect-else { display: block; margin-top: 8px; }
-.official-mcp { border: 1px solid var(--hairline); background: var(--paper); padding: 14px 16px; margin-bottom: 14px; }
-.official-mcp h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
-.official-mcp ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0; border-top: 1px solid var(--hairline); }
-.official-mcp li { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--hairline); font-size: 13.5px; }
-.official-mcp li span { flex: 1; }
-.official-mcp p { margin: 10px 0 0; }
 
 /* 098: a project's versions as pictures; the one chosen shown large, with going back to it. */
 .versions { margin-bottom: 28px; }

@@ -27,8 +27,8 @@ const NAMES: Record<Agent, () => string> = {
  * The person's coding agent (063, D-106): Claude Code or Codex, signed in by the person themself
  * at its maker, once for every project. Pono opens the agent's own sign-in on a sandbox and passes
  * the code it gives back, or takes a token made with `claude setup-token`; it keeps the sign-in
- * sealed and puts it in a sandbox only for the work. Without a project (Connections), only what
- * needs no sandbox: the shared state, a pasted token, disconnecting everywhere.
+ * sealed and puts it in a sandbox only for the work. Without a project (109), Pono picks one of the
+ * person's sandboxes itself, wakes it if needed, and opens the sign-in there.
  */
 export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
   const shared = useApi<{ accounts: Shared[] }>('/v1/agent-accounts');
@@ -39,9 +39,12 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // The sandbox the sign-in runs on: this project's, or the one Pono picked (109).
+  const [via, setVia] = useState<string | null>(projectId ?? null);
   if (!shared.result || (projectId && !here.result)) return null;
   const kept = shared.result.ok ? shared.result.data.accounts : [];
   const awake = Boolean(projectId && here.result?.ok);
+  const canStart = awake || !projectId;
   if (projectId && here.result && !here.result.ok) {
     const c = here.result.error.code;
     if (c !== 'dev.server_asleep' && c !== 'dev.no_server') return null;
@@ -57,12 +60,15 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
     setNote(null);
     setCode('');
     setPasting(false);
-    const result = await api<Login>(`/v1/projects/${projectId}/agent/login`, {
-      method: 'POST',
-      body: { agent, mode },
-    });
+    if (!projectId) setNote(m.agent_waking());
+    const result = await api<Login & { projectId?: string }>(
+      projectId ? `/v1/projects/${projectId}/agent/login` : '/v1/agent-accounts/login',
+      { method: 'POST', body: { agent, mode } },
+    );
     setBusy(false);
     if (!result.ok) return setNote(label('error', result.error.code));
+    setNote(null);
+    setVia(result.data.projectId ?? projectId ?? null);
     setLogin(result.data);
   };
 
@@ -70,7 +76,7 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
     setBusy(true);
     setNote(null);
     const result = await api<{ accounts: Accounts; failure: string | null }>(
-      `/v1/projects/${projectId}/agent/code`,
+      `/v1/projects/${via}/agent/code`,
       { method: 'POST', body: { code } },
     );
     setBusy(false);
@@ -88,7 +94,7 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
 
   const check = async () => {
     setBusy(true);
-    const result = await api<{ accounts: Accounts }>(`/v1/projects/${projectId}/agent`);
+    const result = await api<{ accounts: Accounts }>(`/v1/projects/${via}/agent`);
     setBusy(false);
     if (!result.ok) return setNote(label('error', result.error.code));
     if (login && result.data.accounts[login.agent].connected) {
@@ -161,9 +167,7 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
                       ? agent === 'codex'
                         ? m.agent_asleep_codex()
                         : m.agent_asleep_claude()
-                      : agent === 'codex'
-                        ? m.agent_from_project_codex()
-                        : m.agent_from_project_claude()}
+                      : m.agent_anywhere_hint()}
                   </p>
                 )}
               </div>
@@ -179,7 +183,7 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
                   </button>
                 ) : agent === 'claude-code' ? (
                   <>
-                    {awake && (
+                    {canStart && (
                       <button
                         type="button"
                         className="btn btn-primary btn-xs"
@@ -191,7 +195,7 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
                     )}
                     <button
                       type="button"
-                      className={`btn btn-xs ${awake ? 'btn-ghost' : 'btn-primary'}`}
+                      className={`btn btn-xs ${canStart ? 'btn-ghost' : 'btn-primary'}`}
                       disabled={busy}
                       aria-expanded={pasting}
                       onClick={() => {
@@ -201,7 +205,7 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
                     >
                       {m.agent_have_token()}
                     </button>
-                    {awake && (
+                    {canStart && (
                       <button
                         type="button"
                         className="btn btn-ghost btn-xs"
@@ -213,7 +217,7 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
                     )}
                   </>
                 ) : (
-                  awake && (
+                  canStart && (
                     <button
                       type="button"
                       className="btn btn-primary btn-xs"

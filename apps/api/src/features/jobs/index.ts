@@ -212,7 +212,7 @@ async function startAttempt(
     if (!agent)
       return fail(
         'blocked',
-        "Aucun agent de code n'est connecté : connecte le tien une fois, depuis l'onglet Sandbox d'un projet.",
+        "Aucun agent de code n'est connecté : connecte le tien une fois, depuis la page Outils.",
       );
     // 106: the project's method is on the sandbox before the agent starts, and named in its prompt.
     const skills = await installSkills(deps as never, actor, projectId).catch(() => []);

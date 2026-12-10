@@ -343,7 +343,22 @@ export async function todo(
     ).rows;
     const text = (v: unknown) => (typeof v === 'string' ? v : null);
     const num = (v: unknown) => (typeof v === 'number' ? v : null);
-    for (const q of quotas)
+    // 109: a database meter is read per database of the whole account; only those of a Pono
+    // project are the person's business here (the usage page still shows them all).
+    const ours = new Set(
+      (
+        await client.query<{ name: string; database_ref: string | null }>(
+          'SELECT name, database_ref FROM projects',
+        )
+      ).rows.flatMap((p) => [p.name, p.database_ref ?? ''].map((n) => n.toLowerCase())),
+    );
+    const concerns = (q: { detail: Record<string, unknown> }) => {
+      const meter = text(q.detail.meter) ?? '';
+      if (!meter.startsWith('database.')) return true;
+      const subject = (text(q.detail.subject) ?? '').toLowerCase();
+      return subject !== '' && ours.has(subject);
+    };
+    for (const q of quotas.filter(concerns))
       items.push({
         kind: 'quota_warning',
         projectId: null,

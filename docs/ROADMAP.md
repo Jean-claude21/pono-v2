@@ -283,3 +283,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 105  | Pono suit le flux du projet : staging d'abord, la CI attendue   | fait (D-110) |
 | 106  | La méthode Kete en skills, posées à chaque travail d'agent      | fait (D-111) |
 | 108  | Tous les outils en bas de Connexions, reliés une fois           | fait (D-112) |
+| 109  | Bureau limité à tes projets, agent connecté de partout          | fait (D-113) |

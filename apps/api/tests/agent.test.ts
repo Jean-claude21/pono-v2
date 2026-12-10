@@ -160,16 +160,18 @@ async function project() {
   const { id } = await (
     await call(t, cookie, '/v1/projects', { method: 'POST', body: { repository: fullName } })
   ).json();
-  await call(t, cookie, `/v1/projects/${id}/server`, {
-    method: 'POST',
-    body: { agent: 'claude-code' },
-  });
+  const { server } = await (
+    await call(t, cookie, `/v1/projects/${id}/server`, {
+      method: 'POST',
+      body: { agent: 'claude-code' },
+    })
+  ).json();
   const act = (
     await (
       await call(t, cookie, '/v1/agents', { method: 'POST', body: { name: 'chat', scope: 'act' } })
     ).json()
   ).token as string;
-  return { cookie, id: id as string, act };
+  return { cookie, id: id as string, act, serverId: server.id as string };
 }
 
 describe("connecting the person's coding agent, in the console only (063, D-073)", () => {
@@ -249,6 +251,37 @@ describe("connecting the person's coding agent, in the console only (063, D-073)
       body: { agent: 'codex' },
     });
     expect(await res.json()).toMatchObject({ code: 'ABCD-12345', needsCode: false });
+  });
+
+  it('signs in from anywhere: Pono picks a sandbox and wakes it (109)', async () => {
+    const lonely = await signIn(t, `n${randomUUID().slice(0, 8)}`);
+    const none = await call(t, lonely, '/v1/agent-accounts/login', {
+      method: 'POST',
+      body: { agent: 'codex' },
+    });
+    expect(none.status).toBe(409);
+    expect((await none.json()).error.code).toBe('agent.no_sandbox');
+
+    const p = await project();
+    await call(t, p.cookie, `/v1/servers/${p.serverId}/sleep`, { method: 'POST' });
+    t.world.shell = (command) =>
+      command.includes('codex login --device-auth')
+        ? { exitCode: 0, stdout: CODEX_LOGIN, stderr: '' }
+        : { exitCode: 0, stdout: '', stderr: '' };
+    const res = await call(t, p.cookie, '/v1/agent-accounts/login', {
+      method: 'POST',
+      body: { agent: 'codex' },
+    });
+    expect(await res.json()).toMatchObject({ code: 'ABCD-12345', projectId: p.id });
+    const after = JSON.stringify(await (await call(t, p.cookie, `/v1/projects/${p.id}`)).json());
+    expect(after).toContain('server.woken');
+
+    const fromChat = await t.app.request('/v1/agent-accounts/login', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${p.act}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ agent: 'codex' }),
+    });
+    expect(fromChat.status).toBe(401);
   });
 
   it('never lets an agent connect itself through Pono', async () => {

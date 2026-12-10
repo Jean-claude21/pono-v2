@@ -1700,8 +1700,6 @@
   "all_tools_link": "Link",
   "all_tools_url_example": "https://server-address/mcp",
   "all_tools_address_hint": "Pono knows no official MCP server for {name}. If you have one (your own or a third party’s), paste its address. Otherwise keep just the name: the AI will know you use it.",
-  "outside_official": "Official servers, one click",
-  "outside_official_hint": "You sign in at the provider and accept: no key to copy. For any other server, its address below.",
   "outside_connect": "Connect",
   "connections_mcp_linked": "Linked through its MCP server",
   "connections_mcp_key_also": "Your agent and your chats use it. For Pono itself to publish or read the meters, add a key too.",
@@ -2101,8 +2099,6 @@
   "agent_token_save": "Save",
   "agent_asleep_codex": "For Codex, wake the sandbox: you sign in on OpenAI's page.",
   "agent_asleep_claude": "Wake the sandbox to sign in on Anthropic's page, or paste a token.",
-  "agent_from_project_codex": "For Codex, sign in from a project's Sandbox tab: you sign in on OpenAI's page.",
-  "agent_from_project_claude": "Paste a token, or sign in on Anthropic's page from a project's Sandbox tab.",
   "privacy_title": "Privacy",
   "privacy_updated": "Updated on 10 December 2026.",
   "privacy_intro": "What Pono keeps about you, why, and who it trusts it to. This page describes what Pono really does today.",
@@ -2134,5 +2130,13 @@
   "releases_step_placeholder": "staging",
   "releases_step_save": "Save",
   "releases_step_direct": "None: dev goes straight to production.",
-  "releases_step_now": "dev → {branch} → {production}. Once {branch} is updated, Pono proposes the next step to production; the rule decides at each step."
+  "releases_step_now": "dev → {branch} → {production}. Once {branch} is updated, Pono proposes the next step to production; the rule decides at each step.",
+  "action_tool_dropped": "Tool removed everywhere",
+  "action_agent_shared": "Coding agent linked for every project",
+  "action_agent_forgotten": "Coding agent forgotten",
+  "action_release_branch_changed": "Branch before production changed",
+  "agent_waking": "Pono is waking one of your sandboxes for the sign-in, about a minute…",
+  "agent_anywhere_hint": "Pono wakes one of your sandboxes for the sign-in, then your agent works on all your projects.",
+  "error_agent_no_sandbox": "No project has a sandbox yet: create a project first, or paste a Claude token.",
+  "outside_official_link": "Official servers (GitHub, Linear, Canva…) link in one click in « All tools » below. Here, any other server, by its address."
 }
