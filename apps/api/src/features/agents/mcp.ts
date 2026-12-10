@@ -13,7 +13,6 @@ import {
   createSkill,
   createTemplate,
   proposeSharing,
-  renderSkillFile,
   skillInput,
   templateGallery,
   type Catalog,
