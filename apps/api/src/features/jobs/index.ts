@@ -7,6 +7,7 @@ import { AppError } from '../../platform/errors.js';
 import { hashToken, newToken } from '../../platform/secrets.js';
 import {
   accountsCommand,
+  envFor,
   agentLimit,
   launchCommand,
   launchPrompt,
@@ -262,7 +263,7 @@ async function startAttempt(
         env: {
           PONO_GATEWAY_URL: `${deps.publicUrl}/mcp`,
           PONO_WORK_TOKEN: job.work,
-          ...(agent === 'claude-code' ? signIn : {}),
+          ...envFor(agent, signIn),
         },
       }),
       { timeoutMs: 30_000 },

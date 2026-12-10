@@ -409,6 +409,8 @@ const tables: Record<string, Record<string, () => string>> = {
     'agent.no_login': m.error_agent_no_login,
     'agent.not_connected': m.error_agent_not_connected,
     'agent.no_sandbox': m.error_agent_no_sandbox,
+    'agent.bad_token': m.error_agent_bad_token,
+    'agent.bad_key': m.error_agent_bad_key,
   },
 };
 

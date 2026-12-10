@@ -41,6 +41,8 @@ describe("the person's coding agent, read from the server (063)", () => {
     expect(readAccounts(CLAUDE_OUT)).toEqual({
       'claude-code': { connected: true, method: 'claude.ai' },
       codex: { connected: false, method: null },
+      'gemini-cli': { connected: false, method: null },
+      'copilot-cli': { connected: false, method: null },
     });
     expect(
       readAccounts(
@@ -49,6 +51,8 @@ describe("the person's coding agent, read from the server (063)", () => {
     ).toEqual({
       'claude-code': { connected: false, method: null },
       codex: { connected: true, method: 'ChatGPT' },
+      'gemini-cli': { connected: false, method: null },
+      'copilot-cli': { connected: false, method: null },
     });
     // What Codex 0.172 printed on a real server: the key's end never goes further.
     const withKey = readAccounts(
@@ -59,6 +63,8 @@ describe("the person's coding agent, read from the server (063)", () => {
     expect(readAccounts('')).toEqual({
       'claude-code': { connected: false, method: null },
       codex: { connected: false, method: null },
+      'gemini-cli': { connected: false, method: null },
+      'copilot-cli': { connected: false, method: null },
     });
   });
 

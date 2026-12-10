@@ -2338,3 +2338,19 @@ select.rule-number { width: auto; text-align: left; }
   .item:has(> .agent-who) > .row { justify-content: flex-start; padding-left: 34px; flex-wrap: wrap; }
 }
 .agent-exceptions > .btn { justify-self: start; }
+
+/* 112 · Tes chats: one row per chat, its mark, its state, its one gesture. */
+.chat-rows { list-style: none; margin: 0; padding: 0; }
+.chat-rows > li { border-top: 1px solid var(--hairline); }
+.chat-rows > li:first-child { border-top: 0; }
+.chat-row { display: grid; grid-template-columns: 22px 150px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 0; }
+.chat-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; color: var(--ink); }
+.chat-mark svg, .chat-mark .tool-mark { width: 20px !important; height: 20px !important; }
+.chat-others { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chat-others svg, .chat-others .tool-mark { width: 14px !important; height: 14px !important; }
+.chat-rows .connect-agent { padding: 0 0 14px 34px; }
+@media (max-width: 760px) {
+  .chat-row { grid-template-columns: 22px minmax(0, 1fr); }
+  .chat-row > :nth-child(n + 3) { grid-column: 2; justify-self: start; }
+  .chat-rows .connect-agent { padding-left: 0; }
+}

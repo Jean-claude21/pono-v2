@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { Card, Icon, PageHead, StateDot } from '@/features/shell/ui';
-import { ConnectAgent } from '@/features/start/Start';
+import { ClientMark, ConnectAgent, type Client } from '@/features/start/Start';
 import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { assistantId, ToolMark } from '@/features/shell/ToolMark';
 import { RoutineCard } from '@/features/tasks/Tasks';
@@ -36,6 +36,86 @@ function AssistantMark({ name }: Readonly<{ name: string }>) {
     <span className="tool-mark tool-generic" aria-hidden="true">
       <Icon name="bot" />
     </span>
+  );
+}
+
+/** 112: the chats, one row each as in the validated mockup; the others share the last row. */
+const CHAT_ROWS: readonly { id: Client; name: string; mark: string }[] = [
+  { id: 'claude', name: 'Claude', mark: 'claude' },
+  { id: 'chatgpt', name: 'ChatGPT', mark: 'chatgpt' },
+  { id: 'copilot-cli', name: 'Copilot CLI', mark: 'copilot' },
+];
+const OTHERS: readonly Client[] = ['cursor', 'vscode', 'claude-code', 'codex', 'other'];
+
+/**
+ * Who talks to Pono (111, 112): a row per chat with its mark, whether it is linked and when it last
+ * acted, and its one gesture. The row opens the steps for that chat, right under it.
+ */
+function ChatRows({ agents }: Readonly<{ agents: AgentView[] }>) {
+  const [open, setOpen] = useState<Client | null>(null);
+  const last = (mark: string) =>
+    agents
+      .filter((a) => assistantId(a.name) === mark)
+      .sort((x, y) => Date.parse(y.lastUsedAt ?? '0') - Date.parse(x.lastUsedAt ?? '0'))[0];
+  const toggle = (id: Client) => setOpen(open === id ? null : id);
+  return (
+    <ul className="chat-rows">
+      {CHAT_ROWS.map((row) => {
+        const a = last(row.mark);
+        return (
+          <li key={row.id}>
+            <div className="chat-row">
+              <span className="chat-mark">
+                <ClientMark id={row.id} />
+              </span>
+              <b>{row.name}</b>
+              <StateDot
+                state={a ? 'healthy' : 'idle'}
+                text={
+                  a
+                    ? a.lastUsedAt
+                      ? m.chat_linked_last({ when: ago(a.lastUsedAt) })
+                      : m.chat_linked()
+                    : m.chat_not_linked()
+                }
+              />
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                aria-expanded={open === row.id}
+                onClick={() => toggle(row.id)}
+              >
+                {a ? m.chat_link_again() : m.chat_link({ name: row.name })}
+              </button>
+            </div>
+            {open === row.id && <ConnectAgent initial={row.id} only={[row.id]} />}
+          </li>
+        );
+      })}
+      <li>
+        <div className="chat-row">
+          <span className="chat-mark">
+            <Icon name="plug" />
+          </span>
+          <b>{m.chat_other()}</b>
+          <span className="chat-others small mute">
+            {OTHERS.filter((o) => o !== 'other').map((o) => (
+              <ClientMark key={o} id={o} />
+            ))}
+            {m.chat_other_hint()}
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            aria-expanded={open === 'other'}
+            onClick={() => toggle('other')}
+          >
+            {m.chat_give_access()}
+          </button>
+        </div>
+        {open === 'other' && <ConnectAgent initial="cursor" only={OTHERS} />}
+      </li>
+    </ul>
   );
 }
 
@@ -173,6 +253,10 @@ function Agents() {
       <h2 className="ais-block" id="chats">
         {m.ais_chat_title()} <span>{m.ais_chat_sub()}</span>
       </h2>
+      <Card title={m.agents_connect_title()} icon="plug">
+        <ChatRows agents={agents} />
+      </Card>
+
       <Card
         title={m.agents_linked({ count: String(agents.length) })}
         icon="bot"
@@ -186,10 +270,6 @@ function Agents() {
             <ul className="lines">{rest.map(row)}</ul>
           </details>
         )}
-      </Card>
-
-      <Card title={m.agents_connect_title()} icon="plug">
-        <ConnectAgent />
       </Card>
 
       <h2 className="ais-block" id="code">

@@ -9,8 +9,46 @@ import { q, workdir } from './domain.js';
  * only for the work. Pure shell builders and readers: the application runs them on the server.
  */
 
-export const CODING_AGENTS = ['claude-code', 'codex'] as const;
+export const CODING_AGENTS = ['claude-code', 'codex', 'gemini-cli', 'copilot-cli'] as const;
 export type CodingAgent = (typeof CODING_AGENTS)[number];
+
+/**
+ * 112: the agents that sign in with a key the person pastes once, never on the sandbox's disk: the
+ * variable each one reads it from, and the shape a key must have.
+ */
+export const KEY_AGENTS = {
+  'claude-code': { env: 'CLAUDE_CODE_OAUTH_TOKEN', shape: /^sk-ant-oat01-[A-Za-z0-9_-]{20,}$/ },
+  'gemini-cli': { env: 'GEMINI_API_KEY', shape: /^AIza[A-Za-z0-9_-]{30,45}$/ },
+  // A fine-grained token with the « Copilot Requests » permission (classic tokens are refused).
+  'copilot-cli': { env: 'COPILOT_GITHUB_TOKEN', shape: /^github_pat_[A-Za-z0-9_]{30,255}$/ },
+} as const satisfies Partial<Record<CodingAgent, { env: string; shape: RegExp }>>;
+export type KeyAgent = keyof typeof KEY_AGENTS;
+export const isKeyAgent = (agent: string): agent is KeyAgent => agent in KEY_AGENTS;
+
+/** The part of the shared sign-ins one agent runs with: its own variable only. */
+export const envFor = (agent: CodingAgent, env: Record<string, string>): Record<string, string> => {
+  const name = isKeyAgent(agent) ? KEY_AGENTS[agent].env : null;
+  return name && env[name] ? { [name]: env[name] } : {};
+};
+
+/** 112: the agents Pono installs on a sandbox the first time they work there. */
+const INSTALL: Partial<Record<CodingAgent, string>> = {
+  'gemini-cli':
+    'command -v gemini >/dev/null 2>&1 || npm install -g --prefix "$HOME/.local" @google/gemini-cli >/dev/null 2>&1',
+  'copilot-cli':
+    'command -v copilot >/dev/null 2>&1 || npm install -g --prefix "$HOME/.local" @github/copilot >/dev/null 2>&1',
+};
+
+/** How each agent works alone on a prompt file, with every permission granted inside the sandbox. */
+function runLine(agent: CodingAgent, prompt: string, extra = ''): string {
+  const install = INSTALL[agent] ? `${INSTALL[agent]}; ` : '';
+  if (agent === 'claude-code')
+    return `${CLEAN} claude -p "$(cat ${prompt})" --dangerously-skip-permissions${extra}`;
+  if (agent === 'codex')
+    return `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat ${prompt})"`;
+  if (agent === 'gemini-cli') return `${install}${CLEAN} gemini --yolo -p "$(cat ${prompt})"`;
+  return `${install}${CLEAN} copilot --yolo --no-color -p "$(cat ${prompt})"`;
+}
 
 /** Claude Code signs in with a subscription or an API account (Console); Codex with ChatGPT. */
 export type LoginMode = 'subscription' | 'console';
@@ -96,7 +134,11 @@ export const plain = (text: string): string => {
 export const CLAUDE_TOKEN = /sk-ant-oat01-[A-Za-z0-9_-]{20,}/;
 const CLAUDE_TOKENS = new RegExp(CLAUDE_TOKEN.source, 'g');
 /** A text that may hold a token, with every token hidden: what can reach a person or a log. */
-export const hideTokens = (text: string): string => text.replace(CLAUDE_TOKENS, 'sk-ant-…');
+export const hideTokens = (text: string): string =>
+  text
+    .replace(CLAUDE_TOKENS, 'sk-ant-…')
+    .replace(/AIza[A-Za-z0-9_-]{30,45}/g, 'AIza…')
+    .replace(/github_pat_[A-Za-z0-9_]{30,255}/g, 'github_pat_…');
 
 /** A terminal link (OSC 8) carries the whole address, where the screen shows it wrapped. */
 // eslint-disable-next-line no-control-regex
@@ -141,7 +183,9 @@ export function readAccounts(stdout: string): AgentAccounts {
         method: /chatgpt/i.test(line) ? 'ChatGPT' : /api key/i.test(line) ? 'API key' : null,
       }
     : { connected: false, method: null };
-  return { 'claude-code': claude, codex };
+  // 112: Gemini CLI and Copilot CLI only ever run with the key Pono keeps, never a sandbox's own.
+  const none = { connected: false, method: null };
+  return { 'claude-code': claude, codex, 'gemini-cli': none, 'copilot-cli': { ...none } };
 }
 
 /**
@@ -289,9 +333,10 @@ export function markCodexCommand(): string {
 }
 
 export function logoutCommand(agent: CodingAgent): string {
-  return agent === 'claude-code'
-    ? `claude auth logout >/dev/null 2>&1; ${accountsCommand()}`
-    : `codex logout >/dev/null 2>&1; ${accountsCommand()}`;
+  if (agent === 'claude-code') return `claude auth logout >/dev/null 2>&1; ${accountsCommand()}`;
+  if (agent === 'codex') return `codex logout >/dev/null 2>&1; ${accountsCommand()}`;
+  // 112: nothing of Gemini CLI's or Copilot CLI's sign-in is left on a sandbox.
+  return accountsCommand();
 }
 
 /** What the agent is told around the person's task: Pono's way of working on a project. */
@@ -328,10 +373,7 @@ export function taskCommand(
   const vars = Object.entries(env)
     .map(([k, v]) => `${k}=${q(v)} `)
     .join('');
-  const run =
-    agent === 'claude-code'
-      ? `${CLEAN} claude -p "$(cat "$PONO_TASK")" --dangerously-skip-permissions`
-      : `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat "$PONO_TASK")"`;
+  const run = runLine(agent, '"$PONO_TASK"');
   return [
     `cd "${workdir(repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }`,
     'mkdir -p .pono/jobs',
@@ -366,11 +408,12 @@ export function launchCommand(input: {
     ([path, content]) =>
       `printf %s ${q(Buffer.from(content).toString('base64'))} | base64 -d > ${q(path)}`,
   );
-  const run =
-    input.agent === 'claude-code'
-      ? // stream-json: each step on its own line, so the live view (073) can follow the agent.
-        `${CLEAN} claude -p "$(cat .pono/prompt.md)" --dangerously-skip-permissions --output-format stream-json --verbose${mcp}`
-      : `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat .pono/prompt.md)"`;
+  // stream-json: Claude Code's steps on their own lines, so the live view (073) follows them.
+  const run = runLine(
+    input.agent,
+    '.pono/prompt.md',
+    ` --output-format stream-json --verbose${mcp}`,
+  );
   const callBack = [
     'E=$?',
     'R=$(base64 -w0 .pono/report.json 2>/dev/null || true)',

@@ -5,7 +5,7 @@ import { Card } from '@/features/shell/ui';
 import { ToolMark } from '@/features/shell/ToolMark';
 import * as m from '@/paraglide/messages.js';
 
-type Agent = 'claude-code' | 'codex';
+type Agent = 'claude-code' | 'codex' | 'gemini-cli' | 'copilot-cli';
 type Accounts = Record<Agent, { connected: boolean; method: string | null; shared?: boolean }>;
 interface Shared {
   agent: Agent;
@@ -28,6 +28,29 @@ interface Login {
 const NAMES: Record<Agent, () => string> = {
   'claude-code': m.agent_claude_code,
   codex: m.agent_codex,
+  'gemini-cli': m.agent_gemini_cli,
+  'copilot-cli': m.agent_copilot_cli,
+};
+
+/**
+ * 112: the agents offered to connect. Gemini CLI and Copilot CLI join once a real key has run a
+ * task on a real sandbox; until then only someone who already kept one sees it.
+ */
+const READY: ReadonlySet<Agent> = new Set(['claude-code', 'codex']);
+
+/** The key each agent takes when pasted: how it starts, and the help that says where to get it. */
+const KEYS: Partial<Record<Agent, { prefix: string; help: () => string; hint: () => string }>> = {
+  'claude-code': {
+    prefix: 'sk-ant-oat01-',
+    help: m.agent_token_help,
+    hint: m.agent_token_placeholder,
+  },
+  'gemini-cli': { prefix: 'AIza', help: m.agent_key_gemini_help, hint: m.agent_key_gemini_hint },
+  'copilot-cli': {
+    prefix: 'github_pat_',
+    help: m.agent_key_copilot_help,
+    hint: m.agent_key_copilot_hint,
+  },
 };
 
 /**
@@ -45,7 +68,7 @@ export function ProjectAgent({
   const here = useApi<{ accounts: Accounts }>(projectId ? `/v1/projects/${projectId}/agent` : null);
   const [login, setLogin] = useState<Login | null>(null);
   const [code, setCode] = useState('');
-  const [pasting, setPasting] = useState(false);
+  const [pasting, setPasting] = useState<Agent | null>(null);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -72,7 +95,7 @@ export function ProjectAgent({
     setBusy(true);
     setNote(null);
     setCode('');
-    setPasting(false);
+    setPasting(null);
     if (!projectId) setNote(m.agent_waking());
     const result = await api<Login & { projectId?: string }>(
       projectId ? `/v1/projects/${projectId}/agent/login` : '/v1/agent-accounts/login',
@@ -120,14 +143,15 @@ export function ProjectAgent({
   const saveToken = async () => {
     setBusy(true);
     setNote(null);
-    const result = await api('/v1/agent-accounts/claude-code', {
+    if (!pasting) return;
+    const result = await api(`/v1/agent-accounts/${pasting}`, {
       method: 'POST',
       body: { token },
     });
     setBusy(false);
     if (!result.ok) return setNote(label('error', result.error.code));
     setToken('');
-    setPasting(false);
+    setPasting(null);
     setNote(m.agent_done());
     reload();
   };
@@ -165,94 +189,109 @@ export function ProjectAgent({
     <Card title={title ?? m.agent_title()} icon="bot">
       <p className="small soft mt-md">{m.agent_help()}</p>
       <div className="mt-md">
-        {(Object.keys(NAMES) as Agent[]).map((agent) => {
-          const s = status(agent);
-          return (
-            <div className="item" key={agent}>
-              <div className="agent-who">
-                <ToolMark name={agent} size={22} />
-                <div>
-                  <h4>
-                    {NAMES[agent]()}
-                    {s.shared && byDefault === agent && (
-                      <span className="tag">{m.agent_default_tag()}</span>
-                    )}
-                  </h4>
-                  <p className="small mute">
-                    <span className={`state state-${s.on ? 'healthy' : 'idle'}`}>{s.text}</span>
-                  </p>
-                  {!s.on && !awake && (
-                    <p className="small mute mt-sm">
-                      {projectId
-                        ? agent === 'codex'
-                          ? m.agent_asleep_codex()
-                          : m.agent_asleep_claude()
-                        : m.agent_anywhere_hint()}
+        {(Object.keys(NAMES) as Agent[])
+          .filter((agent) => READY.has(agent) || kept.some((k) => k.agent === agent))
+          .map((agent) => {
+            const s = status(agent);
+            return (
+              <div className="item" key={agent}>
+                <div className="agent-who">
+                  <ToolMark name={agent} size={22} />
+                  <div>
+                    <h4>
+                      {NAMES[agent]()}
+                      {s.shared && byDefault === agent && (
+                        <span className="tag">{m.agent_default_tag()}</span>
+                      )}
+                    </h4>
+                    <p className="small mute">
+                      <span className={`state state-${s.on ? 'healthy' : 'idle'}`}>{s.text}</span>
                     </p>
-                  )}
+                    {!s.on && !awake && (
+                      <p className="small mute mt-sm">
+                        {projectId
+                          ? agent === 'codex'
+                            ? m.agent_asleep_codex()
+                            : m.agent_asleep_claude()
+                          : m.agent_anywhere_hint()}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div className="row">
-                {s.on ? (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs"
-                    disabled={busy}
-                    onClick={() => disconnect(agent, s.shared)}
-                  >
-                    {s.shared ? m.agent_forget() : m.agent_disconnect()}
-                  </button>
-                ) : agent === 'claude-code' ? (
-                  <>
-                    {canStart && (
+                <div className="row">
+                  {s.on ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      disabled={busy}
+                      onClick={() => disconnect(agent, s.shared)}
+                    >
+                      {s.shared ? m.agent_forget() : m.agent_disconnect()}
+                    </button>
+                  ) : agent === 'claude-code' ? (
+                    <>
+                      {canStart && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-xs"
+                          disabled={busy}
+                          onClick={() => start(agent, 'subscription')}
+                        >
+                          {m.agent_with_subscription()}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={`btn btn-xs ${canStart ? 'btn-ghost' : 'btn-primary'}`}
+                        disabled={busy}
+                        aria-expanded={pasting === agent}
+                        onClick={() => {
+                          setLogin(null);
+                          setPasting(pasting === agent ? null : agent);
+                        }}
+                      >
+                        {m.agent_have_token()}
+                      </button>
+                      {canStart && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
+                          disabled={busy}
+                          onClick={() => start(agent, 'console')}
+                        >
+                          {m.agent_with_api()}
+                        </button>
+                      )}
+                    </>
+                  ) : agent === 'codex' ? (
+                    canStart && (
                       <button
                         type="button"
                         className="btn btn-primary btn-xs"
                         disabled={busy}
                         onClick={() => start(agent, 'subscription')}
                       >
-                        {m.agent_with_subscription()}
+                        {m.agent_with_chatgpt()}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className={`btn btn-xs ${canStart ? 'btn-ghost' : 'btn-primary'}`}
-                      disabled={busy}
-                      aria-expanded={pasting}
-                      onClick={() => {
-                        setLogin(null);
-                        setPasting(!pasting);
-                      }}
-                    >
-                      {m.agent_have_token()}
-                    </button>
-                    {canStart && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-xs"
-                        disabled={busy}
-                        onClick={() => start(agent, 'console')}
-                      >
-                        {m.agent_with_api()}
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  canStart && (
+                    )
+                  ) : (
                     <button
                       type="button"
                       className="btn btn-primary btn-xs"
                       disabled={busy}
-                      onClick={() => start(agent, 'subscription')}
+                      aria-expanded={pasting === agent}
+                      onClick={() => {
+                        setLogin(null);
+                        setPasting(pasting === agent ? null : agent);
+                      }}
                     >
-                      {m.agent_with_chatgpt()}
+                      {m.agent_paste_key()}
                     </button>
-                  )
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
       </div>
       {pasting && (
         <form
@@ -262,21 +301,21 @@ export function ProjectAgent({
             void saveToken();
           }}
         >
-          <p>{m.agent_token_help()}</p>
+          <p>{KEYS[pasting]?.help()}</p>
           <div className="row mt-sm">
             <input
               type="password"
               autoComplete="off"
               spellCheck={false}
-              aria-label={m.agent_have_token()}
+              aria-label={m.agent_paste_key()}
               value={token}
-              placeholder={m.agent_token_placeholder()}
+              placeholder={KEYS[pasting]?.hint()}
               onChange={(e) => setToken(e.target.value)}
             />
             <button
               type="submit"
               className="btn btn-primary btn-xs"
-              disabled={busy || !token.trim().startsWith('sk-ant-oat01-')}
+              disabled={busy || !token.trim().startsWith(KEYS[pasting]?.prefix ?? '\u0000')}
             >
               {m.agent_token_save()}
             </button>

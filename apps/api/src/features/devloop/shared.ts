@@ -5,6 +5,8 @@ import { record } from '../journal/index.js';
 import {
   CLAUDE_TOKEN,
   CODING_AGENTS,
+  KEY_AGENTS,
+  type KeyAgent,
   codexSignIn,
   installCodexCommand,
   markCodexCommand,
@@ -142,6 +144,37 @@ export async function pasteClaudeToken(
   return sharedAccounts(deps, actor);
 }
 
+/** 112: how each pasted key reads for the person (« clé API », « jeton GitHub »). */
+const KEY_METHOD: Record<Exclude<KeyAgent, 'claude-code'>, string> = {
+  'gemini-cli': 'Gemini API',
+  'copilot-cli': 'GitHub',
+};
+
+/**
+ * A key pasted once for Gemini CLI (a Gemini API key) or Copilot CLI (a fine-grained GitHub token
+ * with the « Copilot Requests » permission), 112. Kept sealed; put in the agent's environment only
+ * for the work, like Claude Code's token.
+ */
+export async function pasteAgentKey(
+  deps: DevLoopDeps,
+  actor: Actor,
+  agent: Exclude<KeyAgent, 'claude-code'>,
+  key: string,
+): Promise<SharedAccount[]> {
+  consoleOnly(actor);
+  const pasted = key.trim();
+  if (!KEY_AGENTS[agent].shape.test(pasted))
+    throw new AppError(
+      'agent.bad_key',
+      400,
+      agent === 'gemini-cli'
+        ? 'Paste the whole Gemini API key: it starts with AIza.'
+        : 'Paste a fine-grained GitHub token (github_pat_…) with the Copilot Requests permission.',
+    );
+  await keepShared(deps, actor, { agent, credential: pasted, method: KEY_METHOD[agent] });
+  return sharedAccounts(deps, actor);
+}
+
 /**
  * Forgets a sign-in: no sandbox gets it any more, and the sandboxes awake now lose Pono's copy of
  * Codex's file at once; a sleeping one loses it the next time Pono uses it.
@@ -199,6 +232,15 @@ export async function readyAgents(
   if (claude && token) {
     env.CLAUDE_CODE_OAUTH_TOKEN = token;
     accounts['claude-code'] = { connected: true, method: claude.method, shared: true };
+  }
+  // 112: the keys pasted for Gemini CLI and Copilot CLI, in their own variables.
+  for (const agent of ['gemini-cli', 'copilot-cli'] as const) {
+    const row = kept.find((r) => r.agent === agent);
+    const key = row ? deps.sealer.open(row.sealed_credential) : null;
+    if (row && key) {
+      env[KEY_AGENTS[agent].env] = key;
+      accounts[agent] = { connected: true, method: row.method, shared: true };
+    }
   }
   const codex = kept.find((r) => r.agent === 'codex');
   const file = codex ? deps.sealer.open(codex.sealed_credential) : null;
