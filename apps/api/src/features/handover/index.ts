@@ -9,6 +9,8 @@ import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import { modeInForce, verifyLive, type ReleaseMode } from '../releases/index.js';
 import { releaseServer, type ServersDeps } from '../servers/index.js';
+import { loopSettings, LOOPS, type LoopLevel } from '../loops/index.js';
+import { toolSlug, toolsFor } from '../tools/index.js';
 
 /**
  * The path of a project, as the person sees it (036, the validated schema): their AI, the project's
@@ -65,12 +67,22 @@ async function projectRow(deps: HandoverDeps, actor: Actor, id: string): Promise
   return row;
 }
 
+/** What the plan shows beside the path (110): the coding agent, the project's tools, its loops. */
+export interface PlanExtras {
+  /** The coding agents signed in once for every project (100), first the one tasks use. */
+  codingAgents: { agent: string; method: string | null }[];
+  /** The tools in force for this project, other than its hosting and database, each linked or not. */
+  tools: { usage: string; label: string | null; provider: string; linked: boolean }[];
+  /** The account's loops that watch this project: how many, at which level, how many signals open. */
+  loops: { count: number; levels: Record<LoopLevel, number>; open: number };
+}
+
 /** The six steps of the path, with their state now (one read of the database, one of the hosting). */
 export async function projectPath(
   deps: HandoverDeps,
   actor: Actor,
   projectId: string,
-): Promise<{ steps: PathStep[]; canRollBack: boolean; verdict: string }> {
+): Promise<{ steps: PathStep[]; canRollBack: boolean; verdict: string } & PlanExtras> {
   const p = await projectRow(deps, actor, projectId);
   const { canRollBack } = await verifyLive(deps, actor, projectId).catch(() => ({
     canRollBack: false,
@@ -122,7 +134,59 @@ export async function projectPath(
         "SELECT EXISTS (SELECT 1 FROM connections WHERE kind = 'database' AND status = 'active') AS yes",
       )
     ).rows[0]!.yes;
-    return { agent, lastAgentAt, server, release, production, databaseConnected };
+    // 110: what the plan draws beside the path.
+    const codingAgents = (
+      await client.query<{ agent: string; method: string | null }>(
+        "SELECT agent, method FROM agent_accounts ORDER BY (agent = 'claude-code') DESC, agent",
+      )
+    ).rows;
+    const linkedSlugs = new Set(
+      [
+        ...(
+          await client.query<{ provider: string }>(
+            "SELECT provider FROM connections WHERE status = 'active'",
+          )
+        ).rows.map((c) => c.provider),
+        ...(
+          await client.query<{ name: string }>(
+            "SELECT name FROM outside_servers WHERE status = 'active'",
+          )
+        ).rows.map((o) => o.name),
+      ].map(toolSlug),
+    );
+    const tools = (await toolsFor(client, projectId))
+      .filter((t) => t.usage !== 'deploys' && t.usage !== 'database')
+      .map((t) => ({
+        usage: t.usage,
+        label: t.label ?? null,
+        provider: t.provider,
+        linked: t.source === 'connection' || linkedSlugs.has(toolSlug(t.provider)),
+      }));
+    const settings = await loopSettings(client);
+    const levels: Record<LoopLevel, number> = {
+      observe: 0,
+      propose: 0,
+      act_window: 0,
+      act_alone: 0,
+    };
+    for (const l of LOOPS) levels[settings.get(l.id)?.level ?? 'observe'] += 1;
+    const open = (
+      await client.query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM signals WHERE resolved_at IS NULL AND project_id = $1',
+        [projectId],
+      )
+    ).rows[0]!.n;
+    return {
+      agent,
+      lastAgentAt,
+      server,
+      release,
+      production,
+      databaseConnected,
+      codingAgents,
+      tools,
+      loops: { count: LOOPS.length, levels, open },
+    };
   });
 
   const serverTone: Tone =
@@ -220,7 +284,14 @@ export async function projectPath(
             : hostingTone === 'warning'
               ? 'not_checked'
               : 'all_good';
-  return { steps, canRollBack, verdict };
+  return {
+    steps,
+    canRollBack,
+    verdict,
+    codingAgents: facts.codingAgents,
+    tools: facts.tools,
+    loops: facts.loops,
+  };
 }
 
 export interface HandoverSheet {

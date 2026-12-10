@@ -2032,7 +2032,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'show_project',
     {
       description:
-        "Shows the person their project's path, live: their AI, the sandbox, their code, the release rule, their hosting and their database, each with its state now, and what needs them (a release waiting, production down). Use it when they ask where things stand.",
+        "Shows the person their project's plan, live: their coding agent, the sandbox, their code, the release rule, their hosting, their database, the project's other tools (linked or not) and the loops watching it, each with its state now, and the next step (a release waiting, production down). Use it when they ask where things stand.",
       inputSchema: { projectId: z.string() },
       annotations: read,
       _meta: {

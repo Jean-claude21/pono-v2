@@ -13,7 +13,7 @@ import { getLocale } from '@/paraglide/runtime.js';
 
 export const Route = createFileRoute('/catalog')({
   component: () => (
-    <Shell section="new">
+    <Shell section="skills">
       <SubNav group="new" current="catalog" />
       <Catalog />
     </Shell>
