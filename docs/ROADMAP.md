@@ -189,8 +189,6 @@ quel.
 
 - ~~Application GitHub : permissions « Administration » et « Webhooks »~~ — faite (Kete Pono, droits
   demandés le 2026-11-23, installations acceptées selon l'auteur le 2026-11-26).
-- Moneroo : déclarer le webhook `https://pono.kete.digital/billing/webhook` ; activer XOF en sandbox
-  pour les boutiques.
 - Relier Claude.ai à `https://pono.kete.digital/mcp` (preuve OAuth en ligne).
 - Application OAuth Netlify (connexion en un clic au lieu d'une clé).
 
@@ -280,3 +278,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 099  | Choisir un outil avec son logo ; semaine de 0 h à 23 h          | fait (D-105) |
 | 100  | L'agent de code connecté une fois pour tous les projets         | fait (D-106) |
 | 102  | pnpm toujours là ; la limite d'un abonnement n'est pas un échec | fait (D-107) |
+| 103  | Page de confidentialité ; Moneroo hors du paiement de Pono      | fait (D-108) |

@@ -8,6 +8,7 @@ import * as m from '@/paraglide/messages.js';
 import pathShot from './captures/console-chemin.webp';
 import homeShot from './captures/console-bureau.webp';
 import { Logo, type LogoName } from '@/features/shell/logos';
+import { CONTACT_EMAIL } from '@/features/legal/Privacy';
 
 const SIGN_IN = '/auth/sign-in/github';
 const MCP_ADDRESS = 'https://pono.kete.digital/mcp';
@@ -487,6 +488,12 @@ export function Home() {
             </a>
             <a className="small" href={SIGN_IN}>
               {m.home_footer_console()}
+            </a>
+            <a className="small" href="/confidentialite">
+              {m.home_footer_privacy()}
+            </a>
+            <a className="small" href={`mailto:${CONTACT_EMAIL}`}>
+              {m.home_footer_contact()}
             </a>
           </nav>
         </div>

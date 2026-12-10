@@ -16,6 +16,7 @@ import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as AppearanceRouteImport } from './routes/appearance'
 import { Route as AuthorizeRouteImport } from './routes/authorize'
 import { Route as CatalogRouteImport } from './routes/catalog'
+import { Route as ConfidentialiteRouteImport } from './routes/confidentialite'
 import { Route as ConnectionsRouteImport } from './routes/connections'
 import { Route as DecideRouteImport } from './routes/decide'
 import { Route as HealthRouteImport } from './routes/health'
@@ -68,6 +69,11 @@ const AuthorizeRoute = AuthorizeRouteImport.update({
 const CatalogRoute = CatalogRouteImport.update({
   id: '/catalog',
   path: '/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfidentialiteRoute = ConfidentialiteRouteImport.update({
+  id: '/confidentialite',
+  path: '/confidentialite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectionsRoute = ConnectionsRouteImport.update({
@@ -170,6 +176,7 @@ export interface FileRoutesByFullPath {
   '/appearance': typeof AppearanceRoute
   '/authorize': typeof AuthorizeRoute
   '/catalog': typeof CatalogRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/connections': typeof ConnectionsRoute
   '/decide': typeof DecideRoute
   '/health': typeof HealthRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByTo {
   '/appearance': typeof AppearanceRoute
   '/authorize': typeof AuthorizeRoute
   '/catalog': typeof CatalogRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/connections': typeof ConnectionsRoute
   '/decide': typeof DecideRoute
   '/health': typeof HealthRoute
@@ -225,6 +233,7 @@ export interface FileRoutesById {
   '/appearance': typeof AppearanceRoute
   '/authorize': typeof AuthorizeRoute
   '/catalog': typeof CatalogRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/connections': typeof ConnectionsRoute
   '/decide': typeof DecideRoute
   '/health': typeof HealthRoute
@@ -254,6 +263,7 @@ export interface FileRouteTypes {
     | '/appearance'
     | '/authorize'
     | '/catalog'
+    | '/confidentialite'
     | '/connections'
     | '/decide'
     | '/health'
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/appearance'
     | '/authorize'
     | '/catalog'
+    | '/confidentialite'
     | '/connections'
     | '/decide'
     | '/health'
@@ -308,6 +319,7 @@ export interface FileRouteTypes {
     | '/appearance'
     | '/authorize'
     | '/catalog'
+    | '/confidentialite'
     | '/connections'
     | '/decide'
     | '/health'
@@ -336,6 +348,7 @@ export interface RootRouteChildren {
   AppearanceRoute: typeof AppearanceRoute
   AuthorizeRoute: typeof AuthorizeRoute
   CatalogRoute: typeof CatalogRoute
+  ConfidentialiteRoute: typeof ConfidentialiteRoute
   ConnectionsRoute: typeof ConnectionsRoute
   DecideRoute: typeof DecideRoute
   HealthRoute: typeof HealthRoute
@@ -405,6 +418,13 @@ declare module '@tanstack/react-router' {
       path: '/catalog'
       fullPath: '/catalog'
       preLoaderRoute: typeof CatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confidentialite': {
+      id: '/confidentialite'
+      path: '/confidentialite'
+      fullPath: '/confidentialite'
+      preLoaderRoute: typeof ConfidentialiteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connections': {
@@ -544,6 +564,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppearanceRoute: AppearanceRoute,
   AuthorizeRoute: AuthorizeRoute,
   CatalogRoute: CatalogRoute,
+  ConfidentialiteRoute: ConfidentialiteRoute,
   ConnectionsRoute: ConnectionsRoute,
   DecideRoute: DecideRoute,
   HealthRoute: HealthRoute,

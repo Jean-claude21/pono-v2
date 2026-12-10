@@ -2040,3 +2040,14 @@ Claude Code dans le sandbox.
 - **Écarté pour l'instant** : retirer le jeton des commandes de Claude
   (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`). Il exige `bubblewrap` et force le mode « demander », ce qui
   casse le travail autonome sans liste d'outils. Repris avec l'image suivante, après un essai réel.
+
+## D-108 — Confidentialité publique, et Moneroo hors du paiement de Pono (103)
+
+**Tranché le 2026-12-10.** Remplace la partie Moneroo de D-023.
+
+- **`/confidentialite`** dit seulement ce que Pono fait : données gardées, non vues, confiées,
+  protection, cookies réels, droits, contact `contact@kete.digital`. Le fournisseur de sandbox n'est
+  pas nommé (D-072).
+- **Les forfaits de Pono se vendent par licence Chariow.** L'adaptateur Moneroo de Pono est retiré.
+  La skill `moneroo-payments` reste pour les projets des clients.
+- **Les erreurs** vont à GlitchTip, hébergé par Kete, par le format Sentry (D-046), déjà en place.
