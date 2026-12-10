@@ -196,4 +196,64 @@ describe('tools by use (077)', () => {
     const gone = await (await call(t, cookie, '/v1/tools')).json();
     expect(gone.uses.some((u: { usage: string }) => u.usage === 'suivi-du-temps')).toBe(false);
   });
+
+  it('108: a tool linked by its own server is linked, and one gesture takes a tool out of everywhere', async () => {
+    const cookie = await signIn(t, `t${randomUUID().slice(0, 8)}`);
+    await call(t, cookie, '/v1/connections', {
+      method: 'POST',
+      body: { provider: 'code', fields: { token: 'good' } },
+    });
+    const p = await project(cookie);
+    await call(t, cookie, '/v1/tools/tasks', { method: 'PUT', body: { provider: 'Trello' } });
+    await call(t, cookie, '/v1/tools/mail', { method: 'PUT', body: { provider: 'trello.com' } });
+    await call(t, cookie, '/v1/tools/mail', {
+      method: 'PUT',
+      body: { provider: 'Trello', projectId: p },
+    });
+    await call(t, cookie, '/v1/tools/visits', { method: 'PUT', body: { provider: 'Plausible' } });
+    let view = await (await call(t, cookie, '/v1/tools')).json();
+    // Three spellings, one tool, one card; named only.
+    const trello = view.tools.filter((x: { provider: string }) => /trello/iu.test(x.provider));
+    expect(trello).toHaveLength(1);
+    expect(trello[0]).toMatchObject({ connectionId: null, outsideId: null, projects: [p] });
+    expect(trello[0].uses.sort()).toEqual(['mail', 'tasks']);
+
+    // Linked through its own MCP server: the same card says so.
+    const org = (await (await call(t, cookie, '/v1/me')).json()).organization.id as string;
+    const me = (await (await call(t, cookie, '/v1/me')).json()).person.id as string;
+    const server = await withOrganization(t.pool, org, async (client) => {
+      const r = await client.query<{ id: string }>(
+        `INSERT INTO outside_servers (organization_id, name, url, auth, status, created_by)
+         VALUES ($1, 'trello', 'https://mcp.example.com/trello', 'key', 'active', $2) RETURNING id`,
+        [org, me],
+      );
+      return r.rows[0]!.id;
+    });
+    view = await (await call(t, cookie, '/v1/tools')).json();
+    const card = view.tools.find((x: { provider: string }) => /trello/iu.test(x.provider));
+    expect(card.outsideId).toBe(server);
+
+    // Out of every use, for the account and the project; the other tools and the server stay.
+    const r = await call(t, cookie, '/v1/tools/by-name/trello', { method: 'DELETE' });
+    expect(r.status).toBe(200);
+    view = await r.json();
+    // Tasks fall back on the connected code host, as before any choice.
+    expect(view.uses.find((u: { usage: string }) => u.usage === 'tasks').account).toEqual({
+      provider: 'code',
+      source: 'connection',
+    });
+    const mail = view.uses.find((u: { usage: string }) => u.usage === 'mail');
+    expect(mail.account).toBeNull();
+    expect(mail.projects).toEqual([]);
+    expect(view.uses.find((u: { usage: string }) => u.usage === 'visits').account).toMatchObject({
+      provider: 'Plausible',
+    });
+    // Still linked, so still listed: cutting the server is its own gesture.
+    expect(view.tools.find((x: { provider: string }) => /trello/iu.test(x.provider))).toMatchObject(
+      {
+        outsideId: server,
+        uses: [],
+      },
+    );
+  });
 });

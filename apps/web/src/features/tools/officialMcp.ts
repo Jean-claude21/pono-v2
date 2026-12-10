@@ -18,6 +18,17 @@ export const OFFICIAL_MCP: Readonly<Record<string, string>> = {
   stripe: 'https://mcp.stripe.com',
   linear: 'https://mcp.linear.app/mcp',
   notion: 'https://mcp.notion.com/mcp',
+  // 108: checked the same way, through Pono's own sign-in, on 2026-12-10.
+  jira: 'https://mcp.atlassian.com/v1/mcp',
+  intercom: 'https://mcp.intercom.com/mcp',
+  clickup: 'https://mcp.clickup.com/mcp',
+  zapier: 'https://mcp.zapier.com/api/mcp/mcp',
+  mailchimp: 'https://mcp.mailchimp.com/mcp',
+  airtable: 'https://mcp.airtable.com/mcp',
+  monday: 'https://mcp.monday.com/mcp',
+  webflow: 'https://mcp.webflow.com/mcp',
+  canva: 'https://mcp.canva.com/mcp',
+  paypal: 'https://mcp.paypal.com/mcp',
 };
 
 export interface McpServer {
