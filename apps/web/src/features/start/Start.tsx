@@ -3,6 +3,8 @@ import { useApi } from '@/lib/api';
 import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
 import { Logo, LOGO_OF } from '@/features/shell/logos';
+import { ToolMark } from '@/features/shell/ToolMark';
+import { Icon } from '@/features/shell/ui';
 
 interface AgentView {
   id: string;
@@ -196,7 +198,14 @@ export function ConnectAgent() {
             aria-pressed={client === c.id}
             onClick={() => setClient(c.id)}
           >
-            {LOGO_OF[c.id] && <Logo name={LOGO_OF[c.id]!} />}
+            {LOGO_OF[c.id] ? (
+              <Logo name={LOGO_OF[c.id]!} />
+            ) : c.id === 'other' ? (
+              <Icon name="plug" />
+            ) : (
+              // 111: every assistant with its own mark; Copilot is VS Code's.
+              <ToolMark name={c.id === 'vscode' ? 'copilot' : c.id} size={16} />
+            )}
             {c.name}
           </button>
         ))}
@@ -232,9 +241,10 @@ export function useLinkedAgent(): AgentView | null {
 }
 
 /**
- * Premier jour (098): an account with no project yet sees one screen, the site to come. The next
- * gesture only (GitHub, then an assistant, then one sentence to say to it), where its picture will
- * appear, and four facts that are true of every account.
+ * Premier jour (098, 111): an account with no project yet sees one screen, the site to come. The
+ * next gesture only (GitHub, then a chat, then the coding agent, then one sentence to say to the
+ * chat), where its picture will appear, and four facts that are true of every account. The coding
+ * agent never blocks the first site: the sentence is offered beside it.
  */
 export function FirstDay({
   login,
@@ -242,10 +252,21 @@ export function FirstDay({
   minutes,
 }: Readonly<{ login: string; hasCodeHost: boolean; minutes: number | null }>) {
   const agent = useLinkedAgent();
+  const coders = useApi<{ accounts: { agent: string }[] }>('/v1/agent-accounts');
+  const coder = coders.result?.ok ? (coders.result.data.accounts[0]?.agent ?? null) : null;
   const steps = [
-    { done: hasCodeHost, label: m.first_step_github() },
-    { done: agent !== null, label: agent ? agent.name : m.first_step_assistant() },
-    { done: false, label: m.first_step_site() },
+    { done: hasCodeHost, label: m.first_step_github(), marks: ['github'] },
+    {
+      done: agent !== null,
+      label: agent ? agent.name : m.first_step_assistant(),
+      marks: agent ? [agent.name] : ['claude', 'chatgpt'],
+    },
+    {
+      done: coder !== null,
+      label: m.first_step_agent(),
+      marks: coder ? [coder] : ['claude-code', 'codex'],
+    },
+    { done: false, label: m.first_step_site(), marks: [] },
   ];
   return (
     <section className="first-day" aria-labelledby="first-day-title">
@@ -261,6 +282,9 @@ export function FirstDay({
             className={s.done ? 'done' : i === steps.findIndex((x) => !x.done) ? 'now' : ''}
           >
             <span className="first-square" aria-hidden />
+            {s.marks.map((n) => (
+              <ToolMark key={n} name={n} size={16} />
+            ))}
             {s.label}
             <span className="sr-only">{s.done ? m.first_done() : m.first_todo()}</span>
           </li>
@@ -282,6 +306,15 @@ export function FirstDay({
           <>
             <p>{m.first_assistant_body()}</p>
             <ConnectAgent />
+          </>
+        ) : !coder ? (
+          <>
+            <p>{m.first_agent_body()}</p>
+            <a className="btn btn-primary" href="/agents#code">
+              {m.first_agent_go()}
+            </a>
+            <p className="small soft">{m.first_or_now()}</p>
+            <CopyField value={m.first_say_text()} />
           </>
         ) : (
           <>

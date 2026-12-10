@@ -1,4 +1,3 @@
-import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { OutsideServers } from '@/features/tools/OutsideServers';
 import { ToolsByUse } from '@/features/tools/ToolsByUse';
 import { AllTools, AskTool, useToolAsk } from '@/features/tools/AllTools';
@@ -199,7 +198,15 @@ function Connections() {
 
       <ToolsByUse />
 
-      <ProjectAgent />
+      {/* 111: the coding agent now lives on « Tes IA »; one line says where. */}
+      <p className="notice small agent-moved">
+        <ToolMark name="claude-code" size={16} />
+        <ToolMark name="codex" size={16} />
+        <span>{m.connections_agent_moved()}</span>
+        <a className="link" href="/agents#code">
+          {m.connections_agent_open()}
+        </a>
+      </p>
 
       <OutsideServers />
 

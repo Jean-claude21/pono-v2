@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import { Card } from '@/features/shell/ui';
+import { ToolMark } from '@/features/shell/ToolMark';
 import * as m from '@/paraglide/messages.js';
 
 type Agent = 'claude-code' | 'codex';
@@ -10,6 +11,12 @@ interface Shared {
   agent: Agent;
   method: string | null;
   since: string;
+  isDefault: boolean;
+}
+interface Exception {
+  projectId: string;
+  name: string;
+  agent: Agent;
 }
 interface Login {
   agent: Agent;
@@ -30,8 +37,11 @@ const NAMES: Record<Agent, () => string> = {
  * sealed and puts it in a sandbox only for the work. Without a project (109), Pono picks one of the
  * person's sandboxes itself, wakes it if needed, and opens the sign-in there.
  */
-export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
-  const shared = useApi<{ accounts: Shared[] }>('/v1/agent-accounts');
+export function ProjectAgent({
+  projectId,
+  title,
+}: Readonly<{ projectId?: string; title?: ReactNode }>) {
+  const shared = useApi<{ accounts: Shared[]; exceptions?: Exception[] }>('/v1/agent-accounts');
   const here = useApi<{ accounts: Accounts }>(projectId ? `/v1/projects/${projectId}/agent` : null);
   const [login, setLogin] = useState<Login | null>(null);
   const [code, setCode] = useState('');
@@ -43,6 +53,9 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
   const [via, setVia] = useState<string | null>(projectId ?? null);
   if (!shared.result || (projectId && !here.result)) return null;
   const kept = shared.result.ok ? shared.result.data.accounts : [];
+  const exceptions = shared.result.ok ? (shared.result.data.exceptions ?? []) : [];
+  // 111: the agent that gets the tasks when no project names its own.
+  const byDefault = kept.find((k) => k.isDefault)?.agent ?? kept[0]?.agent ?? null;
   const awake = Boolean(projectId && here.result?.ok);
   const canStart = awake || !projectId;
   if (projectId && here.result && !here.result.ok) {
@@ -149,27 +162,35 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
   };
 
   return (
-    <Card title={m.agent_title()} icon="bot">
+    <Card title={title ?? m.agent_title()} icon="bot">
       <p className="small soft mt-md">{m.agent_help()}</p>
       <div className="mt-md">
         {(Object.keys(NAMES) as Agent[]).map((agent) => {
           const s = status(agent);
           return (
             <div className="item" key={agent}>
-              <div>
-                <h4>{NAMES[agent]()}</h4>
-                <p className="small mute">
-                  <span className={`state state-${s.on ? 'healthy' : 'idle'}`}>{s.text}</span>
-                </p>
-                {!s.on && !awake && (
-                  <p className="small mute mt-sm">
-                    {projectId
-                      ? agent === 'codex'
-                        ? m.agent_asleep_codex()
-                        : m.agent_asleep_claude()
-                      : m.agent_anywhere_hint()}
+              <div className="agent-who">
+                <ToolMark name={agent} size={22} />
+                <div>
+                  <h4>
+                    {NAMES[agent]()}
+                    {s.shared && byDefault === agent && (
+                      <span className="tag">{m.agent_default_tag()}</span>
+                    )}
+                  </h4>
+                  <p className="small mute">
+                    <span className={`state state-${s.on ? 'healthy' : 'idle'}`}>{s.text}</span>
                   </p>
-                )}
+                  {!s.on && !awake && (
+                    <p className="small mute mt-sm">
+                      {projectId
+                        ? agent === 'codex'
+                          ? m.agent_asleep_codex()
+                          : m.agent_asleep_claude()
+                        : m.agent_anywhere_hint()}
+                    </p>
+                  )}
+                </div>
               </div>
               <div className="row">
                 {s.on ? (
@@ -313,8 +334,167 @@ export function ProjectAgent({ projectId }: Readonly<{ projectId?: string }>) {
         </div>
       )}
       {note && <p className="notice mt-md small">{note}</p>}
+      {!projectId && (
+        <AgentChoice
+          kept={kept}
+          byDefault={byDefault}
+          exceptions={exceptions}
+          onChange={shared.reload}
+        />
+      )}
       <p className="small mute mt-md">{m.agent_private()}</p>
       <p className="small mute mt-sm">{m.agent_how()}</p>
     </Card>
+  );
+}
+
+/**
+ * Which agent gets the tasks (111): one default for every project, and the projects that name
+ * another one. Only connected agents can be chosen; an exception whose agent was forgotten says so,
+ * and its project follows the default meanwhile.
+ */
+function AgentChoice({
+  kept,
+  byDefault,
+  exceptions,
+  onChange,
+}: Readonly<{
+  kept: Shared[];
+  byDefault: Agent | null;
+  exceptions: Exception[];
+  onChange: () => void;
+}>) {
+  const projects = useApi<{ projects: { id: string; name: string }[] }>('/v1/projects');
+  const [adding, setAdding] = useState(false);
+  const [project, setProject] = useState('');
+  const [agent, setAgent] = useState<Agent | ''>('');
+  const [error, setError] = useState<string | null>(null);
+  const connected = kept.map((k) => k.agent);
+  const all = projects.result?.ok ? projects.result.data.projects : [];
+  const free = all.filter((p) => !exceptions.some((e) => e.projectId === p.id));
+
+  const choose = async (next: Agent) => {
+    const r = await api('/v1/agent-accounts/default', { method: 'PUT', body: { agent: next } });
+    setError(r.ok ? null : label('error', r.error.code));
+    onChange();
+  };
+  const name = async (projectId: string, next: Agent | null) => {
+    const r = await api(`/v1/projects/${projectId}/coding-agent`, {
+      method: 'PUT',
+      body: { agent: next },
+    });
+    setError(r.ok ? null : label('error', r.error.code));
+    if (r.ok) {
+      setAdding(false);
+      setProject('');
+      setAgent('');
+    }
+    onChange();
+  };
+
+  return (
+    <div className="agent-choice mt-md">
+      <div className="agent-default">
+        {connected.length === 0 ? (
+          <span className="small mute">{m.agent_default_none()}</span>
+        ) : (
+          <>
+            <label htmlFor="agent-default">{m.agent_default_label()}</label>
+            <span className="agent-select">
+              {byDefault && <ToolMark name={byDefault} size={14} />}
+              <select
+                id="agent-default"
+                value={byDefault ?? ''}
+                disabled={connected.length < 2}
+                onChange={(e) => void choose(e.target.value as Agent)}
+              >
+                {connected.map((a) => (
+                  <option key={a} value={a}>
+                    {NAMES[a]()}
+                  </option>
+                ))}
+              </select>
+            </span>
+            {connected.length === 1 && <span className="small mute">{m.agent_default_only()}</span>}
+          </>
+        )}
+      </div>
+      <div className="agent-exceptions">
+        <b className="small">{m.agent_exceptions()}</b>
+        {exceptions.length === 0 && !adding && (
+          <span className="small mute">{m.agent_exceptions_none()}</span>
+        )}
+        <ul>
+          {exceptions.map((e) => (
+            <li key={e.projectId}>
+              <span>{e.name}</span>
+              <span aria-hidden="true">→</span>
+              <ToolMark name={e.agent} size={14} />
+              <span>{NAMES[e.agent]()}</span>
+              {!connected.includes(e.agent) && (
+                <span className="small warn">
+                  {m.agent_exception_gone({ agent: NAMES[e.agent]() })}
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => void name(e.projectId, null)}
+              >
+                {m.agent_exception_remove()}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {adding ? (
+          <form
+            className="row"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              if (project && agent) void name(project, agent);
+            }}
+          >
+            <select
+              aria-label={m.agent_exception_project()}
+              value={project}
+              onChange={(e) => setProject(e.target.value)}
+            >
+              <option value="">{m.agent_exception_project()}</option>
+              {free.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={m.agent_exception_agent()}
+              value={agent}
+              onChange={(e) => setAgent(e.target.value as Agent)}
+            >
+              <option value="">{m.agent_exception_agent()}</option>
+              {connected.map((a) => (
+                <option key={a} value={a}>
+                  {NAMES[a]()}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className="btn btn-primary btn-xs" disabled={!project || !agent}>
+              {m.agent_exception_save()}
+            </button>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => setAdding(false)}>
+              {m.form_cancel()}
+            </button>
+          </form>
+        ) : (
+          connected.length > 1 &&
+          free.length > 0 && (
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => setAdding(true)}>
+              {m.agent_exception_add()}
+            </button>
+          )
+        )}
+      </div>
+      {error && <p className="small bad">{error}</p>}
+    </div>
   );
 }

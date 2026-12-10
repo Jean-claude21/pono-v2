@@ -1,3 +1,4 @@
+import { useId } from 'react';
 // The real marks of the tools Pono works with, in their own colours (047, D-059): the person
 // recognises them at a glance. Marks that are black by their brand follow the text colour, so they
 // stay legible in the dark theme. Sources: Simple Icons (CC0), Lobe Icons (MIT) for ChatGPT, Claude
@@ -177,12 +178,14 @@ export const LOGO_OF: Record<string, LogoName> = {
 export function Logo({ name }: Readonly<{ name: LogoName }>) {
   const logo = LOGOS[name];
   const g = logo.gradient;
+  // 111: one gradient id per drawing. Shared, the first copy won, and a hidden one drew nothing.
+  const uid = `${g?.id ?? 'logo'}-${useId().replace(/:/g, '')}`;
   return (
     <svg className="logo" viewBox={logo.viewBox} aria-hidden="true" focusable="false">
       {g && (
         <defs>
           <linearGradient
-            id={g.id}
+            id={uid}
             gradientUnits="userSpaceOnUse"
             x1="12"
             x2="12"
@@ -196,7 +199,12 @@ export function Logo({ name }: Readonly<{ name: LogoName }>) {
         </defs>
       )}
       {logo.paths.map((p, i) => (
-        <path key={i} d={p.d} fill={p.fill} fillRule={p.evenodd ? 'evenodd' : undefined} />
+        <path
+          key={i}
+          d={p.d}
+          fill={g ? p.fill.replace(`url(#${g.id})`, `url(#${uid})`) : p.fill}
+          fillRule={p.evenodd ? 'evenodd' : undefined}
+        />
       ))}
     </svg>
   );

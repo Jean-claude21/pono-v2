@@ -137,7 +137,11 @@ export async function projectPath(
     // 110: what the plan draws beside the path.
     const codingAgents = (
       await client.query<{ agent: string; method: string | null }>(
-        "SELECT agent, method FROM agent_accounts ORDER BY (agent = 'claude-code') DESC, agent",
+        // 111: the agent this project's tasks go to comes first (exception, default, then order).
+        `SELECT a.agent, a.method FROM agent_accounts a
+         ORDER BY (a.agent = (SELECT coding_agent FROM projects WHERE id = $1)) IS TRUE DESC,
+                  a.is_default DESC, (a.agent = 'claude-code') DESC, a.agent`,
+        [projectId],
       )
     ).rows;
     const linkedSlugs = new Set(

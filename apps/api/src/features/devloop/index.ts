@@ -79,6 +79,11 @@ import {
   readyAgents,
   shareCodexFrom,
   sharedAccounts,
+  setDefaultAgent,
+  agentChoice,
+  chooseAgent,
+  agentExceptions,
+  setProjectAgent,
 } from './shared.js';
 
 export type DevLoopDeps = ProjectsDeps &
@@ -780,12 +785,15 @@ export async function handTask(
       (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
     ),
   );
-  const agent = input.agent ?? CODING_AGENTS.find((a) => accounts[a].connected);
+  // 111: an agent named in the request, else the project's exception, the default, the first one.
+  const agent =
+    input.agent ??
+    chooseAgent((a) => accounts[a].connected, await agentChoice(deps, actor, projectId));
   if (!agent || !accounts[agent].connected)
     throw new AppError(
       'agent.not_connected',
       409,
-      'No coding agent is connected. The person connects theirs once, in the console (page « Outils »), with their own account (Claude or ChatGPT); it then works on every project. Never ask for it in the conversation.',
+      'No coding agent is connected. The person connects theirs once, in the console (page « Tes IA »), with their own account (Claude or ChatGPT); it then works on every project. Never ask for it in the conversation.',
       { connectAt: `${deps.publicUrl ?? ''}/projects/${projectId}`, accounts },
     );
   const out = await deps.serverHost.run(
@@ -904,8 +912,27 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
       return c.json(await startSharedLogin(deps, c.var.actor, body.data.agent, body.data.mode));
     })
     .get('/agent-accounts', async (c) =>
-      c.json({ accounts: await sharedAccounts(deps, c.var.actor) }),
+      c.json({
+        accounts: await sharedAccounts(deps, c.var.actor),
+        exceptions: await agentExceptions(deps, c.var.actor),
+      }),
     )
+    .put('/agent-accounts/default', async (c) => {
+      const body = z
+        .object({ agent: z.enum(CODING_AGENTS) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected an agent.');
+      return c.json({ accounts: await setDefaultAgent(deps, c.var.actor, body.data.agent) });
+    })
+    .put('/projects/:id/coding-agent', async (c) => {
+      const body = z
+        .object({ agent: z.enum(CODING_AGENTS).nullable() })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected an agent or null.');
+      return c.json({
+        exceptions: await setProjectAgent(deps, c.var.actor, c.req.param('id'), body.data.agent),
+      });
+    })
     .post('/agent-accounts/claude-code', async (c) => {
       const body = z
         .object({ token: z.string().min(1).max(400) })

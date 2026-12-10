@@ -195,6 +195,8 @@ const tables: Record<string, Record<string, () => string>> = {
     'agent.task': m.action_agent_task,
     'agent.shared': m.action_agent_shared,
     'agent.forgotten': m.action_agent_forgotten,
+    'agent.default_changed': m.action_agent_default_changed,
+    'agent.exception_changed': m.action_agent_exception_changed,
     'summary.set': m.action_summary_set,
     'task.done': m.action_task_done,
     'task.failed': m.action_task_failed,

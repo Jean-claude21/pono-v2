@@ -962,7 +962,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       inputSchema: {
         ...project,
         task: z.string().min(10).max(20_000),
-        agent: z.enum(CODING_AGENTS).optional(),
+        agent: z
+          .enum(CODING_AGENTS)
+          .optional()
+          .describe(
+            "Leave it out: the person's choice applies (this project's agent, else their default, page « Tes IA »). Name one only when they ask for it.",
+          ),
         minutes: z
           .number()
           .int()
