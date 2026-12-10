@@ -22,7 +22,6 @@ const schema = z.object({
   /** A server's spending cap for a month, in USD. */
   PONO_SERVER_BUDGET_USD: z.coerce.number().min(0).default(5),
   /** Idle minutes before a server sleeps. */
-  /** Moneroo (D-023): one-off payments, preferred over Stripe when both are set. */
   /** Pono's server template at Agent37 (D-034); the provider's own when absent. */
   /** Pono's nightly backups (040): a private repository and a token limited to its contents. */
   PONO_BACKUP_GITHUB_TOKEN: z.string().min(1).optional(),
@@ -34,14 +33,11 @@ const schema = z.object({
     .string()
     .regex(/^[a-z0-9][a-z0-9-]{1,62}$/)
     .optional(),
-  MONEROO_SECRET_KEY: z.string().min(1).optional(),
   // Plans sold as licence keys (D-041); the admin console can set them instead.
   CHARIOW_API_KEY: z.string().min(1).optional(),
   CHARIOW_PULSE_SECRET: z.string().min(1).optional(),
   CHARIOW_STORE_URL: z.string().url().optional(),
   PONO_SALES_CONTACT_URL: z.string().min(1).optional(),
-  MONEROO_WEBHOOK_SECRET: z.string().min(1).optional(),
-  PONO_MONEROO_CURRENCY: z.string().length(3).default('USD'),
   /** Pono's OAuth application at Netlify (D-029): a click instead of a key. */
   NETLIFY_OAUTH_CLIENT_ID: z.string().min(1).optional(),
   NETLIFY_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),

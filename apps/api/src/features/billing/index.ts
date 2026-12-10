@@ -158,9 +158,7 @@ export function billingWebhook(deps: BillingDeps): Hono<AppEnv> {
         try {
           event = await deps.billing.event(
             raw,
-            c.req.header('stripe-signature') ??
-              c.req.header('x-moneroo-signature') ??
-              c.req.header('x-pono-signature'),
+            c.req.header('stripe-signature') ?? c.req.header('x-pono-signature'),
           );
         } catch {
           throw new AppError(

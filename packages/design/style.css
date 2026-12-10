@@ -494,3 +494,11 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 /* Visits (D-017) */
 .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 @media (max-width: 720px) { .two-cols { grid-template-columns: 1fr; } }
+
+/* 103: the privacy page, a reading page on the public site. */
+.home main.legal { max-width: 720px; padding-top: 56px; padding-bottom: 96px; }
+.legal h1 { font-size: 34px; letter-spacing: -0.02em; margin: 0 0 6px; }
+.legal h2 { font-size: 18px; margin: 36px 0 8px; }
+.legal p { line-height: 1.65; margin: 0; }
+.legal .legal-intro { font-size: 18px; margin-top: 20px; }
+.legal a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }

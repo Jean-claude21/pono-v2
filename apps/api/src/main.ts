@@ -22,7 +22,6 @@ import {
 } from './infrastructure/providers/stripe.js';
 import { chariowLicences } from './infrastructure/providers/chariow.js';
 import { chariowSales, stripeSales } from './infrastructure/providers/sales.js';
-import { monerooBilling } from './infrastructure/providers/moneroo.js';
 import { unavailableServerHost } from './infrastructure/providers/no-server-host.js';
 import { cloudflareHosting, cloudflareKeys } from './infrastructure/providers/cloudflare.js';
 import { githubCodeHost } from './infrastructure/providers/github.js';
@@ -173,31 +172,24 @@ const deps: AppDeps = {
   serverIdleSeconds: config.PONO_SERVER_IDLE_MINUTES * 60,
   catalog: loadCatalog(),
   billing:
-    config.MONEROO_SECRET_KEY && config.MONEROO_WEBHOOK_SECRET
-      ? monerooBilling({
-          secretKey: config.MONEROO_SECRET_KEY,
-          webhookSecret: config.MONEROO_WEBHOOK_SECRET,
-          currency: config.PONO_MONEROO_CURRENCY,
+    config.STRIPE_SECRET_KEY &&
+    config.STRIPE_WEBHOOK_SECRET &&
+    config.PONO_STRIPE_PRICE_SOLO &&
+    config.PONO_STRIPE_PRICE_PRO
+      ? stripeBilling({
+          secretKey: config.STRIPE_SECRET_KEY,
+          webhookSecret: config.STRIPE_WEBHOOK_SECRET,
+          prices: { solo: config.PONO_STRIPE_PRICE_SOLO, pro: config.PONO_STRIPE_PRICE_PRO },
           fetch,
         })
-      : config.STRIPE_SECRET_KEY &&
-          config.STRIPE_WEBHOOK_SECRET &&
-          config.PONO_STRIPE_PRICE_SOLO &&
-          config.PONO_STRIPE_PRICE_PRO
-        ? stripeBilling({
-            secretKey: config.STRIPE_SECRET_KEY,
-            webhookSecret: config.STRIPE_WEBHOOK_SECRET,
-            prices: { solo: config.PONO_STRIPE_PRICE_SOLO, pro: config.PONO_STRIPE_PRICE_PRO },
+      : config.PONO_DEV_SIGN_IN === '1'
+        ? devBilling({
+            secret: config.PONO_SECRETS_KEY,
+            publicUrl: config.PONO_PUBLIC_URL,
+            apiUrl: config.PONO_API_URL,
             fetch,
           })
-        : config.PONO_DEV_SIGN_IN === '1'
-          ? devBilling({
-              secret: config.PONO_SECRETS_KEY,
-              publicUrl: config.PONO_PUBLIC_URL,
-              apiUrl: config.PONO_API_URL,
-              fetch,
-            })
-          : unavailableBilling(),
+        : unavailableBilling(),
   // Licences are always offered to the operator: the store key may come from the console (D-041).
   licences: chariowLicences(fetch),
   settingsEnv: {
