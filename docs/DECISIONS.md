@@ -2108,4 +2108,3 @@ Claude Code dans le sandbox.
   geste de console (D-073).
 - **Chaque code du journal a ses mots** : un test lit l'API et refuse un code sans libellé.
 - **Une seule liste de serveurs officiels**, dans « Tous les outils » (D-112).
-
