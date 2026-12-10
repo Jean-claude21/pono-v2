@@ -2169,3 +2169,21 @@ dans la console et dans le chat.
   lien GitHub lu avec la connexion de la personne ; 30 skills et 40 fichiers par skill au plus.
 - **Descriptions françaises** dans `metadata.description-fr` du SKILL.md : l'IA lit l'anglais, la
   personne lit le français.
+
+## D-119 — Les fichiers du projet : le plan, la fiche, AGENTS.md (115)
+
+**Tranché le 2026-12-10.** Premier pas de la suite décidée après 114.
+
+- **Le plan vit dans `.pono/plan.yaml`** : objectif, phases, jalons, tâches (critères, pas avant,
+  pour le, après, cas d'usage, ticket). Schéma public `plan-1.json`. Le travail reste discuté dans
+  les tickets ; l'exécution et les règles restent dans Pono.
+- **La fiche est `PRODUCT.md`**, déjà écrite au lancement et lue par Impeccable : pas de second
+  fichier.
+- **`AGENTS.md`** : court, il renvoie vers la fiche, le plan et `pono.yaml`, dit comment lancer le
+  projet. Tous les agents de code le lisent.
+- **Le dépôt peut durcir une règle, jamais l'assouplir** : `rules.release` (`ask` ou `auto`) plafonne
+  le mode de Pono. Un agent qui écrit dans le dépôt ne peut pas se donner plus de place.
+- **`stack:`** dans `pono.yaml` dit la technologie du projet.
+- **Lecture à la demande, écriture par PR** : Pono lit ces fichiers quand on ouvre la page ou que
+  l'agent reprend le projet, jamais sur minuterie ; chaque changement est vérifié puis proposé en PR,
+  jamais écrit sur la branche de production.

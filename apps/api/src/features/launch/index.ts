@@ -9,7 +9,14 @@ import { catalogFor, resolveTemplate, type Catalog } from '../catalog/index.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import { readManifest } from '../manifest/domain.js';
-import { writeManifest } from '../manifest/domain.js';
+import { writeManifest, type Manifest } from '../manifest/domain.js';
+import { AGENTS_PATH, PLAN_PATH, agentsFile, starterPlan, writePlan } from '../manifest/files.js';
+
+/** The manifest just written, read back (it always reads: Pono wrote it). */
+function readManifestOk(text: string): Manifest | null {
+  const r = readManifest(text);
+  return r.ok ? r.manifest : null;
+}
 import { importProject, type ProjectsDeps } from '../projects/application.js';
 import {
   allocateServer,
@@ -125,6 +132,8 @@ export function manifest(input: {
     name: input.name,
     template: input.template,
     agent: input.agent,
+    // 115: launched from a template, the project is on Pono's own stack.
+    stack: 'pono',
     environments: {
       production: { branch: 'main' },
       development: { branch: 'dev', server: 'pono' },
@@ -227,6 +236,24 @@ export async function launchProject(
           ...(site ? { analytics: { provider: site.provider, website: site.site } } : {}),
         }),
         ...(input.brief?.trim() ? { 'PRODUCT.md': briefFile(input.name, input.brief) } : {}),
+        // 115: the plan and, when the starter brings none, the instructions every agent reads.
+        [PLAN_PATH]: writePlan(starterPlan()),
+        ...(template.starter
+          ? {}
+          : {
+              [AGENTS_PATH]: agentsFile(
+                readManifestOk(
+                  manifest({
+                    name: input.name,
+                    template: template.id,
+                    skills: template.skills,
+                    agent: input.agent,
+                    dev: starterDev,
+                  }),
+                ),
+                input.name,
+              ),
+            }),
       },
     });
   } catch (error) {

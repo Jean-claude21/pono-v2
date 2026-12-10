@@ -42,7 +42,12 @@ import { verifyProject } from '../devloop/verify.js';
 import { checkSecrets, listVariables, requestVariable, variableName } from '../variables/index.js';
 import { activeCredentials, type Connectable } from '../connections/index.js';
 import { LEVEL_GUIDANCE, LEVELS, levelOf, setLevel } from '../identity/index.js';
-import { installSkills as writeSkills, manifestView, proposeSkills } from '../manifest/index.js';
+import {
+  installSkills as writeSkills,
+  manifestView,
+  projectFiles,
+  proposeSkills,
+} from '../manifest/index.js';
 import { importProject, putOnline, refreshProject } from '../projects/application.js';
 import { projectPath } from '../handover/index.js';
 import {
@@ -435,7 +440,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'resume_project',
     {
       description:
-        'Everything to continue a project: its state, its server, its release mode, the skills to follow.',
+        'Everything to continue a project: its state, its server, its release mode, the skills to follow, and its files — the brief (PRODUCT.md), the plan (.pono/plan.yaml: phases, tasks, criteria, dates) and AGENTS.md. Read the brief and the plan before working; propose a change of them only in a pull request.',
       inputSchema: { projectId: z.string() },
       annotations: read,
     },
@@ -443,6 +448,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       guard(async () => {
         const project = await projectStatus(deps, actor, projectId);
         const manifest = await manifestView(deps, actor, projectId);
+        // 115: the files of the project, read now (no connection: said, not fatal).
+        const files = await projectFiles(deps, actor, projectId).catch(() => null);
+        const fileOf = (kind: string) => files?.files.find((f) => f.kind === kind);
+        const plan = fileOf('plan');
+        const brief = fileOf('brief');
+        const agents = fileOf('agents');
         const active = manifest.skills.filter((s) => s.active);
         const known = (await catalog()).skills;
         return {
@@ -458,7 +469,22 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             family: s.family,
             description: known.find((c) => c.name === s.name)?.description ?? '',
           })),
+          files: files && {
+            brief: brief?.exists ? brief.content : null,
+            plan: plan?.plan ?? null,
+            planProblems: plan?.problems ?? [],
+            agents: agents?.exists ? agents.content : null,
+          },
           next: [
+            files && !plan?.exists
+              ? 'There is no .pono/plan.yaml yet: once the person agrees on the next steps, propose one (phases, tasks with criteria) in a pull request.'
+              : null,
+            files && plan?.problems.length
+              ? '.pono/plan.yaml does not read: fix the problems listed, in a pull request.'
+              : null,
+            files && !agents?.exists
+              ? 'There is no AGENTS.md: offer the person to add the one Pono writes (Project → Files), so every coding agent finds the context.'
+              : null,
             'Read PRODUCT.md first (read_file once dev runs): it is the brief of this project, from the person; when it is missing, ask them who it is for, what it must do and its tone, and write it.',
             'Read each active skill with get_skill before changing code; the repository’s own conventions (CLAUDE.md, AGENTS.md, the local skills folder) come first.',
             manifest.status === 'proposed'
