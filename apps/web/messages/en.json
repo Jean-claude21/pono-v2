@@ -2261,5 +2261,16 @@
   "chat_link": "Link {name}",
   "chat_other": "Another assistant",
   "chat_other_hint": "through its MCP address",
-  "chat_give_access": "Give an access"
+  "chat_give_access": "Give an access",
+  "tools_settings": "Settings",
+  "tools_view": "View",
+  "tools_view_grid": "Grid",
+  "tools_view_list": "List",
+  "tools_block_path": "Your path",
+  "tools_block_path_sub": "from code to online",
+  "tools_block_mine": "Your tools",
+  "tools_block_mine_sub": "by use, with their settings",
+  "tools_block_add": "Add a tool",
+  "tools_block_add_sub": "search, or pick by use",
+  "tools_kind_all_linked": "Linked: {names}. Its settings are in its card, above."
 }
