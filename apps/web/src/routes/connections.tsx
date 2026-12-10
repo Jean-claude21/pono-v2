@@ -1,5 +1,5 @@
 import { OutsideServers } from '@/features/tools/OutsideServers';
-import { ToolsByUse } from '@/features/tools/ToolsByUse';
+import { ToolSettings, ToolsByUse } from '@/features/tools/ToolsByUse';
 import { AllTools, AskTool, useToolAsk } from '@/features/tools/AllTools';
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -96,6 +96,23 @@ function Connections() {
   const mcp = outside.result?.ok ? outside.result.data.servers : [];
   const query = useQuery();
   const toolAsk = useToolAsk();
+  // 113: grid or list, kept for the next visit.
+  const [view, setView] = useState<'grid' | 'list'>('grid');
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem('pono-tools-view') === 'list') setView('list');
+    } catch {
+      /* no storage: the grid */
+    }
+  }, []);
+  const choose = (v: 'grid' | 'list') => {
+    setView(v);
+    try {
+      window.localStorage.setItem('pono-tools-view', v);
+    } catch {
+      /* no storage */
+    }
+  };
   const { reload: reloadData } = data;
   const { reload: reloadOutside } = outside;
   // 108: a tool linked or cut anywhere on the page, read again here.
@@ -113,6 +130,26 @@ function Connections() {
   if (!data.result.ok) return <p className="notice">{label('error', data.result.error.code)}</p>;
   const { connections, available } = data.result.data;
   const has = (kind: string) => connections.some((c) => c.kind === kind);
+  // 113: a provider is « linked » once its account or its own MCP server is; it then lives in
+  // « Tes outils » with its settings, and leaves « Ajouter un outil ».
+  const linkedProvider = (provider: string) =>
+    connections.some((c) => c.provider === provider && c.status === 'active') ||
+    mcp.some((s) => s.name === provider && s.status === 'active');
+  const settingsOf = (connectionId: string) => {
+    const connection = connections.find((c) => c.id === connectionId);
+    const a = connection && available.find((x) => x.provider === connection.provider);
+    if (!connection || !a) return null;
+    return (
+      <ConnectionSettings
+        available={a}
+        connection={connection}
+        onChange={() => {
+          reloadData();
+          toolAsk.changed();
+        }}
+      />
+    );
+  };
 
   const outcome = query.outside
     ? query.outside === 'failed' || query.outside === 'cancelled'
@@ -164,8 +201,20 @@ function Connections() {
 
   return (
     <AskTool.Provider value={toolAsk}>
-      <PageHead title={m.connections_title()} intro={m.connections_intro()} />
-
+      <PageHead
+        title={m.nav_tools()}
+        intro={m.connections_intro()}
+        actions={
+          <div className="seg" role="group" aria-label={m.tools_view()}>
+            <button type="button" aria-pressed={view === 'grid'} onClick={() => choose('grid')}>
+              {m.tools_view_grid()}
+            </button>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => choose('list')}>
+              {m.tools_view_list()}
+            </button>
+          </div>
+        }
+      />
       {outcome && (
         <div className={`verdict ${outcome.tone}`}>
           <div>
@@ -174,78 +223,100 @@ function Connections() {
         </div>
       )}
 
-      <section className="card path-card">
-        <header className="card-head">
-          <h2>{m.connections_path_title()}</h2>
-        </header>
-        <ol className="path">
-          {stages.map((s) => (
-            <li key={s.title} className={s.done ? 'done' : undefined}>
-              <span className="path-mark">{s.done ? <Icon name="check" /> : null}</span>
-              <strong>{s.title}</strong>
-              <StateDot state={s.tone} text={s.state} />
-            </li>
-          ))}
-        </ol>
-        <p className="small soft">
-          {!has('code_host')
-            ? m.connections_start()
-            : has('hosting')
-              ? m.connections_ready_all()
-              : m.connections_ready_code()}
+      <div className={`tools-page view-${view}`}>
+        <h2 className="ais-block" id="path">
+          {m.tools_block_path()} <span>{m.tools_block_path_sub()}</span>
+        </h2>
+        <section className="card path-card">
+          <header className="card-head">
+            <h2>{m.connections_path_title()}</h2>
+          </header>
+          <ol className="path">
+            {stages.map((s) => (
+              <li key={s.title} className={s.done ? 'done' : undefined}>
+                <span className="path-mark">{s.done ? <Icon name="check" /> : null}</span>
+                <strong>{s.title}</strong>
+                <StateDot state={s.tone} text={s.state} />
+              </li>
+            ))}
+          </ol>
+          <p className="small soft">
+            {!has('code_host')
+              ? m.connections_start()
+              : has('hosting')
+                ? m.connections_ready_all()
+                : m.connections_ready_code()}
+          </p>
+        </section>
+
+        <h2 className="ais-block" id="mine">
+          {m.tools_block_mine()} <span>{m.tools_block_mine_sub()}</span>
+        </h2>
+        <ToolSettings.Provider value={settingsOf}>
+          <ToolsByUse />
+        </ToolSettings.Provider>
+        {/* 111: the coding agent now lives on « Tes IA »; one line says where. */}
+        <p className="notice small agent-moved">
+          <ToolMark name="claude-code" size={16} />
+          <ToolMark name="codex" size={16} />
+          <span>{m.connections_agent_moved()}</span>
+          <a className="link" href="/agents#code">
+            {m.connections_agent_open()}
+          </a>
         </p>
-      </section>
 
-      <ToolsByUse />
+        <h2 className="ais-block" id="add">
+          {m.tools_block_add()} <span>{m.tools_block_add_sub()}</span>
+        </h2>
+        <AllTools
+          keyed={available.map((a) => a.provider)}
+          connected={connections.filter((c) => c.status === 'active').map((c) => c.provider)}
+          servers={mcp}
+        />
+        {KINDS.map(({ kind, need, why }) => {
+          const all = available.filter((a) => a.kind === kind);
+          if (all.length === 0) return null;
+          const providers = all.filter((a) => !linkedProvider(a.provider));
+          const done = has(kind);
+          return (
+            <section className="block" key={kind} id={`kind-${kind}`}>
+              <div className="block-head">
+                <h2>{label('kind', kind)}</h2>
+                <span className={`need ${done ? 'done' : need === 'required' ? 'required' : ''}`}>
+                  {done ? m.need_done() : label('need', need)}
+                </span>
+                <p>{why()}</p>
+              </div>
+              {providers.length === 0 && (
+                <p className="small soft">
+                  {m.tools_kind_all_linked({
+                    names: all
+                      .filter((a) => linkedProvider(a.provider))
+                      .map((a) => nameOf(a.provider))
+                      .join(', '),
+                  })}
+                </p>
+              )}
+              <div className="grid-cards">
+                {providers.map((a) => (
+                  <Provider
+                    key={a.provider}
+                    available={a}
+                    connection={connections.find((c) => c.provider === a.provider)}
+                    mcp={mcp.find((s) => s.name === a.provider)}
+                    asked={query.connect === a.provider || toolAsk.asked?.id === a.provider}
+                    askTurn={toolAsk.asked?.id === a.provider ? toolAsk.asked.turn : 0}
+                    primary={need === 'required' && !done}
+                    onChange={toolAsk.changed}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })}
 
-      {/* 111: the coding agent now lives on « Tes IA »; one line says where. */}
-      <p className="notice small agent-moved">
-        <ToolMark name="claude-code" size={16} />
-        <ToolMark name="codex" size={16} />
-        <span>{m.connections_agent_moved()}</span>
-        <a className="link" href="/agents#code">
-          {m.connections_agent_open()}
-        </a>
-      </p>
-
-      <OutsideServers />
-
-      {KINDS.map(({ kind, need, why }) => {
-        const providers = available.filter((a) => a.kind === kind);
-        if (providers.length === 0) return null;
-        const done = has(kind);
-        return (
-          <section className="block" key={kind} id={`kind-${kind}`}>
-            <div className="block-head">
-              <h2>{label('kind', kind)}</h2>
-              <span className={`need ${done ? 'done' : need === 'required' ? 'required' : ''}`}>
-                {done ? m.need_done() : label('need', need)}
-              </span>
-              <p>{why()}</p>
-            </div>
-            <div className="grid-cards">
-              {providers.map((a) => (
-                <Provider
-                  key={a.provider}
-                  available={a}
-                  connection={connections.find((c) => c.provider === a.provider)}
-                  mcp={mcp.find((s) => s.name === a.provider)}
-                  asked={query.connect === a.provider || toolAsk.asked?.id === a.provider}
-                  askTurn={toolAsk.asked?.id === a.provider ? toolAsk.asked.turn : 0}
-                  primary={need === 'required' && !done}
-                  onChange={toolAsk.changed}
-                />
-              ))}
-            </div>
-          </section>
-        );
-      })}
-
-      <AllTools
-        keyed={available.map((a) => a.provider)}
-        connected={connections.filter((c) => c.status === 'active').map((c) => c.provider)}
-        servers={mcp}
-      />
+        <OutsideServers />
+      </div>
     </AskTool.Provider>
   );
 }
@@ -474,5 +545,36 @@ function Provider({
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * 113: a linked account's settings, inside its tool card: which account, since when, what Pono may
+ * do with it (guide, signal) and the instructions, and signing in again for the code host.
+ */
+function ConnectionSettings({
+  available,
+  connection,
+  onChange,
+}: Readonly<{ available: Available; connection: ConnectionView; onChange: () => void }>) {
+  return (
+    <div className="tool-settings-body">
+      <StateDot
+        state={connection.status === 'active' ? 'healthy' : 'warning'}
+        text={
+          connection.status === 'active'
+            ? `${connection.account} · ${m.connections_since({ when: ago(connection.createdAt) })}`
+            : label('connectionStatus', connection.status)
+        }
+      />
+      {connection.status === 'active' && available.kind !== 'code_host' && (
+        <ConnectionUses connection={connection} onChange={onChange} />
+      )}
+      {available.kind === 'code_host' && available.signIn && (
+        <a className="btn btn-ghost btn-xs" href={available.signIn}>
+          {m.connections_reconnect()}
+        </a>
+      )}
+    </div>
   );
 }

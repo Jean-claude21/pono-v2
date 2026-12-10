@@ -2144,3 +2144,11 @@ dans la console et dans le chat.
 - **Un agent par clé collée** (Gemini CLI, Copilot CLI) suit la règle de Claude Code : clé chiffrée,
   posée dans sa seule variable pour le travail, jamais sur le disque du sandbox.
 - **Copilot CLI se relie par une clé Pono dans l'en-tête**, créée d'un bouton : c'est le chemin essayé.
+
+## D-117 — Outils : un outil, une carte, ses réglages dedans (113)
+
+**Tranché le 2026-12-10.** Cinquième lot de la refonte.
+
+- **Trois blocs** : ton chemin, tes outils, ajouter un outil.
+- **Un compte relié quitte « Ajouter »** et vit dans sa carte, avec ses réglages.
+- **Grille ou liste**, au choix de la personne, gardé sur l'appareil.
