@@ -873,6 +873,28 @@ export async function taskShots(
   });
 }
 
+/**
+ * The agent's subscription hit its limit (102): the task goes back to the queue with a word for the
+ * person, and the attempt is not counted. It leaves at the next window, once the limit is lifted.
+ */
+export async function pauseAttempt(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  number: number,
+  note: string,
+): Promise<void> {
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await projectRow(client, projectId);
+    await transition(client, actor, p.id, number, 'pause', { note });
+    await client.query(
+      `UPDATE task_runs SET last_note = $3, last_attempt_at = $4, claimed_at = NULL
+       WHERE project_id = $1 AND number = $2`,
+      [p.id, number, note.slice(0, 2000), deps.now()],
+    );
+  });
+}
+
 /** The person gives a task back to the routine (056): its attempts start over. */
 export async function retryTask(
   deps: ProjectsDeps,

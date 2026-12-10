@@ -8,6 +8,7 @@ import { hashToken, newToken } from '../../platform/secrets.js';
 import {
   CODING_AGENTS,
   accountsCommand,
+  agentLimit,
   launchCommand,
   launchPrompt,
   liveCommand,
@@ -25,7 +26,13 @@ import { record } from '../journal/index.js';
 import { addTokens, isStopped, readTokens, stoppedProjects } from '../minutes/index.js';
 import { backupServer } from '../servers/safety.js';
 import { wakeServer } from '../servers/index.js';
-import { nextTask, reportAttempt, type Outcome, type TaskView } from '../tasks/index.js';
+import {
+  nextTask,
+  pauseAttempt,
+  reportAttempt,
+  type Outcome,
+  type TaskView,
+} from '../tasks/index.js';
 import { toolLines, toolsFor } from '../tools/index.js';
 import { mintWorkToken, revokeWorkTokens } from '../gateway/index.js';
 import { windowGate, type OpenWindow } from '../windows/index.js';
@@ -448,6 +455,23 @@ export async function jobEnded(
       tokens,
     ),
   );
+  // 102: the subscription's limit stops the agent, often with a clean exit: not a failed attempt.
+  const limit = agentLimit(
+    body.usage64 ? Buffer.from(body.usage64, 'base64').toString('utf8') : '',
+  );
+  if (limit !== null && report.outcome !== 'done') {
+    await closeJob(deps, job.organization_id, job.id, 'failed', { exit: body.exit ?? null, limit });
+    await pauseAttempt(
+      deps,
+      actor,
+      job.project_id,
+      job.number,
+      limit
+        ? `La limite de ton abonnement est atteinte (reprise : ${limit}). La tâche repart au prochain créneau ; cet essai ne compte pas.`
+        : 'La limite de ton abonnement est atteinte. La tâche repart au prochain créneau ; cet essai ne compte pas.',
+    );
+    return { state: 'ready' };
+  }
   let outcome: Outcome = report.outcome ?? (body.exit === 0 ? 'done' : 'failed');
   let note =
     report.note?.trim() ||

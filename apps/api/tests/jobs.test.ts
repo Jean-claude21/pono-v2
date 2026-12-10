@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { launchCycle, readReport, type JobsDeps } from '../src/features/jobs/index.js';
-import { readLive } from '../src/features/devloop/agent.js';
+import { agentLimit, readLive } from '../src/features/devloop/agent.js';
 import { withOrganization } from '../src/platform/db.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
@@ -211,6 +211,42 @@ describe('the launch by Pono (072)', () => {
       { status: 'running', attempt: 2 },
     ]);
     expect(lastLaunch().id).not.toBe(first.id);
+  });
+
+  it('a subscription limit puts the task back in the queue, without counting it or retrying (102)', async () => {
+    const p = await project({ files: false });
+    t.now.value = new Date();
+    await call(t, p.cookie, '/v1/windows', { method: 'POST', body: { preset: 'now' } });
+    await launchCycle(deps(), p.org);
+    const { id, token } = lastLaunch();
+    // Claude Code's real words (2026-12-10), with a clean exit and no report.
+    const said = JSON.stringify({
+      type: 'result',
+      result: "You've hit your 5-hour limit · resets 2am (UTC)",
+    });
+    const ended = await hook(id, token, {
+      exit: 0,
+      usage64: Buffer.from(said).toString('base64'),
+    });
+    expect(await ended.json()).toEqual({ state: 'ready' });
+    expect(await taskState(p.org, p.id)).toMatchObject({ state: 'ready', attempts: 0 });
+    expect(await jobs(p.org, p.id)).toMatchObject([{ status: 'failed', attempt: 1 }]);
+    const note = await withOrganization(
+      t.pool,
+      p.org,
+      async (c) =>
+        (
+          await c.query('SELECT last_note FROM task_runs WHERE project_id = $1 AND number = 3', [
+            p.id,
+          ])
+        ).rows[0].last_note as string,
+    );
+    expect(note).toContain('reprise : 2am (UTC)');
+    // No second attempt now: the limit is still there.
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await jobs(p.org, p.id)).length).toBe(1);
+    expect(agentLimit('Codex: usage limit reached, try again later')).toBe('');
+    expect(agentLimit('All good.')).toBeNull();
   });
 
   it('blocks the task when no coding agent is connected on the sandbox', async () => {

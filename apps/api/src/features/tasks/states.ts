@@ -29,6 +29,8 @@ export type TaskMove =
   | 'report_done'
   | 'report_failed'
   | 'report_blocked'
+  /** The agent's subscription hit its limit (102): back in the queue, not an attempt. */
+  | 'pause'
   | 'checks_green'
   | 'checks_red'
   | 'accept'
@@ -45,6 +47,7 @@ const MOVES: Record<TaskState, Partial<Record<TaskMove, TaskState | 'ready_or_ha
     report_done: 'verifying',
     report_failed: 'ready_or_handed_back',
     report_blocked: 'handed_back',
+    pause: 'ready',
   },
   verifying: { checks_green: 'to_decide', checks_red: 'ready_or_handed_back' },
   to_decide: { accept: 'accepted', return: 'returned', later: 'later' },

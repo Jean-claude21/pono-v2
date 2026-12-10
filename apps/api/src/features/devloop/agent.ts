@@ -328,7 +328,7 @@ export function taskCommand(
     'J=$(date +%s%N)',
     `printf %s ${q(data)} | base64 -d > .pono/jobs/$J.task`,
     `echo ${agent} > .pono/jobs/$J.agent`,
-    `(${vars}PONO_TASK=.pono/jobs/$J.task setsid nohup sh -c ${q(`timeout ${minutes * 60} ${run}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
+    `(${vars}PONO_TASK=.pono/jobs/$J.task setsid nohup sh -c ${q(`${TOOLING}; timeout ${minutes * 60} ${run}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
     'echo "<<<job>>>$J"',
   ].join('; ');
 }
@@ -365,10 +365,10 @@ export function launchCommand(input: {
     'E=$?',
     'R=$(base64 -w0 .pono/report.json 2>/dev/null || true)',
     // 074: the agent's last word on what it spent (Claude Code's result event, Codex's total).
-    `U=$({ grep -a '"type":"result"' .pono/jobs/$PONO_JOB.log | tail -n 1 | head -c 20000; grep -ai 'tokens used' .pono/jobs/$PONO_JOB.log | tail -n 1; } 2>/dev/null | base64 -w0)`,
+    `U=$({ grep -a '"type":"result"' .pono/jobs/$PONO_JOB.log | tail -n 1 | head -c 20000; grep -ai 'tokens used' .pono/jobs/$PONO_JOB.log | tail -n 1; grep -aiE 'hit your .*limit|usage limit|rate limit reached' .pono/jobs/$PONO_JOB.log | tail -n 1 | head -c 500; } 2>/dev/null | base64 -w0)`,
     `curl -fsS -m 30 -X POST -H "authorization: Bearer $PONO_HOOK_TOKEN" -H 'content-type: application/json' --data "{\\"exit\\":$E,\\"report64\\":\\"$R\\",\\"usage64\\":\\"$U\\"}" ${q(input.hook.url)}`,
   ].join('; ');
-  const body = `timeout ${input.minutes * 60} ${run}; ${callBack}`;
+  const body = `${TOOLING}; timeout ${input.minutes * 60} ${run}; ${callBack}`;
   return [
     `cd "${workdir(input.repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }`,
     'mkdir -p .pono/jobs',
@@ -380,6 +380,23 @@ export function launchCommand(input: {
     `(${env}PONO_HOOK_TOKEN=${q(input.hook.token)} PONO_JOB=$J setsid nohup sh -c ${q(`echo $$ > .pono/jobs/$PONO_JOB.pid; ${body}`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
     'echo "<<<job>>>$J"',
   ].join('; ');
+}
+
+/**
+ * What every agent run starts with (102): pnpm on the path even on a sandbox made before Pono's
+ * image (corepack, in the person's home), and no prompt from corepack while nobody watches.
+ */
+export const TOOLING =
+  'export PATH="$HOME/.local/bin:$PATH" COREPACK_ENABLE_DOWNLOAD_PROMPT=0; command -v pnpm >/dev/null 2>&1 || { mkdir -p "$HOME/.local/bin" && corepack enable --install-directory "$HOME/.local/bin" pnpm >/dev/null 2>&1; }';
+
+/**
+ * The agent stopped on its subscription's limit (102), in its own words: when it comes back, or
+ * an empty string when it does not say. Null when the run did not stop on a limit.
+ */
+export function agentLimit(text: string): string | null {
+  const said = /(?:hit your [\w\s-]*limit|usage limit|rate limit reached)[^\n]*/i.exec(text)?.[0];
+  if (!said) return null;
+  return /resets?\s+(?:at\s+)?([^\n·."]{1,40})/i.exec(said)?.[1]?.trim() ?? '';
 }
 
 /** The prompt of a task Pono launched: the task itself lives in `.pono/tache.md`. */
