@@ -502,3 +502,9 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .legal p { line-height: 1.65; margin: 0; }
 .legal .legal-intro { font-size: 18px; margin-top: 20px; }
 .legal a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
+/* 105: the branch a release goes through before production. */
+.release-step { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.release-step .field-inline { display: flex; flex-direction: column; gap: 4px; }
+.release-step input { width: 180px; }
+.release-step p { flex-basis: 100%; margin: 0; }

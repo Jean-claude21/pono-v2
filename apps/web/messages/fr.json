@@ -2108,5 +2108,13 @@
   "home_footer_contact": "Contact",
   "rule_auto_accept": "Accepter seul quand c'est vert",
   "rule_auto_accept_help": "Quand une tâche est faite et que tous les contrôles sont verts, Pono l'accepte à ta place et propose sa mise en ligne. La règle de mise en ligne du projet décide ensuite : en Auto, elle part sans te demander ; en Demander, elle t'attend. Tu reçois un e-mail à chaque fois.",
-  "drawer_shot_before": "Avant · en ligne"
+  "drawer_shot_before": "Avant · en ligne",
+  "guard_ci": "CI du projet",
+  "finding_ci_pending": "La CI du projet tourne encore : Pono attend qu'elle finisse",
+  "finding_ci_failed": "La CI du projet a échoué",
+  "releases_step_label": "Avant la production, passer par la branche",
+  "releases_step_placeholder": "staging",
+  "releases_step_save": "Enregistrer",
+  "releases_step_direct": "Aucune : dev va directement en production.",
+  "releases_step_now": "dev → {branch} → {production}. Une fois {branch} à jour, Pono propose la suite vers la production ; la règle décide à chaque étape."
 }

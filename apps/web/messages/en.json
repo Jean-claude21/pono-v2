@@ -2108,5 +2108,13 @@
   "home_footer_contact": "Contact",
   "rule_auto_accept": "Accept on my behalf when green",
   "rule_auto_accept_help": "When a task is done and every check is green, Pono accepts it for you and proposes its release. The project's release rule then decides: in Auto it ships without asking; in Ask it waits for you. You get an email each time.",
-  "drawer_shot_before": "Before · online"
+  "drawer_shot_before": "Before · online",
+  "guard_ci": "Project CI",
+  "finding_ci_pending": "The project's CI is still running: Pono waits for it",
+  "finding_ci_failed": "The project's CI failed",
+  "releases_step_label": "Before production, go through the branch",
+  "releases_step_placeholder": "staging",
+  "releases_step_save": "Save",
+  "releases_step_direct": "None: dev goes straight to production.",
+  "releases_step_now": "dev → {branch} → {production}. Once {branch} is updated, Pono proposes the next step to production; the rule decides at each step."
 }

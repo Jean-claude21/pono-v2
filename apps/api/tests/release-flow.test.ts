@@ -227,3 +227,69 @@ describe('answers that say what to do (034)', () => {
     expect(isPonoRelease('hotfix by hand', merged)).toBe(false);
   });
 });
+
+describe('the project flow: staging first, its CI awaited (105)', () => {
+  it('ships dev into staging, proposes staging to production, and waits for a green CI there', async () => {
+    const p = await project(30);
+    // The proposal from dev goes into staging now.
+    const proposals = t.world.proposals.get(p.fullName)!;
+    t.world.proposals.set(p.fullName, [{ ...proposals[0]!, base: 'staging' }]);
+    expect(
+      (
+        await call(t, p.cookie, `/v1/projects/${p.id}/release-branch`, {
+          method: 'PUT',
+          body: { branch: 'staging' },
+        })
+      ).status,
+    ).toBe(204);
+    await call(t, p.cookie, `/v1/projects/${p.id}/release-mode`, {
+      method: 'PUT',
+      body: { mode: 'auto' },
+    });
+    const view = await (await call(t, p.cookie, `/v1/projects/${p.id}/releases`)).json();
+    expect(view).toMatchObject({ releaseBranch: 'staging', productionBranch: 'main' });
+
+    // Auto: green guards ship into staging; no live check, and staging is proposed onward.
+    t.world.branchHeads.set(`${p.fullName}@staging`, 'stag-head-1');
+    await evaluate(p.cookie, p.id);
+    expect(t.world.merged).toContain(`${p.fullName}#30@${proposals[0]!.headSha}`);
+    const onward = t.world.proposals.get(p.fullName)!.find((x) => x.branch === 'staging')!;
+    expect(onward).toMatchObject({ base: 'main' });
+    let list = (await (await call(t, p.cookie, `/v1/projects/${p.id}/releases`)).json()).releases;
+    expect(list.find((r: { number: number }) => r.number === 30).live).toBeNull();
+
+    // Production: the project's CI still runs on staging's head → Pono waits.
+    t.world.checks.set('stag-head-1', { state: 'pending', failing: [] });
+    t.world.deployments.set(p.ref, [
+      ...(t.world.deployments.get(p.ref) ?? []),
+      {
+        externalId: 'p-stag',
+        environment: 'preview',
+        status: 'succeeded',
+        url: null,
+        commitSha: 'stag-head-1',
+        createdAt: new Date(),
+      },
+    ]);
+    await evaluate(p.cookie, p.id);
+    expect(t.world.merged.some((m) => m.includes(`#${onward.number}@`))).toBe(false);
+    // Red: refused, the failing workflow named.
+    t.world.checks.set('stag-head-1', { state: 'failed', failing: ['CI / test'] });
+    list = (await evaluate(p.cookie, p.id)).releases;
+    const red = list.find((r: { number: number }) => r.number === onward.number);
+    expect(red.guards.find((g: { guard: string }) => g.guard === 'ci')).toMatchObject({
+      passed: false,
+      findings: [{ code: 'ci.failed', what: 'CI / test' }],
+    });
+  });
+
+  it('reads the CI: none and green pass, running waits, red refuses', async () => {
+    const { ciGuard, waitedForPreview } = await import('../src/features/releases/index.js');
+    expect(ciGuard({ state: 'none', failing: [] }).passed).toBe(true);
+    expect(ciGuard({ state: 'passed', failing: [] }).passed).toBe(true);
+    const pending = ciGuard({ state: 'pending', failing: [] });
+    expect(waitedForPreview({ verdict: 'refused', guards: [pending] })).toBe(true);
+    const failed = ciGuard({ state: 'failed', failing: ['lint'] });
+    expect(waitedForPreview({ verdict: 'refused', guards: [failed] })).toBe(false);
+  });
+});
