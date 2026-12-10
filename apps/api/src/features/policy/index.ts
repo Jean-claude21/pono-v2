@@ -37,6 +37,8 @@ export const CRITERIA = {
   max_attempts: { kind: 'number', min: 1, max: 5, default: 3 },
   /** The assistant may add tasks and signals from its other sources (Linear, Notion…). */
   external_sources: { kind: 'boolean', default: true },
+  /** 104: green checks accept the task and propose its release; the release rule decides the rest. */
+  auto_accept: { kind: 'boolean', default: false },
 } as const satisfies Record<string, Criterion>;
 
 export type CriterionKey = keyof typeof CRITERIA;

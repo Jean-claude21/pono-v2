@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, inject } from 'vitest';
 import { launchCycle, readReport, type JobsDeps } from '../src/features/jobs/index.js';
 import { agentLimit, readLive } from '../src/features/devloop/agent.js';
-import { withOrganization } from '../src/platform/db.js';
+import { createPool, withOrganization } from '../src/platform/db.js';
+import { tellTaskReady, whenTaskReady } from '../src/features/tasks/index.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
 /** Pono launches the work (072, D-078): inside a window, on the hour, with a single-use webhook. */
@@ -471,4 +472,79 @@ describe.skipIf(process.platform === 'win32')('the launch commands in a real she
     await new Promise((r) => setTimeout(r, 300));
     expect(existsSync(join(root, `curl.${slow}`))).toBe(false);
   }, 20_000);
+});
+
+describe('a task that waits for the person (104)', () => {
+  it('is told at once by email, with the way to decide and the preview; not in the quiet hours', async () => {
+    const p = await project();
+    const owner = createPool(inject('ownerUrl'));
+    await owner.query(
+      `UPDATE people SET email = 'ada@example.com' WHERE id IN (SELECT person_id FROM members WHERE organization_id = $1)`,
+      [p.org],
+    );
+    await owner.end();
+    await withOrganization(t.pool, p.org, (c) =>
+      c.query(
+        `INSERT INTO task_runs (organization_id, project_id, number, title, state, last_note)
+         VALUES ($1, $2, 3, 'Page des tarifs', 'to_decide', 'Tarifs ajoutés.')
+         ON CONFLICT (project_id, number) DO UPDATE SET state = 'to_decide', title = 'Page des tarifs'`,
+        [p.org, p.id],
+      ),
+    );
+    const sent: { to: string[]; subject: string; text: string }[] = [];
+    const told = {
+      ...deps(),
+      publicUrl: 'https://pono.test',
+      notifier: { send: async (m: (typeof sent)[number]) => void sent.push(m) },
+    };
+    t.now.value = new Date('2026-12-10T12:00:00Z');
+    expect(await tellTaskReady(told, p.org, p.id, 3)).toBe(true);
+    expect(sent[0]!.to).toEqual(['ada@example.com']);
+    expect(sent[0]!.text).toContain('Page des tarifs');
+    expect(sent[0]!.text).toContain('https://pono.test/decide');
+    expect(sent[0]!.text).toContain(`https://pono.test/v1/projects/${p.id}/preview`);
+    // 23 h: quiet hours, the morning summary will say it.
+    t.now.value = new Date('2026-12-10T23:00:00Z');
+    expect(await tellTaskReady(told, p.org, p.id, 3)).toBe(false);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('with « accept when green », Pono accepts the task by the rule and says so (104)', async () => {
+    const p = await project();
+    const owner = createPool(inject('ownerUrl'));
+    await owner.query(
+      `UPDATE people SET email = 'ada@example.com' WHERE id IN (SELECT person_id FROM members WHERE organization_id = $1)`,
+      [p.org],
+    );
+    await owner.end();
+    const set = await call(t, p.cookie, '/v1/policy/auto_accept', {
+      method: 'PUT',
+      body: { value: true },
+    });
+    expect(set.status).toBe(200);
+    await withOrganization(t.pool, p.org, (c) =>
+      c.query(
+        `INSERT INTO task_runs (organization_id, project_id, number, title, state)
+         VALUES ($1, $2, 3, 'Page des tarifs', 'to_decide')
+         ON CONFLICT (project_id, number) DO UPDATE SET state = 'to_decide'`,
+        [p.org, p.id],
+      ),
+    );
+    const sent: { to: string[]; subject: string; text: string }[] = [];
+    t.now.value = new Date('2026-12-10T12:00:00Z');
+    await whenTaskReady(
+      {
+        ...deps(),
+        publicUrl: 'https://pono.test',
+        notifier: { send: async (m: (typeof sent)[number]) => void sent.push(m) },
+      },
+      p.org,
+      p.id,
+      3,
+    );
+    expect(await taskState(p.org, p.id)).toMatchObject({ state: 'accepted' });
+    expect(sent[0]!.subject).toContain('acceptée');
+    const journal = await (await call(t, p.cookie, `/v1/journal?project=${p.id}`)).json();
+    expect(journal.lines.map((l: { action: string }) => l.action)).toContain('task.accepted');
+  });
 });

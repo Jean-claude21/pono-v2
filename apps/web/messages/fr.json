@@ -1417,8 +1417,8 @@
   "drawer_no_commit": "L'agent n'a pas indiqué de commit pour ce dernier essai.",
   "drawer_no_change": "Ce commit ne change aucun fichier.",
   "drawer_no_diff": "Pas d'aperçu pour ce fichier (trop gros ou binaire).",
-  "drawer_shot_desktop": "Bureau",
-  "drawer_shot_mobile": "Téléphone",
+  "drawer_shot_desktop": "Après · ordinateur",
+  "drawer_shot_mobile": "Après · téléphone",
   "drawer_no_history": "Rien ne s'est encore passé sur cette tâche.",
   "drawer_more": "Plus d'actions",
   "drawer_resume": "Reprendre",
@@ -2105,5 +2105,8 @@
   "privacy_contact_title": "Nous écrire",
   "privacy_contact_email": "contact@kete.digital",
   "home_footer_privacy": "Confidentialité",
-  "home_footer_contact": "Contact"
+  "home_footer_contact": "Contact",
+  "rule_auto_accept": "Accepter seul quand c'est vert",
+  "rule_auto_accept_help": "Quand une tâche est faite et que tous les contrôles sont verts, Pono l'accepte à ta place et propose sa mise en ligne. La règle de mise en ligne du projet décide ensuite : en Auto, elle part sans te demander ; en Demander, elle t'attend. Tu reçois un e-mail à chaque fois.",
+  "drawer_shot_before": "Avant · en ligne"
 }

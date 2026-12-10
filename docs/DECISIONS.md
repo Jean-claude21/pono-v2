@@ -2051,3 +2051,14 @@ Claude Code dans le sandbox.
 - **Les forfaits de Pono se vendent par licence Chariow.** L'adaptateur Moneroo de Pono est retiré.
   La skill `moneroo-payments` reste pour les projets des clients.
 - **Les erreurs** vont à GlitchTip, hébergé par Kete, par le format Sentry (D-046), déjà en place.
+
+## D-109 — Une tâche prête se dit, se voit avant et après, et peut s'accepter seule (104)
+
+**Tranché le 2026-12-10.** Complète D-067, D-076 et D-078.
+
+- **Un e-mail dès qu'une tâche attend la personne**, hors heures calmes, avec les liens « À décider »
+  et aperçu.
+- **Les captures montrent la page touchée** : avant (en ligne) et après (aperçu, ordinateur et
+  téléphone). L'aperçu est démarré avant les contrôles d'une tâche lancée par Pono.
+- **« Accepter seul quand c'est vert »** est une règle de la personne, éteinte par défaut : Pono
+  accepte et propose la mise en ligne ; la règle de mise en ligne du projet garde le dernier mot.

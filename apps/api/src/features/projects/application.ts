@@ -21,6 +21,10 @@ export interface ProjectsDeps {
   previewWaitMs?: number;
   /** Called once a project is imported: the manifest is read, or proposed (D-014). */
   afterImport?: (actor: Actor, projectId: string, options: { propose: boolean }) => Promise<void>;
+  /** 104: a task that waits for the person is told at once, by email, outside the quiet hours. */
+  notifier?: { send(input: { to: string[]; subject: string; text: string }): Promise<void> };
+  /** The console's address, for the links in that email. */
+  publicUrl?: string;
 }
 
 type Found = 'found' | 'missing' | 'unknown';

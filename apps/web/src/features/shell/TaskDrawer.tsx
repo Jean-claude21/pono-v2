@@ -133,6 +133,14 @@ function Changes({ changes }: Readonly<{ changes: ChangedFile[] | null }>) {
   );
 }
 
+/** 104: the page online before the task, then the preview after it, on a computer and a phone. */
+const shotLabel = (device: string) =>
+  device === 'before'
+    ? m.drawer_shot_before()
+    : device === 'mobile'
+      ? m.drawer_shot_mobile()
+      : m.drawer_shot_desktop();
+
 function Shots({ projectId, number }: Readonly<{ projectId: string; number: number }>) {
   const shots = useApi<{ shots: { device: string; image: string }[] }>(
     `/v1/projects/${projectId}/tasks/${number}/shots`,
@@ -145,11 +153,9 @@ function Shots({ projectId, number }: Readonly<{ projectId: string; number: numb
         <figure key={s.device} data-device={s.device}>
           <img
             src={s.image.startsWith('data:') ? s.image : `data:image/png;base64,${s.image}`}
-            alt={s.device === 'mobile' ? m.drawer_shot_mobile() : m.drawer_shot_desktop()}
+            alt={shotLabel(s.device)}
           />
-          <figcaption className="mute small">
-            {s.device === 'mobile' ? m.drawer_shot_mobile() : m.drawer_shot_desktop()}
-          </figcaption>
+          <figcaption className="mute small">{shotLabel(s.device)}</figcaption>
         </figure>
       ))}
     </div>
