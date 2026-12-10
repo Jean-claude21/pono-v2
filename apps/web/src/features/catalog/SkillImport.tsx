@@ -145,7 +145,7 @@ export function SkillImport({
               <input
                 name="link"
                 required
-                placeholder="https://github.com/owner/repo/tree/main/skills"
+                placeholder={m.skill_import_github_placeholder()}
                 aria-label={m.skill_import_github_label()}
               />
             </label>

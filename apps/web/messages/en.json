@@ -2331,5 +2331,6 @@
   "error_catalog_bad_link": "This link is not a github.com link.",
   "action_admin_skills_locked": "changed the locked skills",
   "skill_files_one": "1 file",
-  "skill_import_done_one": "1 imported:"
+  "skill_import_done_one": "1 imported:",
+  "skill_import_github_placeholder": "https://github.com/owner/repo/tree/main/skills"
 }
