@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useContext, useEffect, useState, type FormEvent } from 'react';
+import { AskTool } from './AllTools';
 import { useToast } from '@/features/shell/toast';
 import { api, useApi } from '@/lib/api';
 import { label, when } from '@/lib/labels';
@@ -45,6 +46,12 @@ const AUTH: Record<OutsideServer['auth'], () => string> = {
 export function OutsideServers() {
   const data = useApi<{ servers: OutsideServer[] }>('/v1/outside');
   const toast = useToast();
+  const { version } = useContext(AskTool);
+  const { reload } = data;
+  // 108: a server linked or cut from the list of all tools.
+  useEffect(() => {
+    if (version > 0) reload();
+  }, [version, reload]);
   const [busy, setBusy] = useState(false);
   const add = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

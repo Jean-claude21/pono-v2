@@ -2083,3 +2083,16 @@ Claude Code dans le sandbox.
   skills de sécurité y sont actives, D-028).
 - **Chaque travail d'agent reçoit les skills actives**, quel que soit son départ, et son prompt les
   nomme. Les conventions du dépôt passent avant.
+
+## D-112 — Tous les outils, reliés une fois, retirés d'un geste (108)
+
+**Tranché le 2026-12-10.** Complète D-083, D-084 et D-102.
+
+- **Connexions finit par la liste de tous les outils connus**, chacun avec sa façon d'entrer : une
+  clé (Pono le lit lui-même), son serveur MCP officiel en un clic, ou l'adresse d'un serveur MCP.
+  Un outil sans serveur connu le dit ; il peut rester un nom que l'IA lit.
+- **Un outil relié par son serveur MCP est relié** : une seule carte par outil, quelle que soit
+  l'orthographe, proposé en premier partout.
+- **Un serveur officiel n'entre dans la liste qu'après le vrai parcours de Pono** (inscription
+  acceptée, adresse de connexion reçue).
+- **Retirer un outil de partout ne coupe pas sa connexion** : deux gestes distincts.

@@ -27,6 +27,10 @@ const NAMES: Record<string, string> = {
   chatgpt: 'ChatGPT',
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  monday: 'monday.com',
+  webflow: 'Webflow',
+  canva: 'Canva',
+  paypal: 'PayPal',
 };
 
 /** Other spellings a person types, to the id Pono knows. */
@@ -40,6 +44,9 @@ const ALIASES: Record<string, string> = {
   uptimekuma: 'uptime-kuma',
   'better-stack': 'betterstack',
   googlecalendar: 'google-calendar',
+  'monday-com': 'monday',
+  mondaycom: 'monday',
+  atlassian: 'jira',
 };
 
 /** « Resend », « resend.com », « Google Analytics » → the id the marks are filed under. */
@@ -120,5 +127,9 @@ export function ToolChip({ name }: Readonly<{ name: string }>) {
 
 /** Every tool Pono can draw, for suggestions as the person types. */
 export const KNOWN_TOOLS: string[] = [
-  ...new Set([...Object.keys(LOGO_OF), ...Object.keys(BRANDS), 'postmark', 'chariow', 'glitchtip']),
+  ...new Set([
+    ...Object.keys(LOGO_OF),
+    ...Object.keys(BRANDS),
+    ...['postmark', 'chariow', 'glitchtip', 'monday', 'webflow', 'canva', 'paypal'],
+  ]),
 ].filter((id) => !['claude', 'chatgpt', 'claude-code', 'codex', 'umami-self'].includes(id));

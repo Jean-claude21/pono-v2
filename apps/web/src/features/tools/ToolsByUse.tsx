@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useContext, useEffect, useState, type FormEvent } from 'react';
+import { AskTool } from './AllTools';
 import { Icon } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { ToolChip, hasMark, toolId, toolName } from '@/features/shell/ToolMark';
@@ -27,6 +28,8 @@ interface ToolsView {
     kind: string | null;
     connectionId: string | null;
     connectedAt: string | null;
+    /** Linked through its own MCP server (108). */
+    outsideId: string | null;
     guide: boolean | null;
     signal: boolean | null;
     uses: string[];
@@ -82,6 +85,12 @@ interface Save {
 export function ToolsByUse() {
   const data = useApi<ToolsView>('/v1/tools');
   const toast = useToast();
+  const { version } = useContext(AskTool);
+  const { reload } = data;
+  // 108: linked or cut elsewhere on the page.
+  useEffect(() => {
+    if (version > 0) reload();
+  }, [version, reload]);
   if (!data.result?.ok) return null;
   const view = data.result.data;
   const names = new Map(view.projects.map((p) => [p.id, p.name]));
@@ -105,7 +114,7 @@ export function ToolsByUse() {
         </header>
         <p className="small soft">{m.tools_uses_intro()}</p>
         <ConnectedTools.Provider
-          value={view.tools.filter((t) => t.connectionId).map((t) => t.provider)}
+          value={view.tools.filter((t) => t.connectionId ?? t.outsideId).map((t) => t.provider)}
         >
           <ul className="uses">
             {set.map((u) => (
@@ -243,6 +252,15 @@ function UseRow({
           >
             {m.tools_edit()}
           </button>
+          {use.account?.source === 'account' && (
+            <button
+              type="button"
+              className="link small use-edit-btn"
+              onClick={() => void save(use.usage, { provider: null })}
+            >
+              {use.custom ? m.tools_remove_use() : m.tools_remove_short()}
+            </button>
+          )}
           {!adding && free.length > 0 && (
             <button
               type="button"
@@ -419,19 +437,40 @@ function ToolCard({
   onChange: () => void;
 }>) {
   const toast = useToast();
-  const [confirming, setConfirming] = useState(false);
+  const { ask, changed } = useContext(AskTool);
+  const [confirming, setConfirming] = useState<'cut' | 'drop' | null>(null);
+  const linked = tool.connectionId !== null || tool.outsideId !== null;
   const cut = async () => {
-    if (!tool.connectionId) return;
-    const r = await api(`/v1/connections/${tool.connectionId}`, { method: 'DELETE' });
+    const path = tool.connectionId
+      ? `/v1/connections/${tool.connectionId}`
+      : tool.outsideId
+        ? `/v1/outside/${tool.outsideId}`
+        : null;
+    if (!path) return;
+    const r = await api(path, { method: 'DELETE' });
     if (!r.ok) return toast(label('error', r.error.code));
     toast(m.tools_cut_done({ provider: toolName(tool.provider) }));
+    setConfirming(null);
+    onChange();
+    changed();
+  };
+  // 108: out of every use, for the account and every project, in one gesture.
+  const drop = async () => {
+    const r = await api(`/v1/tools/by-name/${encodeURIComponent(toolId(tool.provider))}`, {
+      method: 'DELETE',
+    });
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(m.tools_dropped({ provider: toolName(tool.provider) }));
+    setConfirming(null);
     onChange();
   };
   const rights = tool.connectionId
     ? [tool.guide ? m.tools_right_guide() : null, tool.signal ? m.tools_right_signal() : null]
         .filter(Boolean)
         .join(' · ') || m.tools_right_none()
-    : m.tools_right_none();
+    : tool.outsideId
+      ? m.tools_right_outside()
+      : m.tools_right_none();
   const projectNames = tool.projects.map((id) => names.get(id) ?? '');
   return (
     <article className="card tool-card">
@@ -439,10 +478,11 @@ function ToolCard({
         <h3>
           <ToolChip name={tool.provider} />
         </h3>
-        <span className={tool.connectionId ? 'need done' : 'need'}>
-          {tool.connectionId ? m.tools_method_connected() : m.tools_method_named()}
+        <span className={linked ? 'need done' : 'need'}>
+          {linked ? m.tools_method_connected() : m.tools_method_named()}
         </span>
       </header>
+      {!linked && <p className="small soft tool-named">{m.tools_named_hint()}</p>}
       <dl className="tool-facts">
         <dt>{m.tools_fact_uses()}</dt>
         <dd>
@@ -468,24 +508,37 @@ function ToolCard({
         <dt>{m.tools_fact_last()}</dt>
         <dd>{tool.lastUsedAt ? when(tool.lastUsedAt) : m.never()}</dd>
       </dl>
-      {tool.connectionId &&
-        (confirming ? (
-          <div className="tool-cut">
-            <span className="small">{m.tools_cut_confirm()}</span>
-            <Button size="sm" onClick={() => void cut()}>
+      {confirming ? (
+        <div className="tool-cut">
+          <span className="small">
+            {confirming === 'cut' ? m.tools_cut_confirm() : m.tools_drop_confirm()}
+          </span>
+          <Button size="sm" onClick={() => void (confirming === 'cut' ? cut() : drop())}>
+            {confirming === 'cut' ? m.tools_cut() : m.tools_drop()}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
+            {m.form_cancel()}
+          </Button>
+        </div>
+      ) : (
+        <div className="tool-cut">
+          {!linked && (
+            <Button size="sm" variant="primary" onClick={() => ask(tool.provider)}>
+              {m.all_tools_link()}
+            </Button>
+          )}
+          {tool.uses.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setConfirming('drop')}>
+              {m.tools_drop()}
+            </Button>
+          )}
+          {linked && (
+            <Button size="sm" variant="ghost" onClick={() => setConfirming('cut')}>
               {m.tools_cut()}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-              {m.form_cancel()}
-            </Button>
-          </div>
-        ) : (
-          <div className="tool-cut">
-            <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
-              {m.tools_cut()}
-            </Button>
-          </div>
-        ))}
+          )}
+        </div>
+      )}
     </article>
   );
 }

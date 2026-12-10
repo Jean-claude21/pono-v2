@@ -2261,3 +2261,32 @@ select.rule-number { width: auto; text-align: left; }
 .tool-picker-list li.is-active { background: color-mix(in srgb, var(--mark) 12%, var(--paper)); }
 .tool-picker-group { padding: 8px 12px 4px; font: 11.5px var(--mono); color: var(--ink-mute); }
 .tool-picker-group:not(:first-child) { border-top: 1px solid var(--hairline); margin-top: 4px; }
+
+/* 108: every tool Pono knows, each linked once for the account; one line each, searchable. */
+.all-tools { border: 1px solid var(--hairline); background: var(--paper); }
+.all-tools-search { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--hairline); color: var(--ink-mute); }
+.all-tools-search input { flex: 1; height: 42px; border: 0; background: none; color: var(--ink); font: 14px var(--sans); }
+.all-tools-search input:focus-visible { outline: none; }
+.all-tools-search input::-webkit-search-cancel-button { appearance: none; }
+.all-tools-search:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
+.all-tools ul { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow-y: auto; }
+.all-tools li { border-bottom: 1px solid var(--hairline); }
+.all-tools li:last-child { border-bottom: 0; }
+.all-tools li.is-asked { background: var(--paper-2); }
+.all-tools-line { display: grid; grid-template-columns: minmax(0, 1fr) 240px 96px 168px; align-items: center; gap: 12px; padding: 8px 14px; min-height: 44px; }
+.all-tools-name { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 14px; }
+.all-tools-name strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.all-tools-act { display: flex; justify-content: flex-end; }
+.all-tools-form { display: grid; gap: 10px; padding: 4px 14px 14px 44px; }
+.all-tools-form p { margin: 0; max-width: 72ch; }
+.all-tools-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.all-tools-empty { margin: 0; padding: 14px; }
+.tool-named { margin: 0; }
+@media (max-width: 760px) {
+  .all-tools-line { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .all-tools-way { grid-column: 1; grid-row: 2; }
+  .all-tools-line .need { grid-column: 2; grid-row: 1; justify-self: end; }
+  .all-tools-act { grid-column: 2; grid-row: 2; }
+  .all-tools-form { padding-left: 14px; }
+  .all-tools-fields { grid-template-columns: 1fr; }
+}
