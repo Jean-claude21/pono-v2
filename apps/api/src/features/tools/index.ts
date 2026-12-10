@@ -112,6 +112,34 @@ function usesOf(rows: ChoiceRow[]): Use[] {
   return [...new Set<Use>([...USES, ...rows.map((r) => r.usage)])];
 }
 
+/**
+ * A tool's name folded to the form an outside server is filed under (108): « Trello », « trello.com »
+ * and « trello » are the same tool.
+ */
+export function toolSlug(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//u, '')
+    .replace(/\.(com|io|dev|app|co|so|net|org)$/u, '')
+    .replace(/[\s_.]+/gu, '-');
+}
+
+interface OutsideRow {
+  id: string;
+  name: string;
+  created_at: Date;
+}
+
+/** The person's own MCP servers that answer (078): a tool linked this way counts as linked (108). */
+async function outsideServers(client: Client): Promise<OutsideRow[]> {
+  return (
+    await client.query<OutsideRow>(
+      "SELECT id, name, created_at FROM outside_servers WHERE status = 'active' ORDER BY created_at",
+    )
+  ).rows;
+}
+
 /** The tools in force for a project (or the account when null). */
 export async function toolsFor(client: Client, projectId: string | null): Promise<ToolInForce[]> {
   return resolve(await choices(client), await connections(client), projectId);
@@ -166,6 +194,8 @@ export interface ToolsView {
     kind: string | null;
     connectionId: string | null;
     connectedAt: string | null;
+    /** Its own MCP server, when the person linked the tool that way (108). */
+    outsideId: string | null;
     guide: boolean | null;
     signal: boolean | null;
     /** The uses it serves, for the account or for at least one project. */
@@ -181,6 +211,7 @@ export interface ToolsView {
 export async function toolsView(client: Client): Promise<ToolsView> {
   const rows = await choices(client);
   const conns = await connections(client);
+  const outside = await outsideServers(client);
   const projects = (
     await client.query<{ id: string; name: string }>('SELECT id, name FROM projects ORDER BY name')
   ).rows;
@@ -209,10 +240,15 @@ export async function toolsView(client: Client): Promise<ToolsView> {
         })),
     };
   });
-  const names = new Set<string>([
+  // One card per tool: a chosen name and its linked server are the same tool (108).
+  const named = new Map<string, string>();
+  for (const name of [
     ...conns.filter((c) => c.kind !== 'ai').map((c) => c.provider),
     ...rows.map((r) => r.provider),
-  ]);
+    ...outside.map((o) => o.name),
+  ])
+    if (!named.has(toolSlug(name))) named.set(toolSlug(name), name);
+  const names = new Set<string>(named.values());
   const last = new Map(
     (
       await client.query<{ provider: string; at: Date }>(
@@ -224,24 +260,24 @@ export async function toolsView(client: Client): Promise<ToolsView> {
     ).rows.map((r) => [r.provider, r.at]),
   );
   const tools = [...names].map((provider) => {
-    const c = conns.find((x) => x.provider === provider);
+    const slug = toolSlug(provider);
+    const c = conns.find((x) => toolSlug(x.provider) === slug);
+    const o = outside.find((x) => x.name === slug);
+    const serves = (t: ToolInForce) => toolSlug(t.provider) === slug;
     return {
       provider,
       kind: c?.kind ?? null,
       connectionId: c?.id ?? null,
-      connectedAt: c?.created_at.toISOString() ?? null,
+      connectedAt: (c?.created_at ?? o?.created_at)?.toISOString() ?? null,
+      outsideId: o?.id ?? null,
       guide: c?.guide ?? null,
       signal: c?.signal ?? null,
       uses: usesOf(rows).filter(
         (u) =>
-          account.some((t) => t.usage === u && t.provider === provider) ||
-          [...perProject.values()].some((l) =>
-            l.some((t) => t.usage === u && t.provider === provider),
-          ),
+          account.some((t) => t.usage === u && serves(t)) ||
+          [...perProject.values()].some((l) => l.some((t) => t.usage === u && serves(t))),
       ),
-      projects: projects
-        .filter((p) => perProject.get(p.id)!.some((t) => t.provider === provider))
-        .map((p) => p.id),
+      projects: projects.filter((p) => perProject.get(p.id)!.some(serves)).map((p) => p.id),
       lastUsedAt: last.get(provider)?.toISOString() ?? null,
     };
   });
@@ -299,6 +335,32 @@ export async function setTool(
   });
 }
 
+/**
+ * Takes a tool out of every use, for the account and every project (108), journaled. Its connection
+ * or its server, if any, stays: cutting is a separate gesture.
+ */
+export async function dropTool(pool: Pool, actor: Actor, provider: string): Promise<ToolsView> {
+  if (actor.channel !== 'console')
+    throw new AppError('tool.console_only', 403, 'The person chooses their tools in the console.');
+  const slug = toolSlug(provider);
+  return withOrganization(pool, actor.organizationId, async (client) => {
+    const rows = (
+      await client.query<{ id: string; provider: string }>('SELECT id, provider FROM tool_choices')
+    ).rows.filter((r) => toolSlug(r.provider) === slug);
+    if (rows.length) {
+      await client.query('DELETE FROM tool_choices WHERE id = ANY($1)', [rows.map((r) => r.id)]);
+      await record(client, {
+        organizationId: actor.organizationId,
+        action: 'tool.dropped',
+        actorPerson: actor.personId,
+        channel: actor.channel,
+        detail: { provider: slug, choices: rows.length },
+      });
+    }
+    return toolsView(client);
+  });
+}
+
 export function toolRoutes(deps: { pool: Pool }): Hono<AppEnv> {
   return new Hono<AppEnv>()
     .get('/tools', async (c) =>
@@ -313,5 +375,8 @@ export function toolRoutes(deps: { pool: Pool }): Hono<AppEnv> {
           'Expected a provider (or null) and a projectId.',
         );
       return c.json(await setTool(deps.pool, c.var.actor, c.req.param('usage'), body.data));
-    });
+    })
+    .delete('/tools/by-name/:provider', async (c) =>
+      c.json(await dropTool(deps.pool, c.var.actor, c.req.param('provider'))),
+    );
 }

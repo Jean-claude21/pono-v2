@@ -1,6 +1,7 @@
 import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { OutsideServers } from '@/features/tools/OutsideServers';
 import { ToolsByUse } from '@/features/tools/ToolsByUse';
+import { AllTools, AskTool, useToolAsk } from '@/features/tools/AllTools';
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState, type FormEvent } from 'react';
 import { connectOfficial, OFFICIAL_MCP, type McpServer } from '@/features/tools/officialMcp';
@@ -95,6 +96,15 @@ function Connections() {
   const outside = useApi<{ servers: McpServer[] }>('/v1/outside');
   const mcp = outside.result?.ok ? outside.result.data.servers : [];
   const query = useQuery();
+  const toolAsk = useToolAsk();
+  const { reload: reloadData } = data;
+  const { reload: reloadOutside } = outside;
+  // 108: a tool linked or cut anywhere on the page, read again here.
+  useEffect(() => {
+    if (toolAsk.version === 0) return;
+    reloadData();
+    reloadOutside();
+  }, [toolAsk.version, reloadData, reloadOutside]);
   // Opened on a kind (« #kind-database », from the project path): that section, once loaded.
   useEffect(() => {
     if (data.result?.ok && window.location.hash.startsWith('#kind-'))
@@ -154,7 +164,7 @@ function Connections() {
   ];
 
   return (
-    <>
+    <AskTool.Provider value={toolAsk}>
       <PageHead title={m.connections_title()} intro={m.connections_intro()} />
 
       {outcome && (
@@ -213,16 +223,23 @@ function Connections() {
                   available={a}
                   connection={connections.find((c) => c.provider === a.provider)}
                   mcp={mcp.find((s) => s.name === a.provider)}
-                  asked={query.connect === a.provider}
+                  asked={query.connect === a.provider || toolAsk.asked?.id === a.provider}
+                  askTurn={toolAsk.asked?.id === a.provider ? toolAsk.asked.turn : 0}
                   primary={need === 'required' && !done}
-                  onChange={data.reload}
+                  onChange={toolAsk.changed}
                 />
               ))}
             </div>
           </section>
         );
       })}
-    </>
+
+      <AllTools
+        keyed={available.map((a) => a.provider)}
+        connected={connections.filter((c) => c.status === 'active').map((c) => c.provider)}
+        servers={mcp}
+      />
+    </AskTool.Provider>
   );
 }
 
@@ -230,6 +247,7 @@ function Provider({
   available,
   connection,
   asked,
+  askTurn = 0,
   primary,
   onChange,
   mcp,
@@ -239,6 +257,8 @@ function Provider({
   /** Its own MCP server, when the person linked it (096). */
   mcp?: McpServer | undefined;
   asked: boolean;
+  /** Asked again from a tool's card or the list below (108): opens the form once more. */
+  askTurn?: number;
   primary: boolean;
   onChange: () => void;
 }>) {
@@ -263,7 +283,7 @@ function Provider({
     if (!asked || connection) return;
     if (!available.signIn) setOpen(true);
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [asked, connection, available.signIn, id]);
+  }, [asked, askTurn, connection, available.signIn, id]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
