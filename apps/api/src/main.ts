@@ -137,6 +137,11 @@ const NETWORK_BASE = [
   '*.chatgpt.com',
 ];
 
+// Emails to the person (alerts, summaries, 104: a task that waits for them), when Resend is set.
+const notifier =
+  config.RESEND_API_KEY && config.PONO_ALERTS_FROM
+    ? resendNotifier({ apiKey: config.RESEND_API_KEY, from: config.PONO_ALERTS_FROM, fetch })
+    : undefined;
 const deps: AppDeps = {
   pool: createPool(config.PONO_DATABASE_URL),
   sealer: new Sealer(config.PONO_SECRETS_KEY),
@@ -210,16 +215,13 @@ const deps: AppDeps = {
       }
     : {}),
   ...(config.PONO_WEBHOOK_SECRET ? { webhookSecret: config.PONO_WEBHOOK_SECRET } : {}),
+  ...(notifier ? { notifier } : {}),
   now: () => new Date(),
 };
 const app = createApp(deps);
 
 // Pono's periodic task (D-018): every workshop read again, automatic rollbacks, alerts by email.
 if (config.PONO_JOBS === '1') {
-  const notifier =
-    config.RESEND_API_KEY && config.PONO_ALERTS_FROM
-      ? resendNotifier({ apiKey: config.RESEND_API_KEY, from: config.PONO_ALERTS_FROM, fetch })
-      : undefined;
   const backup =
     config.PONO_BACKUP_GITHUB_TOKEN && config.PONO_BACKUP_REPO && config.PONO_DATABASE_OWNER_URL
       ? {

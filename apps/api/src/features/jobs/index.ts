@@ -19,7 +19,7 @@ import {
 } from '../devloop/agent.js';
 import { redact } from '../devloop/domain.js';
 import { readRun } from '../devloop/code.js';
-import { pushChanges, target, type DevLoopDeps } from '../devloop/index.js';
+import { devStatus, pushChanges, startDev, target, type DevLoopDeps } from '../devloop/index.js';
 import { readyAgents } from '../devloop/shared.js';
 import { verifyProject } from '../devloop/verify.js';
 import { record } from '../journal/index.js';
@@ -513,8 +513,15 @@ export async function jobEnded(
     commit,
   });
   // 069 decides: Pono verifies, and the end of verify moves the task on.
+  // 104: the preview runs before the checks, so the captures of the touched page are never skipped.
   if (result.state === 'verifying')
-    void verifyProject(deps, actor, job.project_id, { wait: 100 }).catch(() => undefined);
+    void devStatus(deps, actor, job.project_id, 1)
+      .catch(() => null)
+      .then((dev) =>
+        dev?.phase === 'running' ? null : startDev(deps, actor, job.project_id).catch(() => null),
+      )
+      .then(() => verifyProject(deps, actor, job.project_id, { wait: 100 }))
+      .catch(() => undefined);
   if (outcome !== 'done') {
     await breaker(deps, job.organization_id, job.project_id);
     // One more try in the same window, with a fresh context.

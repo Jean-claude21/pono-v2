@@ -279,3 +279,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 100  | L'agent de code connecté une fois pour tous les projets         | fait (D-106) |
 | 102  | pnpm toujours là ; la limite d'un abonnement n'est pas un échec | fait (D-107) |
 | 103  | Page de confidentialité ; Moneroo hors du paiement de Pono      | fait (D-108) |
+| 104  | Tâche prête dite, vue avant/après, acceptée seule si choisi     | fait (D-109) |

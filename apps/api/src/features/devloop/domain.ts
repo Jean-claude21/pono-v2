@@ -303,3 +303,38 @@ export function bypassesPonoTools(command: string): boolean {
   const copiesImage = /\bbase64\b.*\.(png|jpe?g|webp)\b/u.test(c);
   return installsBrowser || screenshots || copiesImage;
 }
+
+/**
+ * The pages a change touched (104), read from its route files (TanStack and React Router, Next app
+ * and pages, Astro, plain HTML); dynamic routes and layouts are left out. At most three.
+ */
+export function touchedPages(files: string[]): string[] {
+  const pages: string[] = [];
+  const add = (segments: string[]) => {
+    const kept = segments.filter((x) => x && !/^(index|page|route)$/.test(x) && !/^[_(]/.test(x));
+    if (kept.some((x) => /[$[\]]/.test(x) || x === 'api')) return;
+    const path = `/${kept.join('/')}`;
+    if (!pages.includes(path)) pages.push(path);
+  };
+  for (const file of files) {
+    const f = file.replace(/\\/g, '/');
+    let m = /^(?:apps\/[^/]+\/)?(?:src\/)?(?:app\/)?routes\/(.+)\.(?:tsx|jsx|ts|js|mdx?)$/.exec(f);
+    if (m && !/__root/.test(m[1]!)) {
+      add(m[1]!.split(/[./]/));
+      continue;
+    }
+    m = /^(?:apps\/[^/]+\/)?(?:src\/)?app\/(.*?)\/?page\.(?:tsx|jsx|mdx)$/.exec(f);
+    if (m) {
+      add(m[1]!.split('/'));
+      continue;
+    }
+    m = /^(?:apps\/[^/]+\/)?(?:src\/)?pages\/(.+)\.(?:tsx|jsx|astro|mdx?)$/.exec(f);
+    if (m && !/^_(app|document)$/.test(m[1]!)) {
+      add(m[1]!.split('/'));
+      continue;
+    }
+    m = /^(?:public\/)?([^/]+)\.html$/.exec(f);
+    if (m) add(m[1] === 'index' ? [] : [`${m[1]}.html`]);
+  }
+  return pages.slice(0, 3);
+}

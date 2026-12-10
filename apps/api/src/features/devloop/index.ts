@@ -879,6 +879,54 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
  * project's server, with the page's answer and its console errors. Development values are hidden
  * from the errors like from the logs.
  */
+/** What the last change touched (104): the last commit's files, and those not committed yet. */
+export async function lastChangedFiles(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<string[]> {
+  const t = await target(deps, actor, projectId);
+  const out = await deps.serverHost.run(
+    t.externalId,
+    `cd "${workdir(t.repository)}" 2>/dev/null && { git diff --name-only HEAD~1 HEAD 2>/dev/null; git diff --name-only; git ls-files --others --exclude-standard; } | sort -u | head -200`,
+    { timeoutMs: 30_000 },
+  );
+  return out.stdout
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+/**
+ * The page as it is online now (104): the « before » of a task, seen by the sandbox's browser at the
+ * production address. Null without a production, or when it does not answer.
+ */
+export async function liveShot(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+  path: string,
+): Promise<{ image: string } | null> {
+  if (!PREVIEW_PATH.test(path)) return null;
+  const base = await withOrganization(deps.pool, actor.organizationId, (client) =>
+    client
+      .query<{ production_url: string | null }>(
+        'SELECT production_url FROM projects WHERE id = $1',
+        [projectId],
+      )
+      .then((r) => r.rows[0]?.production_url ?? null),
+  );
+  if (!base || !/^https:\/\//.test(base)) return null;
+  const t = await target(deps, actor, projectId);
+  const out = await deps.serverHost.run(
+    t.externalId,
+    shotCommand({ base, path, device: 'desktop' }),
+    { timeoutMs: 90_000 },
+  );
+  const shot = readShot(out.stdout);
+  return shot.ok && (shot.status === null || shot.status < 400) ? { image: shot.image } : null;
+}
+
 export async function previewShot(
   deps: DevLoopDeps,
   actor: Actor,
