@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { useApi } from '@/lib/api';
+import { api, useApi } from '@/lib/api';
 import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
 import { Logo, LOGO_OF } from '@/features/shell/logos';
@@ -38,17 +38,87 @@ export function CopyField({ value, label }: Readonly<{ value: string; label?: st
   );
 }
 
-type Client = 'claude' | 'chatgpt' | 'claude-code' | 'codex' | 'vscode' | 'cursor' | 'other';
+export type Client =
+  | 'claude'
+  | 'chatgpt'
+  | 'copilot-cli'
+  | 'claude-code'
+  | 'codex'
+  | 'vscode'
+  | 'cursor'
+  | 'le-chat'
+  | 'gemini'
+  | 'gemini-cli'
+  | 'other';
 const CLIENTS: readonly { id: Client; name: string }[] = [
   { id: 'claude', name: 'Claude' },
   { id: 'chatgpt', name: 'ChatGPT' },
+  // 112: tried for real (2026-12-10): Copilot CLI lists the person's projects through Pono.
+  { id: 'copilot-cli', name: 'Copilot CLI' },
   { id: 'claude-code', name: nameOf('claude-code') },
   { id: 'codex', name: nameOf('codex') },
   // 086: GitHub Copilot in VS Code, Cursor, and any assistant that speaks MCP.
   { id: 'vscode', name: nameOf('vscode') },
   { id: 'cursor', name: nameOf('cursor') },
+  { id: 'le-chat', name: 'Le Chat' },
+  { id: 'gemini', name: 'Gemini' },
+  { id: 'gemini-cli', name: 'Gemini CLI' },
   { id: 'other', name: m.connect_other() },
 ];
+
+/**
+ * 112: the assistants shown. Le Chat, Gemini and Gemini CLI take an MCP address too, but join only
+ * once a real account has listed its projects through Pono with them.
+ */
+const READY_CLIENTS: ReadonlySet<Client> = new Set([
+  'claude',
+  'chatgpt',
+  'copilot-cli',
+  'claude-code',
+  'codex',
+  'vscode',
+  'cursor',
+  'other',
+]);
+
+/** The mark of each assistant: its own, Copilot's for VS Code, a neutral one for the others. */
+export function ClientMark({ id }: Readonly<{ id: Client }>) {
+  if (LOGO_OF[id]) return <Logo name={LOGO_OF[id]!} />;
+  if (id === 'other') return <Icon name="plug" />;
+  const mark =
+    id === 'vscode' || id === 'copilot-cli' ? 'copilot' : id === 'gemini-cli' ? 'gemini' : id;
+  return <ToolMark name={mark} size={16} />;
+}
+
+/** 112: a key made for this assistant here, with the command that uses it (Copilot CLI). */
+function KeyCommand({
+  name,
+  command,
+}: Readonly<{ name: string; command: (key: string) => string }>) {
+  const [key, setKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const make = async () => {
+    const r = await api<{ token: string }>('/v1/agents', {
+      method: 'POST',
+      body: { name, scope: 'act' },
+    });
+    if (!r.ok) return setError(r.error.code);
+    setKey(r.data.token);
+  };
+  return key ? (
+    <>
+      <CopyField value={command(key)} />
+      <span className="small soft">{m.connect_key_once()}</span>
+    </>
+  ) : (
+    <>
+      <button type="button" className="btn btn-primary connect-go" onClick={() => void make()}>
+        {m.connect_make_key({ name })}
+      </button>
+      {error && <span className="small bad">{error}</span>}
+    </>
+  );
+}
 
 /** Copies Pono's address, then opens the assistant's own page where it is pasted (096). */
 function openWith(url: string, page: string) {
@@ -77,8 +147,11 @@ function Go({
  * How to add Pono to an assistant (D-027): the MCP address to paste, OAuth does the rest. Codex
  * alone takes an access key. The same block on the welcome and on the Agents page.
  */
-export function ConnectAgent() {
-  const [client, setClient] = useState<Client>('claude');
+export function ConnectAgent({
+  initial = 'claude',
+  only,
+}: Readonly<{ initial?: Client; only?: readonly Client[] }> = {}) {
+  const [client, setClient] = useState<Client>(initial);
   const url = `${origin()}/mcp`;
   const steps: Record<Client, ReactNode> = {
     claude: (
@@ -109,6 +182,54 @@ export function ConnectAgent() {
           <CopyField value={url} label={m.connect_address()} />
         </li>
         <li>{m.connect_chatgpt_3()}</li>
+      </ol>
+    ),
+    'copilot-cli': (
+      <ol className="how">
+        <li>
+          {m.connect_copilot_cli_1()}
+          <KeyCommand
+            name="Copilot CLI"
+            command={(key) =>
+              `copilot mcp add --transport http pono ${url} --header "Authorization: Bearer ${key}"`
+            }
+          />
+        </li>
+        <li>{m.connect_copilot_cli_2()}</li>
+      </ol>
+    ),
+    'le-chat': (
+      <ol className="how">
+        <li>{m.connect_le_chat_1()}</li>
+        <li>
+          {m.connect_le_chat_2()}
+          <CopyField value={url} label={m.connect_address()} />
+        </li>
+        <li>{m.connect_chatgpt_3()}</li>
+      </ol>
+    ),
+    gemini: (
+      <ol className="how">
+        <li>
+          {m.connect_gemini_1()}
+          <Go onClick={() => openWith(url, 'https://gemini.google.com/')}>
+            {m.connect_go_gemini()}
+          </Go>
+        </li>
+        <li>
+          {m.connect_gemini_2()}
+          <CopyField value={url} label={m.connect_address()} />
+        </li>
+        <li>{m.connect_chatgpt_3()}</li>
+      </ol>
+    ),
+    'gemini-cli': (
+      <ol className="how">
+        <li>
+          {m.connect_gemini_cli_1()}
+          <CopyField value={`gemini mcp add --transport http pono ${url}`} />
+        </li>
+        <li>{m.connect_gemini_cli_2()}</li>
       </ol>
     ),
     'claude-code': (
@@ -190,28 +311,27 @@ export function ConnectAgent() {
   };
   return (
     <div className="connect-agent">
-      <div className="segmented">
-        {CLIENTS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            aria-pressed={client === c.id}
-            onClick={() => setClient(c.id)}
-          >
-            {LOGO_OF[c.id] ? (
-              <Logo name={LOGO_OF[c.id]!} />
-            ) : c.id === 'other' ? (
-              <Icon name="plug" />
-            ) : (
-              // 111: every assistant with its own mark; Copilot is VS Code's.
-              <ToolMark name={c.id === 'vscode' ? 'copilot' : c.id} size={16} />
-            )}
-            {c.name}
-          </button>
-        ))}
-      </div>
+      {(!only || only.length > 1) && (
+        <div className="segmented">
+          {CLIENTS.filter((c) => (only ? only.includes(c.id) : READY_CLIENTS.has(c.id))).map(
+            (c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={client === c.id}
+                onClick={() => setClient(c.id)}
+              >
+                <ClientMark id={c.id} />
+                {c.name}
+              </button>
+            ),
+          )}
+        </div>
+      )}
       {steps[client]}
-      <p className="small soft">{m.connect_try()}</p>
+      {client !== 'copilot-cli' && client !== 'gemini-cli' && (
+        <p className="small soft">{m.connect_try()}</p>
+      )}
     </div>
   );
 }

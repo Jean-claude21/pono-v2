@@ -50,4 +50,4 @@ console : un jeton d'agent est refusé.
 - `journal-labels.test.ts` : les deux nouveaux codes ont leurs mots.
 - Captures (`proof/`) : `tes-ia-top-*`, `tes-ia-code-*` (bureau et téléphone), `agent-choice-form`,
   `agent-choice-saved` (Codex par défaut, pono-proof → Claude Code), `plan-agent-exception` (le plan
-  met Claude Code en premier pour ce projet), `outils-pointer`, `first-day-*`.
+  met Claude Code en premier pour ce projet), `outils-pointer`, `first-day-*`, `first-day-step3-*` (état simulé pour la capture : GitHub et Claude reliés, ajoutée au lot 112).

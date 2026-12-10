@@ -427,3 +427,73 @@ describe('which agent gets the tasks (111)', () => {
     expect((await r.json()).error.code).toBe('agent.not_connected');
   });
 });
+
+describe('Gemini CLI and Copilot CLI, with a key pasted once (112)', () => {
+  const GEMINI = `AIza${'Sy9_xX-'.repeat(5)}`;
+  const COPILOT = `github_pat_${'11ABCDEFG0'.repeat(6)}`;
+
+  it('checks the key, keeps it sealed, and gives it to that agent only, never shown', async () => {
+    const p = await person(1);
+    sandboxes();
+    const [a] = p.ids as [string];
+    for (const [agent, bad] of [
+      ['gemini-cli', 'sk-not-a-gemini-key'],
+      ['copilot-cli', 'ghp_classic_tokens_are_refused_here_0123456789'],
+    ] as const) {
+      const r = await call(t, p.cookie, `/v1/agent-accounts/${agent}`, {
+        method: 'POST',
+        body: { token: bad },
+      });
+      expect(r.status).toBe(400);
+      expect((await r.json()).error.code).toBe('agent.bad_key');
+    }
+    const g = await call(t, p.cookie, '/v1/agent-accounts/gemini-cli', {
+      method: 'POST',
+      body: { token: ` ${GEMINI}\n` },
+    });
+    const c = await call(t, p.cookie, '/v1/agent-accounts/copilot-cli', {
+      method: 'POST',
+      body: { token: COPILOT },
+    });
+    const text = (await g.text()) + (await c.text());
+    expect(text).not.toContain(GEMINI);
+    expect(text).not.toContain(COPILOT);
+    const listed = (await (await call(t, p.cookie, '/v1/agent-accounts')).json()).accounts;
+    expect(listed.map((x: { agent: string; method: string }) => [x.agent, x.method])).toEqual([
+      ['gemini-cli', 'Gemini API'],
+      ['copilot-cli', 'GitHub'],
+    ]);
+
+    // Named in the request: each agent runs with its own key, never the other one's.
+    const gem = await handTask(p.act, a, 'gemini-cli');
+    expect(gem).toMatchObject({ error: false, body: { agent: 'gemini-cli', job: '42' } });
+    let sent = t.world.commands.at(-1)!.command;
+    expect(sent).toContain(`GEMINI_API_KEY='${GEMINI}'`);
+    expect(sent).not.toContain(COPILOT);
+    expect(sent).toContain('@google/gemini-cli');
+    expect(sent).toContain('gemini --yolo -p');
+    const cop = await handTask(p.act, a, 'copilot-cli');
+    expect(cop).toMatchObject({ error: false, body: { agent: 'copilot-cli' } });
+    sent = t.world.commands.at(-1)!.command;
+    expect(sent).toContain(`COPILOT_GITHUB_TOKEN='${COPILOT}'`);
+    expect(sent).not.toContain(GEMINI);
+    expect(sent).toContain('copilot --yolo --no-color -p');
+    expect(JSON.stringify([gem, cop])).not.toMatch(/AIza|github_pat_/);
+
+    // Not named: the first connected in Pono's order, then the default the person chose.
+    expect((await handTask(p.act, a)).body.agent).toBe('gemini-cli');
+    await call(t, p.cookie, '/v1/agent-accounts/default', {
+      method: 'PUT',
+      body: { agent: 'copilot-cli' },
+    });
+    expect((await handTask(p.act, a)).body.agent).toBe('copilot-cli');
+
+    // An agent's token can never paste a key.
+    const r = await t.app.request('/v1/agent-accounts/gemini-cli', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${p.act}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ token: GEMINI }),
+    });
+    expect([401, 403]).toContain(r.status);
+  });
+});

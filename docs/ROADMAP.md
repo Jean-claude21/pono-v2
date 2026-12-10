@@ -286,3 +286,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 109  | Bureau limité à tes projets, agent connecté de partout          | fait (D-113) |
 | 110  | Le plan du projet ; menu à deux niveaux                         | fait (D-114) |
 | 111  | Tes IA ; agent par défaut et exceptions par projet              | fait (D-115) |
+| 112  | Copilot, Gemini, Le Chat ; essai réel avant d’entrer            | fait (D-116) |

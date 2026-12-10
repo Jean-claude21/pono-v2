@@ -2134,3 +2134,13 @@ dans la console et dans le chat.
   bloquant.
 - **Choisir est un geste de console**, comme connecter (D-073).
 - **Chaque assistant porte son vrai logo** ; un nom inconnu a une icône neutre, jamais une initiale.
+
+## D-116 — Un assistant n'entre qu'après un vrai essai (112)
+
+**Tranché le 2026-12-10.** Quatrième lot de la refonte.
+
+- **Un assistant n'est proposé qu'une fois essayé avec un vrai compte** jusqu'à lister ses projets
+  par Pono. Le code des autres est prêt et caché ; qui a déjà gardé une clé voit son agent.
+- **Un agent par clé collée** (Gemini CLI, Copilot CLI) suit la règle de Claude Code : clé chiffrée,
+  posée dans sa seule variable pour le travail, jamais sur le disque du sandbox.
+- **Copilot CLI se relie par une clé Pono dans l'en-tête**, créée d'un bouton : c'est le chemin essayé.

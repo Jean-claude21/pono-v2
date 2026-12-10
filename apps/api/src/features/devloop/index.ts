@@ -57,6 +57,7 @@ import {
   readLogin,
   taskCommand,
   type AgentAccounts,
+  envFor,
   type AgentLogin,
   type CodingAgent,
   type LoginMode,
@@ -80,6 +81,7 @@ import {
   shareCodexFrom,
   sharedAccounts,
   setDefaultAgent,
+  pasteAgentKey,
   agentChoice,
   chooseAgent,
   agentExceptions,
@@ -803,7 +805,7 @@ export async function handTask(
       agent,
       input.task,
       input.minutes,
-      agent === 'claude-code' ? env : {},
+      envFor(agent, env),
       input.skills ?? [],
     ),
     { timeoutMs: 30_000 },
@@ -939,6 +941,16 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
         .safeParse(await c.req.json().catch(() => null));
       if (!body.success) throw new AppError('request.invalid', 400, 'Expected the token.');
       return c.json({ accounts: await pasteClaudeToken(deps, c.var.actor, body.data.token) });
+    })
+    .post('/agent-accounts/:agent{gemini-cli|copilot-cli}', async (c) => {
+      const body = z
+        .object({ token: z.string().min(1).max(400) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected the key.');
+      const agent = c.req.param('agent') as 'gemini-cli' | 'copilot-cli';
+      return c.json({
+        accounts: await pasteAgentKey(deps, c.var.actor, agent, body.data.token),
+      });
     })
     .delete('/agent-accounts/:agent', async (c) => {
       const agent = z.enum(CODING_AGENTS).safeParse(c.req.param('agent'));
