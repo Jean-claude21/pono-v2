@@ -4,6 +4,7 @@ description: Guidance for distinctive, intentional visual design when building n
 license: Apache-2.0
 metadata:
   family: design
+  description-fr: 'Un design visuel singulier et voulu pour une nouvelle interface ou une refonte : direction, typographie, choix qui ne font pas « modèle par défaut ».'
   author: anthropics
   source: https://github.com/anthropics/skills/tree/2c5958ecac7cee2b583967a2c4981d0f4a75c579/skills/frontend-design
 ---

@@ -3,6 +3,7 @@ name: pono-basics
 description: 'How to work on a project hosted by Pono. Use at the start of every session on a Pono project.'
 metadata:
   family: safety
+  description-fr: 'Comment travailler sur un projet hébergé par Pono. Au début de chaque session sur un projet Pono.'
   author: pono
 ---
 

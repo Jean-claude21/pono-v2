@@ -9,6 +9,7 @@ metadata:
   date: January 2026
   abstract: Comprehensive Postgres performance optimization guide for developers using Supabase and Postgres. Contains performance rules across 8 categories, prioritized by impact from critical (query performance, connection management) to incremental (advanced features). Each rule includes detailed explanations, incorrect vs. correct SQL examples, query plan analysis, and specific performance metrics to guide automated optimization and code generation.
   family: opinion
+  description-fr: 'Les bonnes pratiques Postgres tenues par Supabase : tables et types, migrations, RLS et leurs tests, index, fonctions, tâches planifiées, recherche vectorielle, requêtes lentes. Avant de toucher à une base Postgres.'
   source: https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase-postgres-best-practices
 ---
 

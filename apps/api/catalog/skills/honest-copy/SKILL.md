@@ -3,6 +3,7 @@ name: honest-copy
 description: 'Write the texts of a client site with only what is true: no invented figures, reviews, clients, awards or promises; plain, specific words in the client voice. Use whenever you write or replace visible text.'
 metadata:
   family: opinion
+  description-fr: 'Écrire les textes d’un site client avec seulement ce qui est vrai : aucun chiffre, avis, client, prix ou promesse inventé ; des mots simples, dans la voix du client. Dès qu’on écrit un texte visible.'
   author: pono
 ---
 

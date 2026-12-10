@@ -3,6 +3,7 @@ name: decisions-and-proofs
 description: 'Write each decision once in docs/DECISIONS.md and finish a feature only with its proof written. Use when you choose between options, or before saying a feature is done.'
 metadata:
   family: opinion
+  description-fr: 'Écrire chaque décision une fois dans docs/DECISIONS.md et ne finir une fonctionnalité qu’avec sa preuve écrite. Quand on choisit entre des options, ou avant de dire qu’une fonctionnalité est finie.'
   author: pono
 ---
 

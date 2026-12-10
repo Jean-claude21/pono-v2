@@ -1,8 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { SubNav } from '@/features/shell/SubNav';
 import { useState, type FormEvent } from 'react';
 import { OwnSkills, type SkillCard } from '@/features/catalog/OwnSkills';
-import { SkillReader } from '@/features/catalog/SkillReader';
+import { SkillImport } from '@/features/catalog/SkillImport';
 import { LimitChooser, type LimitDetail } from '@/features/servers/LimitChooser';
 import { Shell } from '@/features/shell/Shell';
 import { api, useApi } from '@/lib/api';
@@ -51,9 +51,15 @@ function Catalog() {
     '/v1/catalog/templates',
   );
   const skills = useApi<{ skills: SkillCard[] }>('/v1/catalog/skills');
-  const [reading, setReading] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Template | null>(null);
-  const [tab, setTab] = useState<Tab>('templates');
+  // 114: « #skills » and « #mine » open their tab (the way back from a skill).
+  const [tab, setTab] = useState<Tab>(() => {
+    const hash = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
+    return hash === 'skills' || hash === 'mine' ? hash : 'templates';
+  });
+  const [importing, setImporting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [family, setFamily] = useState('all');
   const [category, setCategory] = useState('all');
   const locale = getLocale() === 'en' ? 'en' : 'fr';
   const allTemplates = templates.result?.ok ? templates.result.data.templates : [];
@@ -70,9 +76,11 @@ function Catalog() {
   const cards = allTemplates.filter((t) => !t.parent || !ids.has(t.parent));
   const families = [...new Set(allSkills.map((s) => s.family))];
   const own = allSkills.filter((s) => ['private', 'proposed', 'refused'].includes(s.scope));
+  // A person's version of a base skill stays in its place among the skills, marked « Ta version ».
+  const listed = allSkills.filter((s) => !own.includes(s) || s.basedOn);
   const tabs: readonly (readonly [Tab, string, number])[] = [
     ['templates', m.catalog_templates(), allTemplates.length],
-    ['skills', m.catalog_skills(), allSkills.length - own.length],
+    ['skills', m.catalog_skills(), listed.length],
     ['mine', m.catalog_own_skills(), own.length],
   ];
   const pick = (t: Template) => {
@@ -180,41 +188,60 @@ function Catalog() {
 
       {tab === 'skills' && (
         <>
-          <p className="small mute" style={{ marginBottom: 14 }}>
+          <div className="toolbar">
+            <label className="search-field">
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={m.skill_search()}
+                aria-label={m.skill_search()}
+              />
+            </label>
+            <Segmented
+              label={m.catalog_family()}
+              value={family}
+              onChange={setFamily}
+              options={[
+                ['all', m.projects_filter_all()],
+                ...families.map((f) => [f, label('family', f)] as const),
+              ]}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm toolbar-end"
+              onClick={() => setImporting(!importing)}
+            >
+              {m.skill_import_title()}
+            </button>
+          </div>
+          {importing && <SkillImport onDone={skills.reload} onClose={() => setImporting(false)} />}
+          <p className="small mute" style={{ margin: '14px 0' }}>
             {m.catalog_skills_body()}
           </p>
-          <div className="grid-cards two">
-            {families.map((family) => (
-              <Card key={family} title={label('family', family)} icon="book">
-                <ul className="lines">
-                  {allSkills
-                    .filter((x) => x.family === family && !own.includes(x))
-                    .map((x) => (
-                      <li key={x.name}>
-                        <div className="line-top">
-                          <span className="name figures" style={{ fontWeight: 500 }}>
-                            {x.name}
-                          </span>
-                          <span className="tag">{label('scope', x.scope)}</span>
-                        </div>
-                        <p className="tiny soft">{x.description}</p>
-                        {reading === x.name ? (
-                          <SkillReader name={x.name} onClose={() => setReading(null)} />
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-xs mt-sm"
-                            onClick={() => setReading(x.name)}
-                          >
-                            {m.catalog_skill_read({ count: String(x.files?.length ?? 0) })}
-                          </button>
-                        )}
-                      </li>
+          {families
+            .filter((f) => family === 'all' || f === family)
+            .map((f) => {
+              const rows = allSkills.filter(
+                (x) => x.family === f && listed.includes(x) && matches(x, search),
+              );
+              if (rows.length === 0) return null;
+              return (
+                <section key={f} className="skill-family">
+                  <h2 className="skill-family-title">
+                    {label('family', f)} <span className="figures mute">{rows.length}</span>
+                  </h2>
+                  <ul className="skill-rows">
+                    {rows.map((x) => (
+                      <SkillRow key={x.name} skill={x} />
                     ))}
-                </ul>
-              </Card>
-            ))}
-          </div>
+                  </ul>
+                </section>
+              );
+            })}
+          {listed.filter((x) => matches(x, search)).length === 0 && (
+            <p className="empty">{m.skill_search_none()}</p>
+          )}
         </>
       )}
 
@@ -224,6 +251,38 @@ function Catalog() {
         </Card>
       )}
     </>
+  );
+}
+
+/** A search over the name and both descriptions. */
+function matches(s: SkillCard, search: string): boolean {
+  const q = search.trim().toLowerCase();
+  if (!q) return true;
+  return [s.name, s.description, s.descriptionFr ?? ''].some((t) => t.toLowerCase().includes(q));
+}
+
+/** One skill in the list (114): the whole row opens it. */
+export function SkillRow({ skill }: Readonly<{ skill: SkillCard }>) {
+  const fr = getLocale() !== 'en';
+  const files = 1 + (skill.files?.length ?? 0);
+  return (
+    <li>
+      <Link to="/skills/$name" params={{ name: skill.name }} className="skill-row">
+        <span className="skill-row-name figures">{skill.name}</span>
+        <span className="skill-row-text small soft">
+          {(fr && skill.descriptionFr) || skill.description}
+        </span>
+        <span className="skill-row-side tiny mute">
+          <span className="tag">
+            {skill.basedOn ? m.skill_whose_version() : label('scope', skill.scope)}
+          </span>
+          <span>
+            {files === 1 ? m.skill_files_one() : m.skill_files_count({ count: String(files) })}
+          </span>
+          <span className="skill-row-open">{m.skill_open()}</span>
+        </span>
+      </Link>
+    </li>
   );
 }
 

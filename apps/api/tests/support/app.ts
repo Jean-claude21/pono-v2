@@ -461,6 +461,13 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
         .filter((f) => f.startsWith(prefix) && !f.slice(prefix.length).includes('/'))
         .map((f) => f.slice(prefix.length));
     },
+    async listFolders(_c, fullName, path) {
+      const prefix = path ? `${path.replace(/\/$/, '')}/` : '';
+      const rest = Object.keys(w.files.get(fullName) ?? {})
+        .filter((f) => f.startsWith(prefix) && f.slice(prefix.length).includes('/'))
+        .map((f) => f.slice(prefix.length).split('/')[0]!);
+      return [...new Set(rest)];
+    },
     gitAccess(credential, fullName) {
       return {
         url: `https://code.test/${fullName}.git`,

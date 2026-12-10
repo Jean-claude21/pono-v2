@@ -253,6 +253,24 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         throw error;
       }
     },
+    async listFolders(token, fullName, path, ref) {
+      try {
+        const entries = await fetchJson<{ name: string; type: string }[] | { type: string }>(
+          fetchImpl,
+          {
+            provider: ID,
+            url: `${API}/repos/${fullName}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+            headers: headers(token),
+          },
+        );
+        return Array.isArray(entries)
+          ? entries.filter((e) => e.type === 'dir').map((e) => e.name)
+          : [];
+      } catch (error) {
+        if (error instanceof ProviderError && error.status === 404) return [];
+        throw error;
+      }
+    },
     gitAccess(token, fullName) {
       return {
         url: `https://github.com/${fullName}.git`,

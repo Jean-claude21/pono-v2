@@ -3,6 +3,7 @@ name: safe-migrations
 description: 'Write database migrations Pono accepts. Use whenever a change touches the schema.'
 metadata:
   family: safety
+  description-fr: 'Écrire des migrations de base que Pono accepte. Dès qu’un changement touche le schéma.'
   author: pono
 ---
 

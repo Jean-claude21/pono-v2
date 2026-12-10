@@ -3,6 +3,7 @@ name: exports
 description: 'Export data as CSV or PDF. Use when people need to take their data out.'
 metadata:
   family: opinion
+  description-fr: 'Exporter des données en CSV ou PDF. Quand les personnes doivent pouvoir emporter leurs données.'
   author: pono
 ---
 

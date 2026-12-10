@@ -3,6 +3,7 @@ name: auth
 description: 'Accounts, sessions and roles for an app. Use when the app needs people to sign in.'
 metadata:
   family: opinion
+  description-fr: 'Comptes, sessions et rôles d’une app. À utiliser quand l’app doit faire se connecter des personnes.'
   author: pono
 ---
 

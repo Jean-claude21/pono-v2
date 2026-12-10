@@ -280,6 +280,58 @@ export function taskCard(task: TaskView, base: string): Card {
   };
 }
 
+const FAMILY: Record<string, string> = {
+  safety: 'Sûreté',
+  opinion: 'Architecture et stack',
+  design: 'Design',
+};
+
+export interface SkillPreview {
+  name: string;
+  family: string;
+  description: string;
+  descriptionFr?: string | undefined;
+  scope?: string | undefined;
+  basedOn?: string | undefined;
+  files?: Record<string, string> | undefined;
+}
+
+/**
+ * A skill in the chat (114): what it is for, its files, the way to open it in Pono. Without a skill,
+ * every skill by family, each one opening its page.
+ */
+export function skillCard(skills: SkillPreview[], base: string, one?: SkillPreview): Card {
+  const open = (name: string) => `${base}/skills/${encodeURIComponent(name)}`;
+  if (one) {
+    const files = ['SKILL.md', ...Object.keys(one.files ?? {}).sort()];
+    return {
+      title: one.name,
+      lead: one.descriptionFr ?? one.description,
+      tone: 'active',
+      sections: [
+        {
+          title: `${FAMILY[one.family] ?? one.family} · ${one.basedOn ? 'ta version' : one.scope === 'private' ? 'privé' : 'Pono'}`,
+          items: files.slice(0, 12).map((f) => ({ text: f, href: open(one.name) })),
+          ...(files.length > 12 ? { empty: '' } : {}),
+        },
+      ],
+      open: { label: 'Ouvrir le skill dans Pono', href: open(one.name) },
+    };
+  }
+  const families = [...new Set(skills.map((s) => s.family))];
+  return {
+    title: 'Skills',
+    lead: `${skills.length} skills que ton IA peut suivre`,
+    sections: families.map((f) => ({
+      title: FAMILY[f] ?? f,
+      items: skills
+        .filter((s) => s.family === f)
+        .map((s) => ({ text: s.name, sub: s.descriptionFr ?? s.description, href: open(s.name) })),
+    })),
+    open: { label: 'Ouvrir les skills dans Pono', href: `${base}/catalog#skills` },
+  };
+}
+
 /** The next seven days of the plan: what is due or starts, the windows, the pauses. */
 export function planningCard(p: PlanningView, base: string): Card {
   const end = new Date(`${p.today}T00:00:00Z`);

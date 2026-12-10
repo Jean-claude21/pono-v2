@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readGitHubLink } from '../src/features/catalog/index.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
 let t: TestApp;
@@ -47,7 +48,9 @@ describe('the catalog on three levels (D-016)', () => {
       method: 'POST',
       body: skill('no-secrets'),
     });
-    expect(taken.status).toBe(409);
+    // 114: a safety skill of Pono's is locked: nobody makes their own version of it.
+    expect(taken.status).toBe(403);
+    expect((await taken.json()).error.code).toBe('catalog.locked');
   });
 
   it('shares only what the operator approves', async () => {
@@ -158,5 +161,171 @@ describe('the catalog on three levels (D-016)', () => {
     expect(await names(a, 'templates')).toContain(id);
     const b = await workshop();
     expect(await names(b, 'templates')).not.toContain(id);
+  });
+});
+
+const md = (name: string, extra = '') =>
+  `---\nname: ${name}\ndescription: 'Write ${name} the way this team does.'\nmetadata:\n  family: opinion\n  description-fr: 'Écrire ${name} comme cette équipe.'\n---\n\n# ${name}\n\n- One rule a line, read before the change.${extra}\n`;
+
+describe('the skills workspace (114)', () => {
+  it('makes my version of a base skill, only for me, and gives the base back when I remove it', async () => {
+    const a = await workshop();
+    const b = await workshop();
+    const base = (await (await call(t, a, '/v1/catalog/skills/seo')).json()) as {
+      skill: { body: string };
+      mine: boolean;
+      locked: boolean;
+    };
+    expect(base).toMatchObject({ mine: false, locked: false, hasBase: true });
+    const mine = { ...skill('seo'), body: '- Our own SEO rules: one title per page, always.' };
+    expect((await call(t, a, '/v1/catalog/skills', { method: 'POST', body: mine })).status).toBe(
+      201,
+    );
+    const got = await (await call(t, a, '/v1/catalog/skills/seo')).json();
+    expect(got).toMatchObject({ mine: true, skill: { body: mine.body, basedOn: 'pono' } });
+    const cards = (await (await call(t, a, '/v1/catalog/skills')).json()).skills;
+    expect(cards.filter((c: { name: string }) => c.name === 'seo')).toHaveLength(1);
+    expect((await (await call(t, b, '/v1/catalog/skills/seo')).json()).skill.body).toBe(
+      base.skill.body,
+    );
+    expect((await call(t, a, '/v1/catalog/skills/seo', { method: 'DELETE' })).status).toBe(204);
+    expect(
+      (await (await call(t, a, '/v1/catalog/skills/seo/versions')).json()).versions,
+    ).toHaveLength(0);
+    expect((await (await call(t, a, '/v1/catalog/skills/seo')).json()).skill.body).toBe(
+      base.skill.body,
+    );
+  });
+
+  it('lets the operator lock a base skill: no new version, and an old one stops applying', async () => {
+    const a = await workshop();
+    const operator = await workshop('operator');
+    const mine = { ...skill('emails'), body: '- Our emails: short, signed, never no-reply.' };
+    await call(t, a, '/v1/catalog/skills', { method: 'POST', body: mine });
+    expect((await call(t, a, '/v1/admin/skill-locks')).status).toBe(403);
+    const locks = await (await call(t, operator, '/v1/admin/skill-locks')).json();
+    expect(locks.skills.find((s: { name: string }) => s.name === 'no-secrets')).toMatchObject({
+      locked: true,
+      fixed: true,
+    });
+    const put = await call(t, operator, '/v1/admin/skill-locks', {
+      method: 'PUT',
+      body: { names: ['emails'] },
+    });
+    expect(put.status).toBe(204);
+    try {
+      const got = await (await call(t, a, '/v1/catalog/skills/emails')).json();
+      expect(got).toMatchObject({ mine: false, locked: true });
+      expect(got.skill.body).not.toBe(mine.body);
+      const again = await call(t, a, '/v1/catalog/skills', { method: 'POST', body: mine });
+      expect(again.status).toBe(403);
+      const unknown = await call(t, operator, '/v1/admin/skill-locks', {
+        method: 'PUT',
+        body: { names: ['not-a-base-skill'] },
+      });
+      expect(unknown.status).toBe(400);
+    } finally {
+      await call(t, operator, '/v1/admin/skill-locks', { method: 'PUT', body: { names: [] } });
+    }
+  });
+
+  it('keeps every save, reads an old one and goes back to it', async () => {
+    const a = await workshop();
+    const name = `notes-${randomUUID().slice(0, 6)}`;
+    const first = { ...skill(name), body: '- First way of writing the notes, kept here.' };
+    const second = { ...skill(name), body: '- Second way of writing the notes, better.' };
+    await call(t, a, '/v1/catalog/skills', { method: 'POST', body: first });
+    await call(t, a, '/v1/catalog/skills', { method: 'POST', body: second });
+    const { versions } = await (await call(t, a, `/v1/catalog/skills/${name}/versions`)).json();
+    expect(versions).toHaveLength(2);
+    const old = await (
+      await call(t, a, `/v1/catalog/skills/${name}/versions/${versions[1].id}`)
+    ).json();
+    expect(old.skill.body).toBe(first.body);
+    const back = await call(t, a, `/v1/catalog/skills/${name}/restore`, {
+      method: 'POST',
+      body: { id: versions[1].id },
+    });
+    expect(back.status).toBe(200);
+    expect((await (await call(t, a, `/v1/catalog/skills/${name}`)).json()).skill.body).toBe(
+      first.body,
+    );
+    expect(
+      (await (await call(t, a, `/v1/catalog/skills/${name}/versions`)).json()).versions,
+    ).toHaveLength(3);
+    const b = await workshop();
+    expect((await call(t, b, `/v1/catalog/skills/${name}/versions/${versions[1].id}`)).status).toBe(
+      404,
+    );
+  });
+
+  it('imports skills from a folder or a zip, each with its files, and says what does not read', async () => {
+    const a = await workshop();
+    const one = `pack-${randomUUID().slice(0, 6)}`;
+    const res = await call(t, a, '/v1/catalog/skills/import', {
+      method: 'POST',
+      body: {
+        files: {
+          [`my-pack/${one}/SKILL.md`]: md(one),
+          [`my-pack/${one}/references/style.md`]: '# Style\n\nShort sentences.\n',
+          'my-pack/broken/SKILL.md': 'no front matter here',
+          'my-pack/README.md': '# not a skill',
+        },
+      },
+    });
+    const out = await res.json();
+    expect(out.imported).toEqual([one]);
+    expect(out.problems).toHaveLength(1);
+    expect(out.problems[0].path).toBe('my-pack/broken/SKILL.md');
+    const got = await (await call(t, a, `/v1/catalog/skills/${one}`)).json();
+    expect(got.skill).toMatchObject({
+      descriptionFr: `Écrire ${one} comme cette équipe.`,
+      files: { 'references/style.md': '# Style\n\nShort sentences.\n' },
+    });
+  });
+
+  it('imports skills from a GitHub link, with the person’s own connection', async () => {
+    expect(readGitHubLink('https://github.com/jc/kit/tree/main/skills/seo-plus')).toEqual({
+      fullName: 'jc/kit',
+      ref: 'main',
+      path: 'skills/seo-plus',
+    });
+    expect(readGitHubLink('github.com/jc/kit')).toEqual({
+      fullName: 'jc/kit',
+      ref: null,
+      path: '',
+    });
+    expect(readGitHubLink('https://gitlab.com/jc/kit')).toBeNull();
+    const a = await workshop();
+    const repo = `jc/kit-${randomUUID().slice(0, 6)}`;
+    const [x, y] = [`gh-${randomUUID().slice(0, 6)}`, `gh-${randomUUID().slice(0, 6)}`];
+    t.world.repositories.push({
+      fullName: repo,
+      name: repo.split('/')[1]!,
+      defaultBranch: 'main',
+      url: '',
+      private: false,
+      pushedAt: null,
+    });
+    t.world.files.set(repo, {
+      [`skills/${x}/SKILL.md`]: md(x),
+      [`skills/${x}/references/r.md`]: '# R\n',
+      [`skills/${y}/SKILL.md`]: md(y),
+      'README.md': '# kit',
+    });
+    const out = await (
+      await call(t, a, '/v1/catalog/skills/import-github', {
+        method: 'POST',
+        body: { link: `https://github.com/${repo}/tree/main/skills` },
+      })
+    ).json();
+    expect(out.imported.sort()).toEqual([x, y].sort());
+    const got = await (await call(t, a, `/v1/catalog/skills/${x}`)).json();
+    expect(got.skill.files).toEqual({ 'references/r.md': '# R\n' });
+    const bad = await call(t, a, '/v1/catalog/skills/import-github', {
+      method: 'POST',
+      body: { link: 'https://example.com/not-github' },
+    });
+    expect(bad.status).toBe(400);
   });
 });
