@@ -2,6 +2,9 @@
 
 > Pour quelqu'un qui ouvre le dépôt pour la première fois (089). La vue de l'auteur est dans
 > `ARCHITECTURE.md` ; les choix tranchés dans `DECISIONS.md` ; les menaces dans `MENACES.md`.
+>
+> **Les schémas** (architecture, trois portes, cycle horaire, vie d'une tâche, sandbox, boucles,
+> réveils, ce que la personne reçoit) : ouvrir `schemas/systeme-pono.html` dans un navigateur.
 
 ## 1. Ce que fait Pono, en une phrase
 
