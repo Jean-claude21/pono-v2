@@ -1700,8 +1700,6 @@
   "all_tools_link": "Relier",
   "all_tools_url_example": "https://adresse-du-serveur/mcp",
   "all_tools_address_hint": "Pono ne connaît pas de serveur MCP officiel pour {name}. Si tu en as un (le tien ou celui d’un tiers), colle son adresse. Sinon, garde seulement le nom : l’IA saura que tu l’utilises.",
-  "outside_official": "Les serveurs officiels, en un clic",
-  "outside_official_hint": "Tu te connectes chez le fournisseur et tu acceptes : aucune clé à copier. Pour tout autre serveur, son adresse ci-dessous.",
   "outside_connect": "Connecter",
   "connections_mcp_linked": "Relié par son serveur MCP",
   "connections_mcp_key_also": "Ton agent et tes chats l'utilisent. Pour que Pono publie ou relève lui-même, ajoute aussi une clé.",
@@ -2101,8 +2099,6 @@
   "agent_token_save": "Enregistrer",
   "agent_asleep_codex": "Pour Codex, réveille le sandbox : la connexion se fait par la page d’OpenAI.",
   "agent_asleep_claude": "Réveille le sandbox pour te connecter par la page d’Anthropic, ou colle un jeton.",
-  "agent_from_project_codex": "Pour Codex, connecte-toi depuis l’onglet Sandbox d’un projet : la connexion se fait par la page d’OpenAI.",
-  "agent_from_project_claude": "Colle un jeton, ou connecte-toi par la page d’Anthropic depuis l’onglet Sandbox d’un projet.",
   "privacy_title": "Confidentialité",
   "privacy_updated": "Mise à jour le 10 décembre 2026.",
   "privacy_intro": "Ce que Pono garde sur toi, pourquoi, et à qui il le confie. Cette page décrit ce que Pono fait vraiment aujourd'hui.",
@@ -2134,5 +2130,13 @@
   "releases_step_placeholder": "staging",
   "releases_step_save": "Enregistrer",
   "releases_step_direct": "Aucune : dev va directement en production.",
-  "releases_step_now": "dev → {branch} → {production}. Une fois {branch} à jour, Pono propose la suite vers la production ; la règle décide à chaque étape."
+  "releases_step_now": "dev → {branch} → {production}. Une fois {branch} à jour, Pono propose la suite vers la production ; la règle décide à chaque étape.",
+  "action_tool_dropped": "Outil retiré de partout",
+  "action_agent_shared": "Agent de code relié pour tous les projets",
+  "action_agent_forgotten": "Agent de code oublié",
+  "action_release_branch_changed": "Branche de passage avant la production changée",
+  "agent_waking": "Pono réveille un de tes sandboxes pour la connexion, une minute environ…",
+  "agent_anywhere_hint": "Pono réveille un de tes sandboxes le temps de la connexion, puis ton agent travaille sur tous tes projets.",
+  "error_agent_no_sandbox": "Aucun projet n’a encore de sandbox : crée un projet d’abord, ou colle un jeton Claude.",
+  "outside_official_link": "Les serveurs officiels (GitHub, Linear, Canva…) se relient en un clic dans « Tous les outils », plus bas. Ici, tout autre serveur, par son adresse."
 }

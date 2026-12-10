@@ -183,6 +183,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'outside.declined': m.action_outside_declined,
     'outside.removed': m.action_outside_removed,
     'tool.chosen': m.action_tool_chosen,
+    'tool.dropped': m.action_tool_dropped,
     'window.added': m.action_window_added,
     'window.opened': m.action_window_opened,
     'window.closed': m.action_window_closed,
@@ -192,6 +193,8 @@ const tables: Record<string, Record<string, () => string>> = {
     'agent.connected': m.action_agent_connected,
     'agent.disconnected': m.action_agent_disconnected,
     'agent.task': m.action_agent_task,
+    'agent.shared': m.action_agent_shared,
+    'agent.forgotten': m.action_agent_forgotten,
     'summary.set': m.action_summary_set,
     'task.done': m.action_task_done,
     'task.failed': m.action_task_failed,
@@ -255,6 +258,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'release.auto_merged': m.action_release_auto_merged,
     'release.declined': m.action_release_declined,
     'release.mode_changed': m.action_release_mode_changed,
+    'release.branch_changed': m.action_release_branch_changed,
     'release.protected': m.action_release_protected,
     'release.rolled_back': m.action_release_rolled_back,
     'release.restored': m.action_release_restored,
@@ -402,6 +406,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'agent.bad_code': m.error_agent_bad_code,
     'agent.no_login': m.error_agent_no_login,
     'agent.not_connected': m.error_agent_not_connected,
+    'agent.no_sandbox': m.error_agent_no_sandbox,
   },
 };
 

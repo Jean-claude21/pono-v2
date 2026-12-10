@@ -2096,3 +2096,16 @@ Claude Code dans le sandbox.
 - **Un serveur officiel n'entre dans la liste qu'après le vrai parcours de Pono** (inscription
   acceptée, adresse de connexion reçue).
 - **Retirer un outil de partout ne coupe pas sa connexion** : deux gestes distincts.
+
+## D-113 — Ce que le Bureau montre est à toi, et l'agent se connecte de partout (109)
+
+**Tranché le 2026-12-10.** Premier lot de la refonte validée le même jour.
+
+- **Une alerte de base n'arrive dans À décider que pour une base d'un projet Pono** (par son nom ou
+  sa référence). Le compte du fournisseur peut porter d'autres projets : ils restent sur la page Usage.
+- **Sans projet ouvert, Pono choisit le sandbox de la connexion de l'agent** : l'éveillé d'abord,
+  sinon le plus récent, réveillé avec les mêmes règles de budget et de place. La connexion reste un
+  geste de console (D-073).
+- **Chaque code du journal a ses mots** : un test lit l'API et refuse un code sans libellé.
+- **Une seule liste de serveurs officiels**, dans « Tous les outils » (D-112).
+
