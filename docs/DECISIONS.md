@@ -2216,3 +2216,31 @@ dans la console et dans le chat.
   `--accent`, `--accent-text`), ceux que tous les assistants connaissent.
 - **La lisibilité se vérifie en CI** dans le dépôt (`check-design.mjs`, 4,5:1), pas à distance.
 - Pas de choix d'univers imposé à l'avance : la personne choisit au lancement ou plus tard.
+
+## D-122 — Une direction de design par projet, au format de Google (117b)
+
+**Tranché le 2026-12-11.** Complète D-121 sans rien retirer.
+
+- **DESIGN.md suit le format de Google** (jetons YAML en tête, sections dans l'ordre de la spec) :
+  c'est la seule source des couleurs, polices, formes et espacements. `src/design/tokens.css` en est
+  généré et n'est pas versionné.
+- **Un projet a sa direction**, écrite à partir de sa fiche par l'assistant (skill
+  `design-direction`), sur le modèle des outils qui réussissent : direction écrite d'abord, petit
+  système ensuite, vérification à l'écran. Les univers de D-121 deviennent des points de départ :
+  leurs jetons sont copiés dans DESIGN.md, la prose reste celle du projet.
+- **Le contrôle est celui de Google plus celui de Pono**, le même dans les starters
+  (`check-design.mjs`) et dans l'API (`readDesign`) : erreurs et avertissements bloquants du lint,
+  jetons communs, contrastes 4,5:1 en clair et en sombre, deux familles de polices au plus ; Inter,
+  Roboto, Arial et Space Grotesk signalés, pas interdits (la fiche peut les demander).
+- **`@google/design.md` est épinglé** (0.5.0, alpha, Apache-2.0) : relu à chaque montée.
+- **Une extension `fonts`** dit comment charger une police (axes Google Fonts, ou `local`) ; le lint
+  l'ignore sans avertissement.
+- **Images** : les photos de la personne d'abord, sinon une banque libre dont la licence est notée
+  dans `public/images/CREDITS.md`. Pono ne génère pas d'images pour l'instant.
+- **Au lancement**, une direction donnée (`design`) est vérifiée avant toute création ; refusée, rien
+  n'est créé.
+- **La planche des univers quitte la console** (décision de l'auteur) : une fois le projet doté de
+  sa direction, elle affichait un « univers actuel » faux et un bouton qui l'aurait écrasée. Les
+  univers restent dans les starters (`pnpm design:tokens --world`, `world` au lancement).
+- **Le skill donne des points de départ vérifiés** : douze palettes par sujet et douze paires de
+  polices libres, à ajuster au projet.

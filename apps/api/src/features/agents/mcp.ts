@@ -46,6 +46,7 @@ import {
   installSkills as writeSkills,
   manifestView,
   projectFiles,
+  STARTER_DESIGN_NAME,
   WORLDS,
   proposeSkills,
 } from '../manifest/index.js';
@@ -215,8 +216,8 @@ and verify again. Never say done on a red verdict.
 
 Quality (035). At launch, pass brief: a summary of the whole conversation, not only the last
 message; it becomes PRODUCT.md, and you read PRODUCT.md whenever you resume a project. Before any
-visible change, read the impeccable and frontend-design skills with get_skill (without a name it
-lists them all): real web fonts, a
+visible change, read the design-direction, impeccable and frontend-design skills with get_skill
+(without a name it lists them all): the direction written in DESIGN.md first, real web fonts, a
 palette and a layout specific to the subject, never the browser defaults. Replace all of a
 template's demonstration (its name, figures, examples) with what the person said; never invent
 figures, reviews, clients or promises. After a visible change, call review_design (desktop and
@@ -478,10 +479,17 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             agents: agents?.exists ? agents.content : null,
             design: design?.exists ? design.content : null,
             world: design?.design?.world ?? null,
+            designProblems: design?.design?.reading?.problems ?? [],
           },
           next: [
             files && design && !design.exists
-              ? 'There is no DESIGN.md: before changing how a page looks, propose one in a pull request (token names, rules, tests); read it before every visual change once it exists.'
+              ? 'There is no DESIGN.md: before changing how a page looks, write the design direction with the design-direction skill (Google format: tokens, then prose) and propose it in a pull request; read it before every visual change once it exists.'
+              : null,
+            files && design?.exists && design.design?.reading && !design.design.reading.tokens
+              ? "DESIGN.md is prose only: rewrite it in Google's format (YAML tokens at the top) with the design-direction skill, keeping what it says, in a pull request."
+              : null,
+            files && design?.design?.reading?.name === STARTER_DESIGN_NAME
+              ? `DESIGN.md is still the starter's « ${STARTER_DESIGN_NAME} »: write the project's own direction from PRODUCT.md with the design-direction skill, in a pull request.`
               : null,
             files && !plan?.exists
               ? 'There is no .pono/plan.yaml yet: once the person agrees on the next steps, propose one (phases, tasks with criteria) in a pull request.'
@@ -1808,7 +1816,14 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           .enum(WORLDS)
           .optional()
           .describe(
-            'The visual world of the app: classique (sober, the default), nuancier (each product a colour swatch card), vitrine (a painted shop front, gold on bottle green). Ask the person only when they care about the look; it changes later in one pull request.',
+            "A starting world for a Pono starter: classique (sober, the default), nuancier (each product a colour swatch card), vitrine (a painted shop front, gold on bottle green). Only a starting point: the project's own direction goes in design.",
+          ),
+        design: z
+          .string()
+          .max(40000)
+          .optional()
+          .describe(
+            "The project's design direction: a whole DESIGN.md in Google's format (YAML tokens, then the prose sections), written from the brief with the design-direction skill (get_skill). Pono checks it (Google's lint, contrasts, two font families at most) and answers the problems before creating anything.",
           ),
       },
       annotations: act,
@@ -1823,6 +1838,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           ...(input.brief ? { brief: input.brief } : {}),
           ...(input.sleepServerId ? { sleepServerId: input.sleepServerId } : {}),
           ...(input.world ? { world: input.world } : {}),
+          ...(input.design ? { design: input.design } : {}),
         }),
       ),
   );
