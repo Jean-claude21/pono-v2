@@ -2485,3 +2485,12 @@ select.rule-number { width: auto; text-align: left; }
 /* 116 — what Pono does with the project's stack */
 .files-stack > div > p { margin: 0 0 6px; }
 .files-stack ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* 117 — the visual worlds, a contact sheet of real captures */
+.files-worlds ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.files-worlds li { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--hairline); background: var(--paper); padding: 8px 8px 10px; }
+.files-worlds li[aria-current='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.files-worlds img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border: 1px solid var(--hairline); }
+.files-world-text { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.files-worlds li > .btn, .files-worlds li > .tag { align-self: flex-start; }
+@media (max-width: 760px) { .files-worlds ul { grid-template-columns: 1fr; } }

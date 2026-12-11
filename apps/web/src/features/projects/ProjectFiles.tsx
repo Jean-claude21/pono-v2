@@ -5,7 +5,7 @@ import { api, useApi } from '@/lib/api';
 import { label, whenDay } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 
-type Kind = 'manifest' | 'plan' | 'brief' | 'agents';
+type Kind = 'manifest' | 'plan' | 'brief' | 'agents' | 'design';
 
 interface Task {
   id: string;
@@ -30,6 +30,7 @@ interface ProjectFile {
   manifest?: { key: string; values: Record<string, string> }[] | null;
   plan?: Plan | null;
   brief?: { title: string | null; sections: { heading: string; body: string }[] } | null;
+  design?: { world: string | null; worlds: string[]; previews: string | null } | null;
   starter: string | null;
   unreachable?: boolean;
 }
@@ -39,7 +40,15 @@ const TABS: [Kind, () => string][] = [
   ['plan', m.files_tab_plan],
   ['manifest', m.files_tab_manifest],
   ['agents', m.files_tab_agents],
+  ['design', m.files_tab_design],
 ];
+
+/** The words of each visual world (117); the files themselves live in the project. */
+const WORLD_WORDS: Record<string, [() => string, () => string]> = {
+  classique: [m.world_classique, m.world_classique_idea],
+  nuancier: [m.world_nuancier, m.world_nuancier_idea],
+  vitrine: [m.world_vitrine, m.world_vitrine_idea],
+};
 
 const KEYS: Record<string, () => string> = {
   identity: m.files_key_identity,
@@ -97,7 +106,8 @@ function manifestSentence(key: string, v: Record<string, string>): string {
 }
 
 /**
- * The project's files (115, D-119): the brief, the plan, `pono.yaml` and `AGENTS.md`, each read two
+ * The project's files (115, D-119; 117): the brief, the plan, `pono.yaml`, `AGENTS.md` and
+ * `DESIGN.md` with the visual world, each read two
  * ways — « Visuel » says what it means, « Texte » shows what Pono and the agents read. A change is
  * proposed in a pull request: the file in the repository stays the truth.
  */
@@ -133,6 +143,17 @@ export function ProjectFiles({ projectId }: Readonly<{ projectId: string }>) {
     setDraft(null);
     setError(null);
     setProposed(null);
+  };
+  const chooseWorld = async (world: string) => {
+    setBusy(true);
+    setError(null);
+    const result = await api<{ url: string }>(`/v1/projects/${projectId}/design`, {
+      method: 'POST',
+      body: { world },
+    });
+    setBusy(false);
+    if (!result.ok) return setError({ text: label('error', result.error.code), problems: [] });
+    setProposed({ path: 'src/design/world.css', url: result.data.url });
   };
   const propose = async () => {
     setBusy(true);
@@ -206,6 +227,10 @@ export function ProjectFiles({ projectId }: Readonly<{ projectId: string }>) {
       )}
       {error && <Problems text={error.text} problems={error.problems} />}
 
+      {file.design && draft === null && (
+        <Worlds design={file.design} busy={busy} onChoose={chooseWorld} />
+      )}
+
       <div className="files-body mt-md">
         {draft !== null ? (
           <CodeFile
@@ -261,6 +286,62 @@ export function ProjectFiles({ projectId }: Readonly<{ projectId: string }>) {
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * The visual worlds of the project (117), as a contact sheet of real captures of its starter: the
+ * one in use is marked, another is proposed in a pull request that changes one line.
+ */
+function Worlds({
+  design,
+  busy,
+  onChoose,
+}: Readonly<{
+  design: NonNullable<ProjectFile['design']>;
+  busy: boolean;
+  onChoose: (world: string) => void;
+}>) {
+  if (design.world === null) return <p className="notice mt-md">{m.world_none()}</p>;
+  return (
+    <section className="files-worlds mt-md" aria-label={m.world_title()}>
+      <p className="tiny mute">{m.world_lead()}</p>
+      <ul>
+        {design.worlds.map((w) => {
+          const [name, idea] = WORLD_WORDS[w] ?? [() => w, () => ''];
+          const current = w === design.world;
+          return (
+            <li key={w} aria-current={current || undefined}>
+              {design.previews && (
+                <img
+                  src={`/worlds/${design.previews}-${w}.webp`}
+                  alt={m.world_preview_alt({ world: name() })}
+                  width={960}
+                  height={600}
+                  loading="lazy"
+                />
+              )}
+              <div className="files-world-text">
+                <strong>{name()}</strong>
+                <span className="tiny mute">{idea()}</span>
+              </div>
+              {current ? (
+                <span className="tag">{m.world_current()}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={busy}
+                  onClick={() => onChoose(w)}
+                >
+                  {m.world_choose()}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

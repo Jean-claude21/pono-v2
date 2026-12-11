@@ -11,6 +11,7 @@ import { record } from '../journal/index.js';
 import { readManifest } from '../manifest/domain.js';
 import { writeManifest, type Manifest } from '../manifest/domain.js';
 import { AGENTS_PATH, PLAN_PATH, agentsFile, starterPlan, writePlan } from '../manifest/files.js';
+import { WORLDS, WORLD_PATH, previewsOf, writeWorld, type World } from '../manifest/design.js';
 
 /** The manifest just written, read back (it always reads: Pono wrote it). */
 function readManifestOk(text: string): Manifest | null {
@@ -46,6 +47,8 @@ export interface LaunchInput {
    * brief every later change starts from (the design skill reads it).
    */
   brief?: string | undefined;
+  /** The visual world of a Pono starter (117); the starter's own (`classique`) when left out. */
+  world?: World | undefined;
 }
 
 export interface Launched {
@@ -238,6 +241,10 @@ export async function launchProject(
         ...(input.brief?.trim() ? { 'PRODUCT.md': briefFile(input.name, input.brief) } : {}),
         // 115: the plan and, when the starter brings none, the instructions every agent reads.
         [PLAN_PATH]: writePlan(starterPlan()),
+        // 117: the world chosen at launch, only where the starter carries Pono's worlds.
+        ...(input.world && previewsOf(template.starter)
+          ? { [WORLD_PATH]: writeWorld(input.world) }
+          : {}),
         ...(template.starter
           ? {}
           : {
@@ -341,6 +348,7 @@ export const launchBody = z.object({
   private: z.boolean().default(true),
   sleepServerId: z.uuid().optional(),
   brief: z.string().max(8000).optional(),
+  world: z.enum(WORLDS).optional(),
 });
 
 /** `POST /v1/launch`. */
