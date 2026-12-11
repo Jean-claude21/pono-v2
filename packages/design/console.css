@@ -2460,8 +2460,8 @@ select.rule-number { width: auto; text-align: left; }
 .files-body { border: 1px solid var(--hairline); background: var(--paper); min-height: 160px; }
 .files-body > .prose-skill { padding: 16px 18px; }
 .files-lines { list-style: none; margin: 0; padding: 4px 0; }
-.files-lines li { display: grid; grid-template-columns: 7.5rem 1fr; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--hairline); font-size: 13.5px; }
-.files-lines li:last-child { border-bottom: 0; }
+.files-lines > li { display: grid; grid-template-columns: 7.5rem 1fr; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--hairline); font-size: 13.5px; }
+.files-lines > li:last-child { border-bottom: 0; }
 .files-key { color: var(--ink-mute); font-size: 12px; }
 .files-brief { padding: 14px 18px; }
 .files-brief h3 { font-size: 17px; font-weight: 650; }
@@ -2477,7 +2477,11 @@ select.rule-number { width: auto; text-align: left; }
 .files-tasks li { display: flex; flex-direction: column; gap: 1px; padding: 5px 0 5px 12px; }
 .files-problems { margin: 6px 0 0; padding-left: 1.2em; font-size: 12.5px; }
 @media (max-width: 760px) {
-  .files-lines li { grid-template-columns: 1fr; gap: 2px; }
+  .files-lines > li { grid-template-columns: 1fr; gap: 2px; }
   .files-tabs button { padding: 8px; }
   .files-tabs .figures { display: none; }
 }
+
+/* 116 — what Pono does with the project's stack */
+.files-stack > div > p { margin: 0 0 6px; }
+.files-stack ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }

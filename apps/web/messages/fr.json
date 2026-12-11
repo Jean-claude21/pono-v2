@@ -2394,5 +2394,14 @@
   "files_key_analytics": "Visites",
   "files_key_dev": "Sandbox",
   "files_key_mcp": "MCP",
-  "files_manifest_production_branch": "La production sort de la branche {branch}."
+  "files_manifest_production_branch": "La production sort de la branche {branch}.",
+  "files_stack_title": "Avec ta stack",
+  "files_stack_own": "Ce projet dit être sur la stack de Pono (TanStack Start, Postgres), celle que ses templates et ses skills connaissent.",
+  "files_stack_other": "Ce projet est sur « {stack} ». La forme d’une app Pono s’applique, avec les conventions de cette stack.",
+  "files_stack_unsaid": "La stack n’est pas dite dans pono.yaml. Ajoute « stack: pono » si le projet est sur celle de Pono.",
+  "files_stack_does_start": "Un projet lancé depuis un template part d’un code qui suit déjà la forme : une fonctionnalité par dossier, chacune avec son README.",
+  "files_stack_does_shape": "Ce code de départ vérifie la forme à chaque pull request (scripts/check-shape.mjs dans la CI) ; le script est aussi fourni avec le skill app-shape.",
+  "files_stack_does_skills": "Les skills de cette stack guident les agents : base de données, paiement, e-mails, interface.",
+  "files_stack_does_common": "Sur toute stack : la fiche, le plan, les tickets, les règles de mise en ligne et le serveur de développement.",
+  "files_stack_not_other": "Hors de la stack de Pono : pas de code de départ, et la forme n’est pas vérifiée d’office ; le skill app-shape la décrit."
 }

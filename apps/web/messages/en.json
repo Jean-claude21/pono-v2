@@ -2394,5 +2394,14 @@
   "files_key_analytics": "Visits",
   "files_key_dev": "Sandbox",
   "files_key_mcp": "MCP",
-  "files_manifest_production_branch": "Production comes from the {branch} branch."
+  "files_manifest_production_branch": "Production comes from the {branch} branch.",
+  "files_stack_title": "With your stack",
+  "files_stack_own": "This project says it is on Pono’s stack (TanStack Start, Postgres), the one its templates and skills know.",
+  "files_stack_other": "This project is on “{stack}”. The shape of a Pono app applies, with that stack’s conventions.",
+  "files_stack_unsaid": "The stack is not said in pono.yaml. Add “stack: pono” if the project is on Pono’s.",
+  "files_stack_does_start": "A project launched from a template starts from code that already follows the shape: one folder per feature, each with its README.",
+  "files_stack_does_shape": "That starter code checks the shape on every pull request (scripts/check-shape.mjs in the CI); the script also ships with the app-shape skill.",
+  "files_stack_does_skills": "This stack’s skills guide the agents: database, payments, e-mails, interface.",
+  "files_stack_does_common": "On any stack: the brief, the plan, the tickets, the release rules and the development server.",
+  "files_stack_not_other": "Off Pono’s stack: no starter code, and the shape is not checked by default; the app-shape skill describes it."
 }

@@ -314,6 +314,7 @@ function Visual({ file }: Readonly<{ file: ProjectFile }>) {
             <span>{manifestSentence(l.key, l.values)}</span>
           </li>
         ))}
+        <StackSupport stack={file.manifest.find((l) => l.key === 'identity')?.values.stack} />
       </ul>
     ) : null;
   if (file.kind === 'plan') return file.plan ? <PlanView plan={file.plan} /> : null;
@@ -334,6 +335,34 @@ function Visual({ file }: Readonly<{ file: ProjectFile }>) {
       </div>
     ) : null;
   return <Markdown source={file.content ?? ''} />;
+}
+
+/** « Ce que Pono fait avec ta stack » (116): what Pono's own stack adds, said for this project. */
+function StackSupport({ stack }: Readonly<{ stack?: string }>) {
+  const own = stack === 'pono';
+  const does = own
+    ? [m.files_stack_does_start(), m.files_stack_does_shape(), m.files_stack_does_skills()]
+    : [];
+  return (
+    <li className="files-stack">
+      <span className="files-key">{m.files_stack_title()}</span>
+      <div>
+        <p>
+          {own
+            ? m.files_stack_own()
+            : stack
+              ? m.files_stack_other({ stack })
+              : m.files_stack_unsaid()}
+        </p>
+        <ul>
+          {[...does, m.files_stack_does_common()].map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+          {!own && <li className="mute">{m.files_stack_not_other()}</li>}
+        </ul>
+      </div>
+    </li>
+  );
 }
 
 function PlanView({ plan }: Readonly<{ plan: Plan }>) {
