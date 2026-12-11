@@ -147,6 +147,61 @@ describe('the week’s business summary (084)', () => {
   });
 });
 
+describe('the weekly loops (120)', () => {
+  const level = (cookie: string, loop: string, body: unknown) =>
+    call(t, cookie, `/v1/loops/${loop}`, { method: 'PUT', body });
+
+  it('stays quiet at « observe », and makes the task at once at « act in a window »', async () => {
+    const w = await workshop();
+    expect((await level(w.cookie, 'sales_drop', { level: 'act_window' })).status).toBe(204);
+    expect((await level(w.cookie, 'sales_drop', { level: 'act_alone' })).status).toBe(409);
+    weeks.set('2026-11-09', { count: 2, totals: [] });
+    weeks.set('2026-11-02', { count: 8, totals: [] });
+    expect(await weekly(w.org)).toBe(1);
+    const business = await (await call(t, w.cookie, `/v1/projects/${w.ids[0]}/business`)).json();
+    expect(business.proposals).toEqual([
+      expect.objectContaining({ kind: 'sales_drop', status: 'task' }),
+    ]);
+    const tasks = (await (await call(t, w.cookie, `/v1/projects/${w.ids[0]}/tasks`)).json()).tasks;
+    expect(tasks.map((x: { title: string }) => x.title)).toContain(
+      'Find why sales dropped 75 % last week',
+    );
+    const todo = await (await call(t, w.cookie, '/v1/todo')).json();
+    expect(todo.items.some((i: { kind: string }) => i.kind === 'business_proposal')).toBe(false);
+    // The loop's history is the proposal, with its task.
+    const loops = (await (await call(t, w.cookie, '/v1/loops')).json()).loops;
+    const drop = loops.find((l: { id: string }) => l.id === 'sales_drop');
+    expect(drop.source).toBe('sales');
+    expect(drop.providers).toEqual(['shop']);
+    expect(drop.history[0]).toMatchObject({ projectId: w.ids[0], resolved: true });
+    expect(drop.month).toEqual({ fired: 1, projects: 1 });
+
+    const quiet = await workshop();
+    await level(quiet.cookie, 'sales_drop', { level: 'observe' });
+    expect(await weekly(quiet.org)).toBe(1);
+    const none = await (
+      await call(t, quiet.cookie, `/v1/projects/${quiet.ids[0]}/business`)
+    ).json();
+    expect(none.summary).not.toBeNull();
+    expect(none.proposals).toEqual([]);
+  });
+
+  it('« Toujours faire ça » makes the task and lets the loop act from now on', async () => {
+    const w = await workshop();
+    weeks.set('2026-11-09', { count: 1, totals: [] });
+    weeks.set('2026-11-02', { count: 9, totals: [] });
+    await weekly(w.org);
+    const todo = await (await call(t, w.cookie, '/v1/todo')).json();
+    const item = todo.items.find((i: { kind: string }) => i.kind === 'business_proposal');
+    const r = await call(t, w.cookie, `/v1/business/proposals/${item.detail.proposal}/always`, {
+      method: 'POST',
+    });
+    expect(r.status).toBe(201);
+    const loops = (await (await call(t, w.cookie, '/v1/loops')).json()).loops;
+    expect(loops.find((l: { id: string }) => l.id === 'sales_drop').level).toBe('act_window');
+  });
+});
+
 describe('a note for the project’s instructions (084)', () => {
   it('comes from the agent’s report, waits for the person, and joins the instructions', async () => {
     const w = await workshop();

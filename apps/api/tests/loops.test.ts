@@ -82,8 +82,14 @@ describe('loop engine (081)', () => {
       'error',
       'ci_failed',
       'post_release',
+      'no_sales',
+      'sales_drop',
+      'sales_up',
+      'visits_week',
     ]);
-    expect(loops.every((l) => l.level === 'observe')).toBe(true);
+    expect(loops.slice(0, 7).every((l) => l.level === 'observe')).toBe(true);
+    // 120: the weekly business loops propose, as the weekly pass did before them.
+    expect(loops.slice(7).every((l) => l.level === 'propose')).toBe(true);
     expect(loops.find((l) => l.id === 'visits_drop')!.threshold).toMatchObject({
       value: 40,
       unit: 'percent',
@@ -232,7 +238,8 @@ describe('the loops map (119)', () => {
     })) as unknown as Out;
     const card = all.structuredContent!.card;
     expect(card.title).toBe('Boucles');
-    expect(card.sections[0]!.items).toHaveLength(7);
+    expect(card.sections[0]!.items).toHaveLength(11);
+    expect(card.sections[1]!.items.map((i) => i.text)).toContain('Ventes à zéro');
     expect(card.sections[0]!.items[0]!.sub).toMatch(
       /^Quand .+ dit que la production ne répond plus, alors Pono le note/,
     );
@@ -257,5 +264,75 @@ describe('the loops map (119)', () => {
     })) as unknown as Out;
     expect(none.isError).toBe(true);
     await client.close();
+  });
+});
+
+describe('loop templates (120)', () => {
+  it('lists files, says nothing changes twice, applies one as the person', async () => {
+    const p = await workshop();
+    const { templates } = await (await call(t, p.cookie, '/v1/loops/templates')).json();
+    expect(templates.map((x: { id: string }) => x.id)).toEqual([
+      'observer',
+      'reparer-la-nuit',
+      'tout-proposer',
+      'ventes-a-zero',
+    ]);
+    const night = await call(t, p.cookie, '/v1/loops/templates/reparer-la-nuit/apply', {
+      method: 'POST',
+    });
+    expect(await night.json()).toEqual({ applied: 5 });
+    const loops = (await (await call(t, p.cookie, '/v1/loops')).json()).loops as {
+      id: string;
+      level: string;
+      threshold: { value: number } | null;
+    }[];
+    const by = Object.fromEntries(loops.map((l) => [l.id, l]));
+    expect(by.site_down!.level).toBe('act_window');
+    expect(by.error).toMatchObject({ level: 'act_window', threshold: { value: 3 } });
+    expect(by.post_release!.level).toBe('propose');
+    const journal = JSON.stringify(await (await call(t, p.cookie, '/v1/journal')).json());
+    expect(journal).toContain('loop.template_applied');
+    expect(
+      (await call(t, p.cookie, '/v1/loops/templates/nothing/apply', { method: 'POST' })).status,
+    ).toBe(404);
+  });
+
+  it('exports the account as a file and imports one, refusing what a person could not set', async () => {
+    const p = await workshop();
+    await level(p, 'visits_drop', { level: 'propose', threshold: 25 });
+    const file = await (await call(t, p.cookie, '/v1/loops/export')).text();
+    expect(file).toContain('visits_drop:\n    level: propose\n    threshold: 25');
+    expect(file).toContain('no_sales: propose');
+    const other = await workshop();
+    const imported = await call(t, other.cookie, '/v1/loops/import', {
+      method: 'POST',
+      body: { text: file },
+    });
+    expect(await imported.json()).toEqual({ applied: 11 });
+    const back = (await (await call(t, other.cookie, '/v1/loops')).json()).loops.find(
+      (l: { id: string }) => l.id === 'visits_drop',
+    );
+    expect(back).toMatchObject({ level: 'propose', threshold: { value: 25 } });
+    const bad = (text: string) =>
+      call(t, other.cookie, '/v1/loops/import', { method: 'POST', body: { text } });
+    const head = 'name: { fr: x, en: x }\ndescription: { fr: x, en: x }\n';
+    expect((await bad(`${head}loops:\n  nowhere: propose\n`)).status).toBe(400);
+    expect((await bad(`${head}loops:\n  site_down: act_alone\n`)).status).toBe(409);
+    expect((await bad(`${head}loops:\n  error: { level: propose, threshold: 0 }\n`)).status).toBe(
+      400,
+    );
+    expect((await bad('{ not yaml')).status).toBe(400);
+  });
+
+  it('« Toujours faire ça » on a loop proposal: the task now, the loop acts next time', async () => {
+    const p = await workshop();
+    await level(p, 'ci_failed', { level: 'propose' });
+    const s = await raise(p, { kind: 'ci_failed', fingerprint: `ci:${p.id}`, title: 'CI red' });
+    const r = await call(t, p.cookie, `/v1/loops/signals/${s.id}/always`, { method: 'POST' });
+    expect(r.status).toBe(201);
+    expect(await r.json()).toMatchObject({ loop: 'ci_failed', level: 'act_window' });
+    expect((t.world.issues.get(p.repo) ?? []).map((i) => i.title)).toEqual(['CI red']);
+    const loops = (await (await call(t, p.cookie, '/v1/loops')).json()).loops;
+    expect(loops.find((l: { id: string }) => l.id === 'ci_failed').level).toBe('act_window');
   });
 });

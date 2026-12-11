@@ -1,4 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { Hono } from 'hono';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { withOrigin } from '../../platform/origin.js';
 import { z } from 'zod';
 import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
@@ -25,8 +27,12 @@ export interface Loop {
   /** The signals this loop owns. */
   kinds: SignalKind[];
   /** Where it reads, as a kind of connection. */
-  source: 'hosting' | 'code_host' | 'analytics' | 'errors';
-  trigger: 'hourly' | 'daily' | 'webhook';
+  source: 'hosting' | 'code_host' | 'analytics' | 'errors' | 'sales';
+  trigger: 'hourly' | 'daily' | 'webhook' | 'weekly';
+  /** 120: a loop of the weekly business pass reads its proposals, not signals. */
+  weekly?: 'no_sales' | 'sales_drop' | 'sales_up' | 'visits_drop';
+  /** Its level when the person never set one (the weekly ones proposed before they were loops). */
+  defaultLevel?: LoopLevel;
   /** Its own threshold, when the person may move it. */
   threshold?: { unit: 'percent' | 'count'; default: number; min: number; max: number };
   /** What acting means: a repair task, or putting the previous version back online (083). */
@@ -105,9 +111,58 @@ export const LOOPS: readonly Loop[] = [
     reversible: true,
     criteria: ['The previous version is back online', 'The cause is fixed in a new release'],
   },
+  // 120: the weekly business pass, Monday morning: each proposal it made is now a loop
+  // the person can quiet (observe), keep (propose, as before) or let act (a task at once).
+  {
+    id: 'no_sales',
+    kinds: [],
+    weekly: 'no_sales',
+    source: 'sales',
+    trigger: 'weekly',
+    defaultLevel: 'propose',
+    action: 'task',
+    reversible: false,
+    criteria: ['A test purchase goes through', 'What blocked buyers, if anything, is fixed'],
+  },
+  {
+    id: 'sales_drop',
+    kinds: [],
+    weekly: 'sales_drop',
+    source: 'sales',
+    trigger: 'weekly',
+    defaultLevel: 'propose',
+    action: 'task',
+    reversible: false,
+    criteria: ['The likely cause is written in the task', 'One change is proposed to fix it'],
+  },
+  {
+    id: 'sales_up',
+    kinds: [],
+    weekly: 'sales_up',
+    source: 'sales',
+    trigger: 'weekly',
+    defaultLevel: 'propose',
+    action: 'task',
+    reversible: false,
+    criteria: ['What worked is written in the task', 'One next step is proposed'],
+  },
+  {
+    id: 'visits_week',
+    kinds: [],
+    weekly: 'visits_drop',
+    source: 'analytics',
+    trigger: 'weekly',
+    defaultLevel: 'propose',
+    action: 'task',
+    reversible: false,
+    criteria: ['The cause of the drop is found and written in the task'],
+  },
 ];
 
 const byId = new Map(LOOPS.map((l) => [l.id, l]));
+/** 120: the loop behind a weekly business proposal. */
+export const loopOfWeekly = (kind: string): Loop | undefined =>
+  LOOPS.find((l) => l.weekly === kind);
 export const loopOfKind = (kind: SignalKind): Loop | undefined =>
   LOOPS.find((l) => l.kinds.includes(kind));
 
@@ -126,7 +181,7 @@ export async function loopSettings(client: Client): Promise<Map<string, LoopSett
     LOOPS.map((l) => [
       l.id,
       {
-        level: set.get(l.id)?.level ?? 'observe',
+        level: set.get(l.id)?.level ?? l.defaultLevel ?? 'observe',
         threshold: set.get(l.id)?.threshold ?? l.threshold?.default ?? null,
       },
     ]),
@@ -270,6 +325,14 @@ export interface LoopView {
   month: { fired: number; projects: number };
 }
 
+/** What a weekly loop saw, in the history (the proposal's own text lives in À décider). */
+const WEEKLY_TITLE: Record<NonNullable<Loop['weekly']>, string> = {
+  no_sales: 'Visits and no sale last week',
+  sales_drop: 'Sales dropped last week',
+  sales_up: 'Sales rose last week',
+  visits_drop: 'Visits dropped last week',
+};
+
 export interface LoopRun {
   at: string;
   projectId: string | null;
@@ -326,8 +389,35 @@ export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopV
         )
       ).rows.map((r) => [r.kind, r]),
     );
+    // 120: the weekly loops' runs are the business pass's proposals.
+    const weekly = (
+      await client.query<{
+        kind: string;
+        at: Date;
+        project_id: string;
+        name: string;
+        status: string;
+        task_number: number | null;
+        n: number;
+      }>(
+        `SELECT * FROM (
+           SELECT b.kind, b.created_at AS at, b.project_id, p.name, b.status, b.task_number,
+                  row_number() OVER (PARTITION BY b.kind ORDER BY b.created_at DESC)::int AS n
+           FROM business_proposals b JOIN projects p ON p.id = b.project_id) x
+         WHERE n <= 8 ORDER BY at DESC`,
+      )
+    ).rows;
+    const weeklyMonth = new Map(
+      (
+        await client.query<{ kind: string; fired: number; projects: number }>(
+          `SELECT kind, count(*)::int AS fired, count(DISTINCT project_id)::int AS projects
+           FROM business_proposals WHERE created_at > now() - interval '30 days' GROUP BY kind`,
+        )
+      ).rows.map((r) => [r.kind, r]),
+    );
     return LOOPS.map((l) => {
       const s = settings.get(l.id)!;
+      const weeklyRuns = l.weekly ? weekly.filter((r) => r.kind === l.weekly) : null;
       return {
         id: l.id,
         source: l.source,
@@ -345,25 +435,40 @@ export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopV
         reversible: l.reversible,
         open: l.kinds.reduce((n, k) => n + (open.get(k) ?? 0), 0),
         providers: linked.filter((c) => c.kind === l.source).map((c) => c.provider),
-        history: runs
-          .filter((r) => l.kinds.includes(r.kind))
-          .slice(0, 8)
-          .map((r) => ({
-            at: r.at.toISOString(),
-            projectId: r.project_id,
-            project: r.name,
-            title: r.name ? bare(r.title, r.name) : r.title,
-            occurrences: r.occurrences,
-            resolved: r.resolved,
-            task: r.task === null ? null : Number(r.task),
-          })),
-        month: l.kinds.reduce(
-          (m, k) => ({
-            fired: m.fired + (month.get(k)?.fired ?? 0),
-            projects: Math.max(m.projects, month.get(k)?.projects ?? 0),
-          }),
-          { fired: 0, projects: 0 },
-        ),
+        history: weeklyRuns
+          ? weeklyRuns.map((r) => ({
+              at: r.at.toISOString(),
+              projectId: r.project_id,
+              project: r.name,
+              title: WEEKLY_TITLE[l.weekly!],
+              occurrences: 1,
+              resolved: r.status !== 'proposed',
+              task: r.task_number,
+            }))
+          : runs
+              .filter((r) => l.kinds.includes(r.kind))
+              .slice(0, 8)
+              .map((r) => ({
+                at: r.at.toISOString(),
+                projectId: r.project_id,
+                project: r.name,
+                title: r.name ? bare(r.title, r.name) : r.title,
+                occurrences: r.occurrences,
+                resolved: r.resolved,
+                task: r.task === null ? null : Number(r.task),
+              })),
+        month: l.weekly
+          ? {
+              fired: weeklyMonth.get(l.weekly)?.fired ?? 0,
+              projects: weeklyMonth.get(l.weekly)?.projects ?? 0,
+            }
+          : l.kinds.reduce(
+              (m, k) => ({
+                fired: m.fired + (month.get(k)?.fired ?? 0),
+                projects: Math.max(m.projects, month.get(k)?.projects ?? 0),
+              }),
+              { fired: 0, projects: 0 },
+            ),
       };
     });
   });
@@ -428,6 +533,120 @@ async function openSignal(deps: ProjectsDeps, actor: Actor, id: string) {
   });
 }
 
+/**
+ * Loop templates (120): a file anyone can read and share. Its `loops` say each loop's level, and a
+ * threshold where the loop has one. Applying one only moves levels the person could move by hand.
+ */
+export interface LoopTemplate {
+  id: string;
+  name: { fr: string; en: string };
+  description: { fr: string; en: string };
+  loops: Record<string, { level: LoopLevel; threshold: number | null }>;
+}
+
+const templateFile = z.object({
+  name: z.object({ fr: z.string().min(1).max(80), en: z.string().min(1).max(80) }),
+  description: z.object({ fr: z.string().max(400), en: z.string().max(400) }),
+  loops: z.record(
+    z.string(),
+    z.union([
+      z.enum(LEVELS as [LoopLevel, ...LoopLevel[]]),
+      z.object({
+        level: z.enum(LEVELS as [LoopLevel, ...LoopLevel[]]),
+        threshold: z.number().int().nullable().optional(),
+      }),
+    ]),
+  ),
+});
+
+/** A template's text, checked against the loops: unknown loops, « act alone » where nothing can be undone, thresholds out of bounds. */
+export function readLoopTemplate(id: string, text: string): LoopTemplate {
+  let raw: unknown;
+  try {
+    raw = parseYaml(text);
+  } catch {
+    throw new AppError('loops.template_invalid', 400, 'This file is not YAML.');
+  }
+  const parsed = templateFile.safeParse(raw);
+  if (!parsed.success)
+    throw new AppError('loops.template_invalid', 400, 'Expected name, description and loops.');
+  const loops: LoopTemplate['loops'] = {};
+  for (const [loopId, value] of Object.entries(parsed.data.loops)) {
+    const loop = byId.get(loopId);
+    if (!loop) throw new AppError('loops.template_invalid', 400, `No loop « ${loopId} ».`);
+    const setting = typeof value === 'string' ? { level: value } : value;
+    if (setting.level === 'act_alone' && !loop.reversible)
+      throw new AppError('loops.not_reversible', 409, `« ${loopId} » may act in a window at most.`);
+    const t = setting.threshold ?? null;
+    if (t !== null && (!loop.threshold || t < loop.threshold.min || t > loop.threshold.max))
+      throw new AppError(
+        'loops.template_invalid',
+        400,
+        `The threshold of « ${loopId} » is out of bounds.`,
+      );
+    loops[loopId] = { level: setting.level, threshold: t };
+  }
+  return { id, name: parsed.data.name, description: parsed.data.description, loops };
+}
+
+const TEMPLATES_DIR = new URL('../../../catalog/loops/', import.meta.url);
+let templates: LoopTemplate[] | null = null;
+/** Pono's loop templates, read once from `catalog/loops`. */
+export function loopTemplates(): LoopTemplate[] {
+  templates ??= readdirSync(TEMPLATES_DIR)
+    .filter((f) => f.endsWith('.yaml'))
+    .sort()
+    .map((f) =>
+      readLoopTemplate(
+        f.slice(0, -'.yaml'.length),
+        readFileSync(new URL(f, TEMPLATES_DIR), 'utf8'),
+      ),
+    );
+  return templates;
+}
+
+/** Applies a template's levels, all at once, as the person (each change journaled like by hand). */
+export async function applyLoopTemplate(
+  deps: ProjectsDeps,
+  actor: Actor,
+  template: LoopTemplate,
+): Promise<number> {
+  personOnly(actor);
+  for (const [id, s] of Object.entries(template.loops))
+    await setLoop(deps, actor, id, { level: s.level, threshold: s.threshold });
+  await withOrganization(deps.pool, actor.organizationId, (client) =>
+    record(client, {
+      organizationId: actor.organizationId,
+      action: 'loop.template_applied',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { template: template.id, loops: Object.keys(template.loops).length },
+    }),
+  );
+  return Object.keys(template.loops).length;
+}
+
+/** The account's loops as a template file, to keep or to share. */
+export async function exportLoops(deps: ProjectsDeps, actor: Actor): Promise<string> {
+  const settings = await withOrganization(deps.pool, actor.organizationId, loopSettings);
+  const loops: Record<string, unknown> = {};
+  for (const l of LOOPS) {
+    const s = settings.get(l.id)!;
+    loops[l.id] =
+      l.threshold && s.threshold !== null && s.threshold !== l.threshold.default
+        ? { level: s.level, threshold: s.threshold }
+        : s.level;
+  }
+  return stringifyYaml({
+    name: { fr: 'Mes boucles', en: 'My loops' },
+    description: {
+      fr: 'Les réglages de boucles de mon compte.',
+      en: 'The loop settings of my account.',
+    },
+    loops,
+  });
+}
+
 const levelInput = z.object({
   level: z.enum(LEVELS as [LoopLevel, ...LoopLevel[]]),
   threshold: z.number().int().nullable().optional(),
@@ -464,6 +683,20 @@ export function loopRoutes(deps: ProjectsDeps): Hono<AppEnv> {
           throw new AppError('loops.wrong_action', 409, 'This loop rolls back; it makes no task.');
         return c.json({ number: await taskFrom(deps, c.var.actor, s) }, 201);
       })
+      // 120: « Toujours faire ça »: this task now, and the loop acts in a window from now on.
+      .post('/loops/signals/:id/always', async (c) => {
+        personOnly(c.var.actor);
+        const s = await openSignal(deps, c.var.actor, c.req.param('id'));
+        if (s.loop.action !== 'task')
+          throw new AppError('loops.wrong_action', 409, 'This loop rolls back; it makes no task.');
+        const number = await taskFrom(deps, c.var.actor, s);
+        const current = await withOrganization(deps.pool, c.var.actor.organizationId, loopSettings);
+        await setLoop(deps, c.var.actor, s.loop.id, {
+          level: 'act_window',
+          threshold: current.get(s.loop.id)?.threshold ?? null,
+        });
+        return c.json({ number, loop: s.loop.id, level: 'act_window' }, 201);
+      })
       // 083: the person answers « roll back » to the « after » loop's proposal.
       .post('/loops/signals/:id/rollback', async (c) => {
         const s = await openSignal(deps, c.var.actor, c.req.param('id'));
@@ -474,6 +707,25 @@ export function loopRoutes(deps: ProjectsDeps): Hono<AppEnv> {
             'This loop makes a task; it rolls nothing back.',
           );
         return c.json(await rollbackProduction(deps, c.var.actor, s.project_id));
+      })
+      .get('/loops/templates', (c) => c.json({ templates: loopTemplates() }))
+      .post('/loops/templates/:id/apply', async (c) => {
+        const template = loopTemplates().find((t) => t.id === c.req.param('id'));
+        if (!template) throw new AppError('loops.template_not_found', 404, 'No such template.');
+        return c.json({ applied: await applyLoopTemplate(deps, c.var.actor, template) });
+      })
+      .get('/loops/export', async (c) => {
+        c.header('content-type', 'application/yaml; charset=utf-8');
+        c.header('content-disposition', 'attachment; filename="pono-loops.yaml"');
+        return c.body(await exportLoops(deps, c.var.actor));
+      })
+      .post('/loops/import', async (c) => {
+        const body = z
+          .object({ text: z.string().min(1).max(20_000) })
+          .safeParse(await c.req.json().catch(() => null));
+        if (!body.success) throw new AppError('request.invalid', 400, 'Expected the file text.');
+        const template = readLoopTemplate('imported', body.data.text);
+        return c.json({ applied: await applyLoopTemplate(deps, c.var.actor, template) });
       })
       .post('/loops/signals/:id/dismiss', async (c) => {
         personOnly(c.var.actor);

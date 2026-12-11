@@ -116,27 +116,35 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
   };
   // 081: a loop proposes a task from a signal; the person makes it, or lets it go this time.
   // 083: the « after » loop proposes going back to the previous version instead.
-  const loop = async (gesture: 'task' | 'rollback' | 'dismiss') => {
+  const loop = async (gesture: 'task' | 'rollback' | 'dismiss' | 'always') => {
     setBusy(true);
     const r = await api(`/v1/loops/signals/${d.signal}/${gesture}`, { method: 'POST' });
     setBusy(false);
     if (!r.ok) return toast(label('error', r.error.code));
     toast(
-      gesture === 'task'
-        ? m.decide_loop_made()
-        : gesture === 'rollback'
-          ? m.decide_loop_rolled_back()
-          : m.decide_loop_dismissed(),
+      gesture === 'always'
+        ? m.decide_always_done()
+        : gesture === 'task'
+          ? m.decide_loop_made()
+          : gesture === 'rollback'
+            ? m.decide_loop_rolled_back()
+            : m.decide_loop_dismissed(),
     );
     onChanged();
   };
   // 084: a proposal of the week becomes a task; a note joins the project's instructions.
-  const business = async (gesture: 'task' | 'dismiss') => {
+  const business = async (gesture: 'task' | 'dismiss' | 'always') => {
     setBusy(true);
     const r = await api(`/v1/business/proposals/${d.proposal}/${gesture}`, { method: 'POST' });
     setBusy(false);
     if (!r.ok) return toast(label('error', r.error.code));
-    toast(gesture === 'task' ? m.decide_loop_made() : m.business_let_go_done());
+    toast(
+      gesture === 'always'
+        ? m.decide_always_done()
+        : gesture === 'task'
+          ? m.decide_loop_made()
+          : m.business_let_go_done(),
+    );
     onChanged();
   };
   const note = async (gesture: 'accept' | 'dismiss') => {
@@ -242,6 +250,15 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
               >
                 {action}
               </Button>
+              {d.action !== 'rollback' && (
+                <Button
+                  onClick={() => void loop('always')}
+                  disabled={busy}
+                  title={m.decide_always_hint()}
+                >
+                  {m.decide_always()}
+                </Button>
+              )}
               <Button onClick={() => void loop('dismiss')} disabled={busy}>
                 {m.decide_loop_dismiss()}
               </Button>
@@ -250,6 +267,13 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
             <>
               <Button variant="primary" onClick={() => void business('task')} disabled={busy}>
                 {action}
+              </Button>
+              <Button
+                onClick={() => void business('always')}
+                disabled={busy}
+                title={m.decide_always_hint()}
+              >
+                {m.decide_always()}
               </Button>
               <Button onClick={() => void business('dismiss')} disabled={busy}>
                 {m.business_let_go()}

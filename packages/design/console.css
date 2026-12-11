@@ -2536,3 +2536,11 @@ select.rule-number { width: auto; text-align: left; }
   .loop-sentence-grid { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .loop-sentence-grid dd + dt { margin-top: 8px; }
 }
+
+/* ── Loop templates (120): files that set several loops at once ── */
+.loop-templates { margin-top: 18px; }
+.loop-template-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.loop-template-list > li { display: grid; gap: 8px; align-content: start; padding: 14px; border: 1px solid var(--hairline); background: var(--paper); }
+.loop-template-list > li.asked { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft, #fdeee6); }
+.loop-template-changes { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--hairline); display: grid; gap: 4px; color: var(--ink-soft); }
+.loop-template-changes b { color: var(--ink); font-weight: 600; }

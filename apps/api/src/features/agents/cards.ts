@@ -557,6 +557,26 @@ const LOOP_FR: Record<string, { name: string; when: string; test: string }> = {
     when: 'un workflow échoue sur la branche principale',
     test: 'Le workflow passe ?',
   },
+  no_sales: {
+    name: 'Ventes à zéro 7 jours',
+    when: 'la semaine a eu des visites et aucune vente',
+    test: 'Une vente cette semaine ?',
+  },
+  sales_drop: {
+    name: 'Ventes en baisse',
+    when: 'les ventes de la semaine baissent',
+    test: 'Ventes stables ?',
+  },
+  sales_up: {
+    name: 'Ventes en hausse',
+    when: 'les ventes de la semaine montent',
+    test: 'Ventes en hausse ?',
+  },
+  visits_week: {
+    name: 'Visites de la semaine',
+    when: 'les visites de la semaine baissent',
+    test: 'Visites stables ?',
+  },
   post_release: {
     name: 'Après la mise en ligne',
     when: 'dans l’heure après une mise en ligne, la production tombe ou des erreurs arrivent',
@@ -573,6 +593,7 @@ const RHYTHM_FR: Record<string, string> = {
   hourly: 'lu chaque heure',
   daily: 'lu chaque jour',
   webhook: 'dès que la source le dit',
+  weekly: 'lu le lundi matin',
 };
 
 export interface LoopCardInput {
@@ -613,6 +634,7 @@ export function loopsCard(
   projects: number,
   base: string,
   id?: string,
+  templates: { id: string; name: { fr: string }; description: { fr: string } }[] = [],
 ): Card {
   const sentence = (l: LoopCardInput) => {
     const fr = LOOP_FR[l.id] ?? { name: l.id, when: l.id, test: '' };
@@ -635,6 +657,19 @@ export function loopsCard(
             href: `${base}/loops?loop=${l.id}`,
           })),
         },
+        // 120: a template proposed in the chat opens in Pono, where the person applies it.
+        ...(templates.length
+          ? [
+              {
+                title: 'Modèles à appliquer dans Pono',
+                items: templates.map((t) => ({
+                  text: t.name.fr,
+                  sub: t.description.fr,
+                  href: `${base}/loops?template=${t.id}#loop-templates-title`,
+                })),
+              },
+            ]
+          : []),
       ],
       open: { label: 'Ouvrir la carte des boucles', href: `${base}/loops` },
     };

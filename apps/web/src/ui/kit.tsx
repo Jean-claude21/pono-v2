@@ -27,6 +27,7 @@ export function Button({
   disabled?: boolean;
   type?: 'button' | 'submit';
   'aria-label'?: string;
+  title?: string;
 }>) {
   return (
     <SdkButton className={`btn btn-${variant}${size === 'sm' ? ' btn-sm' : ''}`} {...rest}>
