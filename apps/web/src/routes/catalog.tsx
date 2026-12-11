@@ -55,9 +55,17 @@ function Catalog() {
   // 114: « #skills » and « #mine » open their tab (the way back from a skill).
   const [tab, setTab] = useState<Tab>(() => {
     const hash = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('skill'))
+      return 'skills';
     return hash === 'skills' || hash === 'mine' ? hash : 'templates';
   });
-  const [importing, setImporting] = useState(false);
+  // 118: « ?skill=owner/repo/skill » (a chat card's link) opens the import panel on that skill.
+  const [asked] = useState(() =>
+    typeof window === 'undefined'
+      ? undefined
+      : (new URLSearchParams(window.location.search).get('skill') ?? undefined),
+  );
+  const [importing, setImporting] = useState(Boolean(asked));
   const [search, setSearch] = useState('');
   const [family, setFamily] = useState('all');
   const [category, setCategory] = useState('all');
@@ -215,7 +223,13 @@ function Catalog() {
               {m.skill_import_title()}
             </button>
           </div>
-          {importing && <SkillImport onDone={skills.reload} onClose={() => setImporting(false)} />}
+          {importing && (
+            <SkillImport
+              onDone={skills.reload}
+              onClose={() => setImporting(false)}
+              initial={asked}
+            />
+          )}
           <p className="small mute" style={{ margin: '14px 0' }}>
             {m.catalog_skills_body()}
           </p>

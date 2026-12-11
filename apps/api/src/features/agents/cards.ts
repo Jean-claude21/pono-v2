@@ -332,6 +332,74 @@ export function skillCard(skills: SkillPreview[], base: string, one?: SkillPrevi
   };
 }
 
+/**
+ * Skills that would help with a task (118), for the person to decide: Pono's ones turn on in a pull
+ * request with « Ajouter », « Non » drops one from the card; a directory one opens its review page in
+ * Pono, where it is read before it is imported. Nothing is added without a click.
+ */
+export function suggestionCard(input: {
+  task: string;
+  projectId: string | null;
+  pono: SkillPreview[];
+  directory: { id: string; name: string; source: string; skill: string; installs: number }[];
+  directoryAvailable: boolean;
+  declined: string[];
+  base: string;
+}): Card {
+  const again = (name: string): CardAction => ({
+    label: 'Non',
+    tool: 'get_skill',
+    args: {
+      task: input.task,
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+      declined: [...input.declined, name],
+    },
+  });
+  const installs = (n: number) =>
+    n >= 1000 ? `${Math.round(n / 1000)} k installations` : `${n} installations`;
+  return {
+    title: 'Skills proposés',
+    lead: `Pour « ${input.task} ». Rien n'est ajouté sans ton accord.`,
+    tone: 'active',
+    sections: [
+      {
+        title: 'Dans Pono',
+        items: input.pono.map((s) => ({
+          text: s.name,
+          sub: s.descriptionFr ?? s.description,
+          href: `${input.base}/skills/${encodeURIComponent(s.name)}`,
+          ...(input.projectId
+            ? {
+                actions: [
+                  {
+                    label: 'Ajouter',
+                    tool: 'set_skills',
+                    args: { projectId: input.projectId, use: [s.name], off: [] },
+                  },
+                  again(s.name),
+                ],
+              }
+            : {}),
+        })),
+        empty: 'Aucun skill de Pono ne correspond.',
+      },
+      {
+        title: 'Annuaire public (skills.sh)',
+        items: input.directory.map((d) => ({
+          text: d.name,
+          sub: `${d.source} · ${installs(d.installs)} · à lire dans Pono avant de l'importer`,
+          href: `${input.base}/catalog?skill=${encodeURIComponent(d.id)}#skills`,
+          actions: [again(d.id)],
+        })),
+        empty: input.directoryAvailable
+          ? 'Rien de proche dans l’annuaire.'
+          : 'L’annuaire ne répond pas pour l’instant.',
+      },
+    ],
+    open: { label: 'Ouvrir les skills dans Pono', href: `${input.base}/catalog#skills` },
+  };
+}
+
 /** The next seven days of the plan: what is due or starts, the windows, the pauses. */
 export function planningCard(p: PlanningView, base: string): Card {
   const end = new Date(`${p.today}T00:00:00Z`);

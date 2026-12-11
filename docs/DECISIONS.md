@@ -2244,3 +2244,22 @@ dans la console et dans le chat.
   univers restent dans les starters (`pnpm design:tokens --world`, `world` au lancement).
 - **Le skill donne des points de départ vérifiés** : douze palettes par sujet et douze paires de
   polices libres, à ajuster au projet.
+
+## D-123 — D'où viennent les skills (118)
+
+**Tranché le 2026-12-11.** Complète D-118 (import) sans rien retirer.
+
+- **L'annuaire public skills.sh est une source**, à côté du dossier, du zip et du lien GitHub. Pono
+  l'interroge par sa recherche publique, sans compte, avec un cache de dix minutes par requête et un
+  délai de six secondes. Quand il ne répond pas, la console le dit et les autres sources restent.
+- **Un skill se lit avant d'être importé** : d'où il vient, ses fichiers, ses scripts, sa licence
+  (dans son dossier, son en-tête ou à la racine de son dépôt) et ses instructions. Pono ne lance
+  jamais ses scripts ; la lecture le dit. Importé, il est privé et sur aucun projet.
+- **Pono trouve le dossier du skill** dans les emplacements usuels d'un dépôt (`skills/`, la racine,
+  `.claude/skills/`, `.agents/skills/`, `plugins/<x>/skills/`), parce que l'annuaire ne le donne pas.
+- **Dans le chat, l'assistant propose, la personne décide** : `get_skill` avec `task` rend une carte
+  « Skills proposés » (ceux de Pono d'abord, puis ceux de l'annuaire). « Ajouter » passe par
+  `set_skills` (une PR), « Non » retire la proposition, un skill de l'annuaire ouvre sa lecture dans
+  Pono. Les skills de sûreté ne sont jamais proposés : ils sont déjà là.
+- **Ce que l'annuaire ne garantit pas**, Pono ne le promet pas : pas de note de sûreté, pas de
+  vérification du contenu au-delà de la lecture par la personne.

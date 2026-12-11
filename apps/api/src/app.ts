@@ -96,6 +96,8 @@ export interface AppDeps {
   /** Services that make one key per project (079). */
   keyMinters?: KeyMinter[];
   outsideFetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
+  /** 118: the public skills directory (a fake one in tests). */
+  directoryFetch?: (url: string, init?: RequestInit) => Promise<Response>;
   /** 093: reads the pictures a hosting takes of sites; the global fetch by default. */
   fetchPicture?: typeof fetch;
   /** Requests per minute and per caller; tests raise them. */

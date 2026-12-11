@@ -1,3 +1,4 @@
+import { searchDirectory, skillFolders, type DirectoryFetch } from './directory.js';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { Hono } from 'hono';
 import { parse as parseYaml } from 'yaml';
@@ -372,6 +373,8 @@ export interface CatalogDeps {
   /** 114: to read a skill from the person's GitHub, with their own connection. */
   sealer?: Sealer;
   adapters?: { codeHosts: CodeHost[] };
+  /** 118: how Pono reaches the public skills directory (a fake one in tests). */
+  directoryFetch?: DirectoryFetch;
 }
 
 /** 114: the base skills the operator locked, and every safety skill, whatever the list says. */
@@ -532,8 +535,139 @@ export async function importFromGitHub(
   actor: Actor,
   link: string,
 ): Promise<ImportResult> {
-  const where = readGitHubLink(link);
-  if (!where) throw new AppError('catalog.bad_link', 400, 'Expected a github.com link.');
+  return importSkills(deps, actor, (await collectFromGitHub(deps, actor, link)).files);
+}
+
+const fold = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * The catalog's skills that fit a task (118), not on yet: each word of three letters or more found
+ * in a skill's name counts three, in its descriptions one. At most three, the best first.
+ */
+export function suggestSkills<T extends Skill>(skills: T[], task: string, exclude: string[]): T[] {
+  const words = [
+    ...new Set(
+      fold(task)
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 3),
+    ),
+  ];
+  if (!words.length) return [];
+  return skills
+    .filter((s) => !exclude.includes(s.name) && s.family !== 'safety')
+    .map((s) => {
+      const name = fold(s.name);
+      const text = fold(`${s.description} ${s.descriptionFr ?? ''}`);
+      const score = words.reduce(
+        (n, w) => n + (name.includes(w) ? 3 : 0) + (text.includes(w) ? 1 : 0),
+        0,
+      );
+      return { s, score };
+    })
+    .filter((x) => x.score >= 2)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((x) => x.s);
+}
+
+/** What a skill would bring, read before importing it (118): nothing is saved, nothing runs. */
+export interface SkillPreview {
+  path: string;
+  name: string | null;
+  description: string | null;
+  body: string | null;
+  files: string[];
+  /** Files under scripts/: Pono never runs them; the person reads them first. */
+  scripts: string[];
+  license: boolean;
+  problem: string | null;
+}
+
+/** The skills found in a set of files, as they would be imported (118). */
+export function previewSkills(files: Record<string, string>): SkillPreview[] {
+  const paths = Object.keys(files);
+  const roots = paths
+    .filter((p) => p === 'SKILL.md' || p.endsWith('/SKILL.md'))
+    .map((p) => p.slice(0, -'SKILL.md'.length))
+    .slice(0, 30);
+  return roots.map((root) => {
+    const own = paths
+      .filter((p) => p.startsWith(root) && p !== `${root}SKILL.md`)
+      .filter((p) => !roots.some((r) => r !== root && r.startsWith(root) && p.startsWith(r)))
+      .map((p) => p.slice(root.length))
+      .sort();
+    const base = {
+      path: `${root}SKILL.md`,
+      files: own,
+      scripts: own.filter((f) => f.startsWith('scripts/')),
+      license: own.some((f) => /^LICEN[CS]E(\.(md|txt))?$/i.test(f)),
+    };
+    try {
+      const skill = parseSkillFile(files[`${root}SKILL.md`]!);
+      return {
+        ...base,
+        name: skill.name,
+        description: skill.description,
+        body: skill.body.slice(0, 20_000),
+        license: base.license || Boolean(skill.license),
+        problem: null,
+      };
+    } catch (error) {
+      return {
+        ...base,
+        name: null,
+        description: null,
+        body: null,
+        problem: (error as Error).message,
+      };
+    }
+  });
+}
+
+/** A GitHub link's skills, to read before importing (118). */
+export async function previewFromGitHub(
+  deps: CatalogDeps,
+  actor: Actor,
+  link: string,
+): Promise<{ link: string; skills: SkillPreview[] }> {
+  const { files, repositoryLicense } = await collectFromGitHub(deps, actor, link);
+  return {
+    link,
+    skills: previewSkills(files).map((s) => ({ ...s, license: s.license || repositoryLicense })),
+  };
+}
+
+/**
+ * A directory skill's files, found in its repository (118): the directory names the repository
+ * and the skill, so Pono looks in the usual folders until a SKILL.md answers.
+ */
+export async function previewFromDirectory(
+  deps: CatalogDeps,
+  actor: Actor,
+  source: string,
+  skill: string,
+): Promise<{ link: string; skills: SkillPreview[] }> {
+  const { host, credential } = await gitHubOf(deps, actor);
+  const repository = await host.repository(credential, source);
+  if (!repository) throw new AppError('project.repository_not_found', 404, 'No such repository.');
+  for (const folder of skillFolders(skill)) {
+    const path = folder ? `${folder}/SKILL.md` : 'SKILL.md';
+    const text = await host
+      .fileAt(credential, repository.fullName, path, repository.defaultBranch)
+      .catch(() => null);
+    if (!text) continue;
+    if (!folder && !new RegExp(`^name:\\s*['"]?${skill}['"]?\\s*$`, 'm').test(text)) continue;
+    const link = `https://github.com/${repository.fullName}${folder ? `/tree/${repository.defaultBranch}/${folder}` : ''}`;
+    return previewFromGitHub(deps, actor, link);
+  }
+  throw new AppError('catalog.skill_not_found_in_repository', 404, 'No SKILL.md for this skill.');
+}
+
+async function gitHubOf(deps: CatalogDeps, actor: Actor) {
   if (!deps.sealer || !deps.adapters)
     throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
   const sealer = deps.sealer;
@@ -544,6 +678,18 @@ export async function importFromGitHub(
   const credential = creds.find((x) => x.provider === host?.id)?.credential;
   if (!host || !credential)
     throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
+  return { host, credential };
+}
+
+/** The files of the skills a GitHub link names (114), read with the person's connection. */
+async function collectFromGitHub(
+  deps: CatalogDeps,
+  actor: Actor,
+  link: string,
+): Promise<{ files: Record<string, string>; repositoryLicense: boolean }> {
+  const where = readGitHubLink(link);
+  if (!where) throw new AppError('catalog.bad_link', 400, 'Expected a github.com link.');
+  const { host, credential } = await gitHubOf(deps, actor);
   const repository = await host.repository(credential, where.fullName);
   if (!repository) throw new AppError('project.repository_not_found', 404, 'No such repository.');
   const ref = where.ref ?? repository.defaultBranch;
@@ -572,7 +718,11 @@ export async function importFromGitHub(
   };
   if (!(await take(where.path, '')))
     for (const d of (await folders(where.path)).slice(0, 30)) await take(join(where.path, d), d);
-  return importSkills(deps, actor, files);
+  // 118: a skill often lives in a repository licensed at its root.
+  let repositoryLicense = false;
+  for (const f of ['LICENSE', 'LICENSE.md', 'LICENSE.txt'])
+    if (!repositoryLicense && (await at(f))) repositoryLicense = true;
+  return { files, repositoryLicense };
 }
 
 /** A private skill of the organization: opinion or design; safety stays Pono's. */
@@ -746,80 +896,115 @@ const card = ({ name, family, description, descriptionFr, scope, files, basedOn 
 /** `/v1/catalog/*`: the same catalog for the console and the agents. */
 export function catalogRoutes(deps: CatalogDeps): Hono<AppEnv> {
   const of = (actor: Actor) => catalogFor(deps.pool, deps.catalog, actor.organizationId);
-  return new Hono<AppEnv>()
-    .get('/templates', async (c) =>
-      c.json({
-        categories: CATEGORIES,
-        templates: await templateGallery(deps.pool, (await of(c.var.actor)).templates),
-      }),
-    )
-    .get('/skills', async (c) => c.json({ skills: (await of(c.var.actor)).skills.map(card) }))
-    .get('/skills/:name', async (c) => {
-      const skill = (await of(c.var.actor)).skills.find((s) => s.name === c.req.param('name'));
-      if (!skill) throw new AppError('skill.not_found', 404, 'No such skill.');
-      // 114: whether it is the person's own, and whether a base one may get their version.
-      const mine = ['private', 'proposed', 'refused'].includes(skill.scope ?? '');
-      const locks = await withOrganization(deps.pool, c.var.actor.organizationId, skillLocks);
-      const base = deps.catalog.skills.find((b) => b.name === skill.name);
-      return c.json({
-        skill,
-        mine,
-        locked: !mine && !canVersion(skill, locks),
-        hasBase: Boolean(base),
-      });
-    })
-    .get('/skills/:name/versions', async (c) =>
-      c.json({ versions: await skillVersions(deps, c.var.actor, c.req.param('name')) }),
-    )
-    .get('/skills/:name/versions/:id', async (c) =>
-      c.json({
-        skill: await skillVersion(deps, c.var.actor, c.req.param('name'), c.req.param('id')),
-      }),
-    )
-    .post('/skills/:name/restore', async (c) => {
-      const body = z
-        .object({ id: z.string().uuid() })
-        .safeParse(await c.req.json().catch(() => null));
-      if (!body.success) throw new AppError('request.invalid', 400, 'Expected a version id.');
-      return c.json({
-        skill: await restoreSkill(deps, c.var.actor, c.req.param('name'), body.data.id),
-      });
-    })
-    .post('/skills/import', async (c) => {
-      const body = z
-        .object({
-          files: z
-            .record(z.string().max(300), z.string().max(100_000))
-            .refine((f) => Object.keys(f).length <= 400, 'At most 400 files.'),
-        })
-        .safeParse(await c.req.json().catch(() => null));
-      if (!body.success) throw new AppError('request.invalid', 400, 'Expected files by path.');
-      return c.json(await importSkills(deps, c.var.actor, body.data.files));
-    })
-    .post('/skills/import-github', async (c) => {
-      const body = z
-        .object({ link: z.string().min(10).max(400) })
-        .safeParse(await c.req.json().catch(() => null));
-      if (!body.success) throw new AppError('request.invalid', 400, 'Expected a GitHub link.');
-      return c.json(await importFromGitHub(deps, c.var.actor, body.data.link));
-    })
-    .post('/skills', async (c) => {
-      const body = skillInput.safeParse(await c.req.json().catch(() => null));
-      if (!body.success)
-        throw new AppError('request.invalid', 400, 'Expected name, family, description, body.');
-      return c.json({ skill: await createSkill(deps, c.var.actor, body.data) }, 201);
-    })
-    .post('/templates', async (c) => {
-      const body = templateInput.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) throw new AppError('request.invalid', 400, 'Expected a template.');
-      return c.json({ template: await createTemplate(deps, c.var.actor, body.data) }, 201);
-    })
-    .post('/:kind/:name/share', async (c) => {
-      await proposeSharing(deps, c.var.actor, kindOf(c.req.param('kind')), c.req.param('name'));
-      return c.body(null, 204);
-    })
-    .delete('/:kind/:name', async (c) => {
-      await remove(deps, c.var.actor, kindOf(c.req.param('kind')), c.req.param('name'));
-      return c.body(null, 204);
-    });
+  return (
+    new Hono<AppEnv>()
+      .get('/templates', async (c) =>
+        c.json({
+          categories: CATEGORIES,
+          templates: await templateGallery(deps.pool, (await of(c.var.actor)).templates),
+        }),
+      )
+      .get('/skills', async (c) => c.json({ skills: (await of(c.var.actor)).skills.map(card) }))
+      // 118: before « /skills/:name », or « directory » would be read as a skill's name.
+      .get('/skills/directory', async (c) => {
+        const q = c.req.query('q') ?? '';
+        try {
+          const results = await searchDirectory(deps.directoryFetch ?? fetch, q);
+          return c.json({ results, available: true });
+        } catch {
+          // An outage of the directory is said; the other ways to import still work.
+          return c.json({ results: [], available: false });
+        }
+      })
+      .get('/skills/:name', async (c) => {
+        const skill = (await of(c.var.actor)).skills.find((s) => s.name === c.req.param('name'));
+        if (!skill) throw new AppError('skill.not_found', 404, 'No such skill.');
+        // 114: whether it is the person's own, and whether a base one may get their version.
+        const mine = ['private', 'proposed', 'refused'].includes(skill.scope ?? '');
+        const locks = await withOrganization(deps.pool, c.var.actor.organizationId, skillLocks);
+        const base = deps.catalog.skills.find((b) => b.name === skill.name);
+        return c.json({
+          skill,
+          mine,
+          locked: !mine && !canVersion(skill, locks),
+          hasBase: Boolean(base),
+        });
+      })
+      .get('/skills/:name/versions', async (c) =>
+        c.json({ versions: await skillVersions(deps, c.var.actor, c.req.param('name')) }),
+      )
+      .get('/skills/:name/versions/:id', async (c) =>
+        c.json({
+          skill: await skillVersion(deps, c.var.actor, c.req.param('name'), c.req.param('id')),
+        }),
+      )
+      .post('/skills/:name/restore', async (c) => {
+        const body = z
+          .object({ id: z.string().uuid() })
+          .safeParse(await c.req.json().catch(() => null));
+        if (!body.success) throw new AppError('request.invalid', 400, 'Expected a version id.');
+        return c.json({
+          skill: await restoreSkill(deps, c.var.actor, c.req.param('name'), body.data.id),
+        });
+      })
+      .post('/skills/import', async (c) => {
+        const body = z
+          .object({
+            files: z
+              .record(z.string().max(300), z.string().max(100_000))
+              .refine((f) => Object.keys(f).length <= 400, 'At most 400 files.'),
+          })
+          .safeParse(await c.req.json().catch(() => null));
+        if (!body.success) throw new AppError('request.invalid', 400, 'Expected files by path.');
+        return c.json(await importSkills(deps, c.var.actor, body.data.files));
+      })
+      .post('/skills/preview', async (c) => {
+        const body = z
+          .union([
+            z.object({ link: z.string().min(10).max(400) }),
+            z.object({
+              source: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
+              skill: z.string().regex(/^[\w.-]+$/),
+            }),
+          ])
+          .safeParse(await c.req.json().catch(() => null));
+        if (!body.success)
+          throw new AppError(
+            'request.invalid',
+            400,
+            'Expected a GitHub link or a directory skill.',
+          );
+        return c.json(
+          'link' in body.data
+            ? await previewFromGitHub(deps, c.var.actor, body.data.link)
+            : await previewFromDirectory(deps, c.var.actor, body.data.source, body.data.skill),
+        );
+      })
+      .post('/skills/import-github', async (c) => {
+        const body = z
+          .object({ link: z.string().min(10).max(400) })
+          .safeParse(await c.req.json().catch(() => null));
+        if (!body.success) throw new AppError('request.invalid', 400, 'Expected a GitHub link.');
+        return c.json(await importFromGitHub(deps, c.var.actor, body.data.link));
+      })
+      .post('/skills', async (c) => {
+        const body = skillInput.safeParse(await c.req.json().catch(() => null));
+        if (!body.success)
+          throw new AppError('request.invalid', 400, 'Expected name, family, description, body.');
+        return c.json({ skill: await createSkill(deps, c.var.actor, body.data) }, 201);
+      })
+      .post('/templates', async (c) => {
+        const body = templateInput.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) throw new AppError('request.invalid', 400, 'Expected a template.');
+        return c.json({ template: await createTemplate(deps, c.var.actor, body.data) }, 201);
+      })
+      .post('/:kind/:name/share', async (c) => {
+        await proposeSharing(deps, c.var.actor, kindOf(c.req.param('kind')), c.req.param('name'));
+        return c.body(null, 204);
+      })
+      .delete('/:kind/:name', async (c) => {
+        await remove(deps, c.var.actor, kindOf(c.req.param('kind')), c.req.param('name'));
+        return c.body(null, 204);
+      })
+  );
 }
