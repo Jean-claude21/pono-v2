@@ -335,6 +335,8 @@ export interface World {
   sites: Map<string, HostedSite & { repository: string }>;
   /** 093: how the hosting's picture CDN answers. */
   fetchPicture?: (url: string, init?: RequestInit) => Promise<Response>;
+  /** 118: the skills directory's answers. */
+  directory?: (url: string) => Promise<Response>;
   deployments: Map<string, Deployment[]>;
   databases: Map<string, string>;
   links: Map<string, 'up' | 'down'>;
@@ -717,6 +719,8 @@ export function testApp(): TestApp {
       w.outside
         ? w.outside(url, init)
         : Promise.reject(new Error('No outside server in this test.')),
+    directoryFetch: (url: string) =>
+      w.directory ? w.directory(url) : Promise.reject(new Error('No directory in this test.')),
     networkBase: ['registry.npmjs.org'],
     serviceDomains: { code: ['code.test'], db: ['*.db.test'] },
     catalog: loadCatalog(),

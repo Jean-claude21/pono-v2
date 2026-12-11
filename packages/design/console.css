@@ -2497,3 +2497,15 @@ select.rule-number { width: auto; text-align: left; }
 .files-swatch { display: block; height: 40px; border: 1px solid var(--hairline); }
 .files-direction .notice { margin-top: 0; }
 @media (max-width: 760px) { .files-palette { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .files-swatch { height: 28px; } .files-palette .figures { font-size: 10.5px; } }
+
+/* 118: a skill found in the public directory, read before it is imported. */
+.skill-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere; }
+.skill-preview-one { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--hairline); background: var(--paper); }
+.skill-preview-one .notice { margin-top: 0; }
+.skill-preview-body summary { cursor: pointer; color: var(--ink-soft); }
+.skill-preview-body[open] summary { margin-bottom: 10px; }
+.skill-preview-body > div { max-height: 50vh; overflow: auto; padding-top: 10px; border-top: 1px solid var(--hairline); }
+.skill-import .search-field input { border: 0; padding: 4px 0; box-shadow: none; background: none; }
+.skill-found .spread { flex-wrap: nowrap; }
+.skill-found .spread > div { min-width: 0; overflow-wrap: anywhere; }
+.skill-import .segmented { flex-wrap: wrap; }

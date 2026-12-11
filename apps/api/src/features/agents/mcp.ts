@@ -14,9 +14,11 @@ import {
   createTemplate,
   proposeSharing,
   skillInput,
+  suggestSkills,
   templateGallery,
   type Catalog,
 } from '../catalog/index.js';
+import { searchDirectory, type DirectoryFetch, type DirectorySkill } from '../catalog/directory.js';
 import { launchProject, type LaunchDeps } from '../launch/index.js';
 import { siteMetrics } from '../analytics/index.js';
 import {
@@ -94,6 +96,7 @@ import {
   deskCard,
   planningCard,
   skillCard,
+  suggestionCard,
   taskCard,
   type Card,
 } from './cards.js';
@@ -165,6 +168,8 @@ export interface McpDeps extends LaunchDeps, UsageDeps, GatewayDeps {
   errorTrackers?: ErrorTracker[];
   publicUrl: string;
   connectable: Connectable[];
+  /** 118: the public skills directory. */
+  directoryFetch?: DirectoryFetch;
 }
 
 const INSTRUCTIONS = `Pono is the person's workshop: their projects, what their services cost, a server for each
@@ -1714,14 +1719,56 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'get_skill',
     {
       description:
-        "The skills this organization can use (Pono's, the operator's, its own). Without a name: every skill, its family and when to use it; read one only when its description fits the task. With a name: its instructions (SKILL.md) and the list of its other files (references, scripts, assets). With a name and a path: that file, as its text; read one only when the instructions point to it.",
-      inputSchema: { name: z.string().optional(), path: z.string().optional() },
+        "The skills this organization can use (Pono's, the operator's, its own). Without a name: every skill, its family and when to use it; read one only when its description fits the task. With a name: its instructions (SKILL.md) and the list of its other files (references, scripts, assets). With a name and a path: that file, as its text; read one only when the instructions point to it. With task (a few words of what you are about to do) and projectId: the skills that would help and are not on yet — Pono's, then the public directory's — as a card for the person to add or refuse. Propose them; never turn one on yourself: set_skills only after the person says yes. A directory skill is read in Pono before it is imported, and Pono never runs its scripts.",
+      inputSchema: {
+        name: z.string().optional(),
+        path: z.string().optional(),
+        task: z.string().max(200).optional(),
+        projectId: z.string().optional(),
+        declined: z.array(z.string()).max(20).optional(),
+      },
       annotations: read,
       _meta: cardMeta(),
     },
-    async ({ name, path }) =>
+    async ({ name, path, task, projectId, declined }) =>
       carded(async () => {
         const skills = (await catalog()).skills;
+        if (!name && task) {
+          const active = projectId
+            ? (await manifestView(deps, actor, projectId)).skills
+                .filter((s) => s.active)
+                .map((s) => s.name)
+            : [];
+          const fromPono = suggestSkills(skills, task, [...active, ...(declined ?? [])]);
+          let fromDirectory: DirectorySkill[] = [];
+          let directory = true;
+          try {
+            fromDirectory = (
+              await searchDirectory(deps.directoryFetch ?? fetch, task, { limit: 6 })
+            )
+              .filter((d) => !skills.some((s) => s.name === d.skill))
+              .filter((d) => !(declined ?? []).includes(d.id))
+              .slice(0, 3);
+          } catch {
+            directory = false;
+          }
+          return {
+            task,
+            pono: fromPono.map((s) => ({ name: s.name, description: s.description })),
+            directory: fromDirectory,
+            directoryAvailable: directory,
+            next: 'Show the card; add a skill only when the person says yes (set_skills). For a directory skill, give its review link: the person reads it in Pono, then imports it.',
+            card: suggestionCard({
+              task,
+              projectId: projectId ?? null,
+              pono: fromPono,
+              directory: fromDirectory,
+              directoryAvailable: directory,
+              declined: declined ?? [],
+              base: deps.publicUrl,
+            }),
+          };
+        }
         if (!name)
           return {
             skills: skills.map((s) => ({

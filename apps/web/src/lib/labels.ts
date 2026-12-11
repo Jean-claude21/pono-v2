@@ -376,6 +376,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'catalog.name_taken': m.error_catalog_name_taken,
     'catalog.unreadable': m.error_catalog_unreadable,
     'catalog.locked': m.error_catalog_locked,
+    'catalog.skill_not_found_in_repository': m.error_catalog_skill_not_found_in_repository,
     'files.invalid': m.error_files_invalid,
     'design.invalid': m.error_design_invalid,
     'catalog.bad_link': m.error_catalog_bad_link,
