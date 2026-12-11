@@ -2285,3 +2285,25 @@ dans la console et dans le chat.
 - **Dans le chat, pas de nouvel outil** : `list_signals` avec `loops: true` rend les boucles en
   phrases, avec `loop: <id>` le circuit et les 30 jours, en carte. Le plafond d'outils MCP (058)
   reste à 64. `list_signals` rend aussi désormais ses signaux en carte.
+
+## D-125 — Les modèles de boucles (120)
+
+**Tranché le 2026-12-12.** Complète D-087 et D-124 sans rien retirer.
+
+- **Le bilan de la semaine devient quatre boucles** : « Ventes à zéro 7 jours », « Ventes en
+  baisse », « Ventes en hausse », « Visites de la semaine ». Elles lisent l'outil de paiement et les
+  statistiques le lundi matin. Leur niveau par défaut est « Proposer », ce qu'elles faisaient déjà ;
+  « Observer » les fait taire, « Agir dans un créneau » crée la tâche tout de suite. « Agir seul »
+  leur est fermé : une tâche ne se défait pas.
+- **Un modèle de boucles est un fichier YAML** (`catalog/loops/`) qu'on lit, partage et importe :
+  un nom, une description, le niveau de chaque boucle et parfois son seuil. Pono en livre quatre
+  (Observer seulement, Réparer la nuit, Tout me proposer, Ventes à zéro). Le compte s'exporte dans
+  le même format. Un modèle ne règle que ce qu'une personne pourrait régler à la main, et chaque
+  changement est au journal.
+- **« Toujours faire ça »** dans À décider, sur une proposition de boucle ou du bilan : la tâche
+  maintenant, et la boucle passe à « Agir dans un créneau ». Ça se défait dans Boucles.
+- **Depuis le chat, l'assistant propose un modèle** par son lien ; la personne l'applique dans Pono.
+  Les boucles restent réglées par la personne, dans la console (D-087).
+- **Pas encore** : les boucles d'objectif (un chiffre à atteindre) et la mesure de l'accessibilité et
+  de la lenteur en production. Pono ne les lit pas aujourd'hui ; les promettre serait faux. Chacune
+  demande sa propre source et sa spec.

@@ -102,7 +102,7 @@ import {
   taskCard,
   type Card,
 } from './cards.js';
-import { listLoops } from '../loops/index.js';
+import { listLoops, loopTemplates } from '../loops/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { toolLines, toolsFor } from '../tools/index.js';
 import {
@@ -1283,7 +1283,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'list_signals',
     {
       description:
-        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy, a serious flaw in a dependency, a task handed back), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project. detail.task is the task already added for a signal. When the person's instructions (get_capabilities) say to act on such a return, add_task with its signalId. With loops: true, the loops instead (119): what Pono watches, each as a sentence (when its source says what, then what Pono does, how far it may go, on which projects), as a card; with loop (an id from that list), that loop's circuit (source, test, action, the person, the effect) with its last run and its last 30 days. The person changes a loop's level in the console.",
+        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy, a serious flaw in a dependency, a task handed back), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project. detail.task is the task already added for a signal. When the person's instructions (get_capabilities) say to act on such a return, add_task with its signalId. With loops: true, the loops instead (119): what Pono watches, each as a sentence (when its source says what, then what Pono does, how far it may go, on which projects), as a card; and the loop templates the person can apply in Pono (propose one by its link when they ask for a loop that one of them covers; Pono never applies it from the chat); with loop (an id from that list), that loop's circuit (source, test, action, the person, the effect) with its last run and its last 30 days. The person changes a loop's level in the console.",
       inputSchema: {
         projectId: z.string().optional(),
         open: z.boolean().default(true),
@@ -1309,7 +1309,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           return {
             loops: loop ? loops.filter((l) => l.id === loop) : loops,
             projects,
-            card: loopsCard(loops, projects, deps.publicUrl, loop),
+            card: loopsCard(loops, projects, deps.publicUrl, loop, loopTemplates()),
           };
         });
       return carded(async () => {

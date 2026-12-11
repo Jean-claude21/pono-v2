@@ -150,7 +150,7 @@ describe('the path, live (036)', () => {
     // 110: the plan beside the path — the coding agent, the project's tools, its loops.
     expect(r.structuredContent.codingAgents).toEqual([]);
     expect(Array.isArray(r.structuredContent.tools)).toBe(true);
-    expect(r.structuredContent.loops).toMatchObject({ count: 7, open: 0 });
+    expect(r.structuredContent.loops).toMatchObject({ count: 11, open: 0 });
     expect(r.structuredContent.loops.levels.observe).toBe(7);
     const html = (view.contents[0] as { text: string }).text;
     expect(html).toContain('Prochaine étape');

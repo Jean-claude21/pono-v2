@@ -8,6 +8,7 @@ import { siteMetrics, type MetricsDeps } from '../analytics/index.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/index.js';
+import { loopOfWeekly, loopSettings, setLoop } from '../loops/index.js';
 import { addTask } from '../tasks/index.js';
 import { toolsFor } from '../tools/index.js';
 import type { SalesPeriod, SalesReader } from './ports.js';
@@ -221,7 +222,10 @@ export async function businessWeek(deps: BusinessDeps, organizationId: string): 
       })),
     };
     if (summary.sales.state !== 'measured' && summary.visits.state !== 'measured') continue;
+    const acting: { id: string; kind: ProposalKind; detail: Record<string, unknown> }[] = [];
     await withOrganization(deps.pool, organizationId, async (client) => {
+      // 120: each proposal is a loop's; its level says whether it is quiet, waits, or acts.
+      const settings = await loopSettings(client);
       const { rowCount } = await client.query(
         `INSERT INTO business_weeks (organization_id, project_id, week, summary)
          VALUES ($1, $2, $3, $4) ON CONFLICT (project_id, week) DO NOTHING`,
@@ -229,13 +233,41 @@ export async function businessWeek(deps: BusinessDeps, organizationId: string): 
       );
       if (!rowCount) return;
       written++;
-      for (const p of proposalsOf(summary))
-        await client.query(
+      for (const p of proposalsOf(summary)) {
+        const loop = loopOfWeekly(p.kind);
+        const level = loop ? settings.get(loop.id)?.level : 'propose';
+        if (level === 'observe') continue;
+        const { rows } = await client.query<{ id: string }>(
           `INSERT INTO business_proposals (organization_id, project_id, week, kind, detail)
-           VALUES ($1, $2, $3, $4, $5) ON CONFLICT (project_id, week, kind) DO NOTHING`,
+           VALUES ($1, $2, $3, $4, $5) ON CONFLICT (project_id, week, kind) DO NOTHING
+           RETURNING id`,
           [organizationId, projectId, day, p.kind, p.detail],
         );
+        if (rows[0] && (level === 'act_window' || level === 'act_alone'))
+          acting.push({ id: rows[0].id, kind: p.kind, detail: p.detail });
+      }
     });
+    // Acting loops make the task at once, outside the summary's transaction (it opens an issue).
+    for (const p of acting) {
+      const number = (
+        await addTask(deps, actor, projectId, { ...taskOf(p.kind, p.detail), source: 'signal' })
+      ).number;
+      await withOrganization(deps.pool, organizationId, async (client) => {
+        await client.query(
+          `UPDATE business_proposals SET status = 'task', task_number = $2, decided_at = now()
+           WHERE id = $1`,
+          [p.id, number],
+        );
+        await record(client, {
+          organizationId,
+          projectId,
+          action: 'loop.acted',
+          actorPerson: actor.personId,
+          channel: 'system',
+          detail: { loop: loopOfWeekly(p.kind)?.id ?? p.kind, task: number },
+        });
+      });
+    }
   }
   return written;
 }
@@ -340,7 +372,7 @@ export function businessRoutes(deps: BusinessDeps): Hono<AppEnv> {
           }),
         );
       })
-      .post('/business/proposals/:id/:gesture{task|dismiss}', async (c) => {
+      .post('/business/proposals/:id/:gesture{task|dismiss|always}', async (c) => {
         const actor = c.var.actor;
         personOnly(actor);
         uuid(c.req.param('id'), 'business.not_found');
@@ -357,7 +389,7 @@ export function businessRoutes(deps: BusinessDeps): Hono<AppEnv> {
         );
         if (!p) throw new AppError('business.not_found', 404, 'No such proposal waiting.');
         let number: number | null = null;
-        if (c.req.param('gesture') === 'task') {
+        if (c.req.param('gesture') !== 'dismiss') {
           const t = taskOf(p.kind, p.detail);
           number = (await addTask(deps, actor, p.projectId, { ...t, source: 'person' })).number;
         }
@@ -376,6 +408,10 @@ export function businessRoutes(deps: BusinessDeps): Hono<AppEnv> {
             detail: { kind: p.kind, ...(number === null ? {} : { task: number }) },
           });
         });
+        // 120: « Toujours faire ça »: the proposal's loop acts in a window from now on.
+        const loop = loopOfWeekly(p.kind);
+        if (c.req.param('gesture') === 'always' && loop)
+          await setLoop(deps, actor, loop.id, { level: 'act_window', threshold: null });
         return number === null ? c.body(null, 204) : c.json({ number }, 201);
       })
       // A note accepted joins the project's instructions: the next task reads it.

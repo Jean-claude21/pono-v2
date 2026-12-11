@@ -1,0 +1,18 @@
+name:
+  fr: 'Tout me proposer'
+  en: 'Propose everything'
+description:
+  fr: 'Rien ne part sans toi : chaque boucle te propose son action dans À décider.'
+  en: 'Nothing leaves without you: every loop proposes its action in À décider.'
+loops:
+  site_down: propose
+  deploy_failed: propose
+  dependency: propose
+  visits_drop: propose
+  error: propose
+  ci_failed: propose
+  post_release: propose
+  no_sales: propose
+  sales_drop: propose
+  sales_up: propose
+  visits_week: propose

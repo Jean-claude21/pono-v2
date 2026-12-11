@@ -1,0 +1,14 @@
+name:
+  fr: 'Réparer la nuit'
+  en: 'Fix it overnight'
+description:
+  fr: 'Ce qui casse la production devient une tâche, faite au prochain créneau de travail ; tu valides au réveil.'
+  en: 'What breaks production becomes a task, done in the next work window; you review in the morning.'
+loops:
+  site_down: act_window
+  deploy_failed: act_window
+  ci_failed: act_window
+  error:
+    level: act_window
+    threshold: 3
+  post_release: propose

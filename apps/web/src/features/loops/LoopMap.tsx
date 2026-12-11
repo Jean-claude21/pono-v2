@@ -6,10 +6,11 @@ import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { Segments } from '@/ui/kit';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
-type Source = 'hosting' | 'code_host' | 'analytics' | 'errors';
+type Source = 'hosting' | 'code_host' | 'analytics' | 'errors' | 'sales';
 type Tone = 'healthy' | 'active' | 'warning' | 'failing' | 'idle';
 
 interface Run {
@@ -25,7 +26,7 @@ interface Run {
 export interface LoopView {
   id: string;
   source: Source;
-  trigger: 'hourly' | 'daily' | 'webhook';
+  trigger: 'hourly' | 'daily' | 'webhook' | 'weekly';
   level: Level;
   threshold: { value: number; unit: 'percent' | 'count'; min: number; max: number } | null;
   action: 'task' | 'rollback';
@@ -44,6 +45,10 @@ const NAME: Record<string, () => string> = {
   error: m.loop_name_error,
   ci_failed: m.loop_name_ci_failed,
   post_release: m.loop_name_post_release,
+  no_sales: m.loop_name_no_sales,
+  sales_drop: m.loop_name_sales_drop,
+  sales_up: m.loop_name_sales_up,
+  visits_week: m.loop_name_visits_week,
 };
 
 /** What the source says, for « Quand <tool> dit que … ». */
@@ -55,6 +60,10 @@ const SAYS: Record<string, (n: string) => string> = {
   error: (n) => m.loopmap_says_error({ n }),
   ci_failed: () => m.loopmap_says_ci_failed(),
   post_release: () => m.loopmap_says_post_release(),
+  no_sales: () => m.loopmap_says_no_sales(),
+  sales_drop: () => m.loopmap_says_sales_drop(),
+  sales_up: () => m.loopmap_says_sales_up(),
+  visits_week: () => m.loopmap_says_visits_week(),
 };
 
 const TEST: Record<string, () => string> = {
@@ -65,6 +74,10 @@ const TEST: Record<string, () => string> = {
   error: m.loopmap_test_error,
   ci_failed: m.loopmap_test_ci_failed,
   post_release: m.loopmap_test_post_release,
+  no_sales: m.loopmap_test_no_sales,
+  sales_drop: m.loopmap_test_sales_drop,
+  sales_up: m.loopmap_test_sales_up,
+  visits_week: m.loopmap_test_visits_week,
 };
 
 const SOURCE: Record<Source, () => string> = {
@@ -72,6 +85,7 @@ const SOURCE: Record<Source, () => string> = {
   code_host: m.loopmap_source_code_host,
   analytics: m.loopmap_source_analytics,
   errors: m.loopmap_source_errors,
+  sales: m.loopmap_source_sales,
 };
 
 const SOURCE_ICON: Record<Source, IconName> = {
@@ -79,12 +93,14 @@ const SOURCE_ICON: Record<Source, IconName> = {
   code_host: 'code',
   analytics: 'chart',
   errors: 'alert',
+  sales: 'plug',
 };
 
 const RHYTHM: Record<LoopView['trigger'], () => string> = {
   hourly: m.loopmap_rhythm_hourly,
   daily: m.loopmap_rhythm_daily,
   webhook: m.loopmap_rhythm_webhook,
+  weekly: m.loopmap_rhythm_weekly,
 };
 
 const LEVEL: Record<Level, () => string> = {
@@ -107,7 +123,7 @@ const THEN_ROLLBACK: Record<Level, () => string> = {
   act_alone: m.loop_then_act_alone_rollback,
 };
 
-const SOURCES: Source[] = ['hosting', 'code_host', 'analytics', 'errors'];
+const SOURCES: Source[] = ['hosting', 'code_host', 'errors', 'analytics', 'sales'];
 const BW = 196;
 const BH = 66;
 const X = { source: 10, loop: 330, all: 650 };
@@ -267,129 +283,267 @@ export function LoopMap() {
     setOpen(open === id || !ok.loops.some((l) => l.id === id) ? null : id);
 
   return (
-    <section className="plan loopmap" aria-label={m.nav_loops()}>
-      <div className="plan-status">
-        <div className="plan-live">
-          {m.loopmap_status({
-            n: ok.loops.length,
-            watching,
-            waiting: waiting.length,
-          })}
-        </div>
-        <div className="seg" role="group" aria-label={m.plan_view()}>
-          <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>
-            {m.loopmap_view_map()}
-          </button>
-          <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
-            {m.plan_view_list()}
-          </button>
-        </div>
-        {waiting[0] && (
-          <div className="plan-next tone-warning">
-            <span>
-              {m.loopmap_next({
-                source: SOURCE[waiting[0].source](),
-                loop: NAME[waiting[0].id]?.() ?? waiting[0].id,
-              })}
-            </span>
-            <a className="btn btn-primary btn-sm" href="/connections">
-              {m.loopmap_link_source()}
-            </a>
+    <>
+      <section className="plan loopmap" aria-label={m.nav_loops()}>
+        <div className="plan-status">
+          <div className="plan-live">
+            {m.loopmap_status({
+              n: ok.loops.length,
+              watching,
+              waiting: waiting.length,
+            })}
           </div>
-        )}
-      </div>
-      <div className={`plan-work${selected ? ' with-sheet wide-sheet' : ''}`}>
-        {view === 'map' && (
-          <div className="plan-surface" ref={surface} style={{ height: map.height * scale + 70 }}>
-            <div className="loopmap-cols" aria-hidden="true" style={{ fontSize: 11 }}>
-              <span style={{ left: 12 + X.source * scale }}>{m.loopmap_col_sources()}</span>
-              <span style={{ left: 12 + X.loop * scale }}>{m.loopmap_col_loops()}</span>
-              <span style={{ left: 12 + X.all * scale }}>{m.loopmap_col_projects()}</span>
-            </div>
-            <div
-              className="plan-canvas"
-              style={{
-                width: map.width,
-                height: map.height,
-                transform: `scale(${scale})`,
-                marginTop: 22,
-              }}
-            >
-              <svg className="plan-links" width={map.width} height={map.height} aria-hidden="true">
-                {map.links.map((l) => {
-                  const a = by[l.from];
-                  const b = by[l.to];
-                  if (!a || !b) return null;
-                  const [x1, y1] = [a.x + BW, a.y + BH / 2];
-                  const [x2, y2] = [b.x, b.y + BH / 2];
-                  return (
-                    <g key={`${l.from}-${l.to}`} className={`plan-link ${l.kind}`}>
-                      <path
-                        d={`M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`}
-                      />
-                      <rect className="plan-port" x={x1 - 3.5} y={y1 - 3.5} width={7} height={7} />
-                      <rect className="plan-port" x={x2 - 3.5} y={y2 - 3.5} width={7} height={7} />
-                      {l.text && (
-                        <text x={x2 - 46} y={y2 - 8} textAnchor="middle">
-                          {l.text}
-                        </text>
-                      )}
-                    </g>
-                  );
+          <div className="seg" role="group" aria-label={m.plan_view()}>
+            <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>
+              {m.loopmap_view_map()}
+            </button>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+              {m.plan_view_list()}
+            </button>
+          </div>
+          {waiting[0] && (
+            <div className="plan-next tone-warning">
+              <span>
+                {m.loopmap_next({
+                  source: SOURCE[waiting[0].source](),
+                  loop: NAME[waiting[0].id]?.() ?? waiting[0].id,
                 })}
-              </svg>
-              {map.blocks.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  className={`plan-block${b.ghost ? ' ghost' : ''}${open === b.id ? ' sel' : ''}`}
-                  style={{ left: b.x, top: b.y, width: BW, height: BH }}
-                  aria-pressed={open === b.id}
-                  onClick={() => pick(b.id)}
-                >
-                  <BlockFace block={b} />
-                </button>
-              ))}
+              </span>
+              <a className="btn btn-primary btn-sm" href="/connections">
+                {m.loopmap_link_source()}
+              </a>
             </div>
-            <div className="plan-legend" aria-hidden="true">
-              <span className="go">{m.plan_legend_linked()}</span>
-              <span className="hot">{m.loopmap_legend_hot()}</span>
-              <span className="off">{m.plan_legend_off()}</span>
-            </div>
-          </div>
-        )}
-        <ol
-          className={`plan-stack${view === 'list' ? ' shown' : ''}`}
-          aria-label={m.plan_view_list()}
-        >
-          {ok.loops.map((l) => {
-            const b = by[l.id]!;
-            return (
-              <li key={l.id}>
-                <button
-                  type="button"
-                  className={`plan-block${b.ghost ? ' ghost' : ''}${open === l.id ? ' sel' : ''}`}
-                  aria-pressed={open === l.id}
-                  onClick={() => pick(l.id)}
+          )}
+        </div>
+        <div className={`plan-work${selected ? ' with-sheet wide-sheet' : ''}`}>
+          {view === 'map' && (
+            <div className="plan-surface" ref={surface} style={{ height: map.height * scale + 70 }}>
+              <div className="loopmap-cols" aria-hidden="true" style={{ fontSize: 11 }}>
+                <span style={{ left: 12 + X.source * scale }}>{m.loopmap_col_sources()}</span>
+                <span style={{ left: 12 + X.loop * scale }}>{m.loopmap_col_loops()}</span>
+                <span style={{ left: 12 + X.all * scale }}>{m.loopmap_col_projects()}</span>
+              </div>
+              <div
+                className="plan-canvas"
+                style={{
+                  width: map.width,
+                  height: map.height,
+                  transform: `scale(${scale})`,
+                  marginTop: 22,
+                }}
+              >
+                <svg
+                  className="plan-links"
+                  width={map.width}
+                  height={map.height}
+                  aria-hidden="true"
                 >
-                  <BlockFace block={b} />
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        {selected && (
-          <LoopSheet
-            loop={selected}
-            projects={ok.projects}
-            onClose={() => setOpen(null)}
-            onChange={data.reload}
-          />
-        )}
+                  {map.links.map((l) => {
+                    const a = by[l.from];
+                    const b = by[l.to];
+                    if (!a || !b) return null;
+                    const [x1, y1] = [a.x + BW, a.y + BH / 2];
+                    const [x2, y2] = [b.x, b.y + BH / 2];
+                    return (
+                      <g key={`${l.from}-${l.to}`} className={`plan-link ${l.kind}`}>
+                        <path
+                          d={`M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`}
+                        />
+                        <rect
+                          className="plan-port"
+                          x={x1 - 3.5}
+                          y={y1 - 3.5}
+                          width={7}
+                          height={7}
+                        />
+                        <rect
+                          className="plan-port"
+                          x={x2 - 3.5}
+                          y={y2 - 3.5}
+                          width={7}
+                          height={7}
+                        />
+                        {l.text && (
+                          <text x={x2 - 46} y={y2 - 8} textAnchor="middle">
+                            {l.text}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+                {map.blocks.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`plan-block${b.ghost ? ' ghost' : ''}${open === b.id ? ' sel' : ''}`}
+                    style={{ left: b.x, top: b.y, width: BW, height: BH }}
+                    aria-pressed={open === b.id}
+                    onClick={() => pick(b.id)}
+                  >
+                    <BlockFace block={b} />
+                  </button>
+                ))}
+              </div>
+              <div className="plan-legend" aria-hidden="true">
+                <span className="go">{m.plan_legend_linked()}</span>
+                <span className="hot">{m.loopmap_legend_hot()}</span>
+                <span className="off">{m.plan_legend_off()}</span>
+              </div>
+            </div>
+          )}
+          <ol
+            className={`plan-stack${view === 'list' ? ' shown' : ''}`}
+            aria-label={m.plan_view_list()}
+          >
+            {ok.loops.map((l) => {
+              const b = by[l.id]!;
+              return (
+                <li key={l.id}>
+                  <button
+                    type="button"
+                    className={`plan-block${b.ghost ? ' ghost' : ''}${open === l.id ? ' sel' : ''}`}
+                    aria-pressed={open === l.id}
+                    onClick={() => pick(l.id)}
+                  >
+                    <BlockFace block={b} />
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          {selected && (
+            <LoopSheet
+              loop={selected}
+              projects={ok.projects}
+              onClose={() => setOpen(null)}
+              onChange={data.reload}
+            />
+          )}
+        </div>
+        <p className="loopmap-limits small mute">
+          {m.loopmap_limits({ minutes: ok.rhythm.floorMinutes })}
+        </p>
+      </section>
+      <LoopTemplates loops={ok.loops} onApplied={data.reload} />
+    </>
+  );
+}
+
+interface Template {
+  id: string;
+  name: { fr: string; en: string };
+  description: { fr: string; en: string };
+  loops: Record<string, { level: Level; threshold: number | null }>;
+}
+
+/**
+ * Loop templates (120): files that set several loops at once. Each says what it would change on
+ * this account before it is applied; the account's own settings export as the same kind of file.
+ */
+function LoopTemplates({
+  loops,
+  onApplied,
+}: Readonly<{ loops: LoopView[]; onApplied: () => void }>) {
+  const data = useApi<{ templates: Template[] }>('/v1/loops/templates');
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [asked] = useState(() =>
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('template'),
+  );
+  const locale = getLocale() === 'en' ? 'en' : 'fr';
+  useEffect(() => {
+    if (asked && data.result?.ok)
+      document.getElementById(`template-${asked}`)?.scrollIntoView({ block: 'center' });
+  }, [asked, data.result?.ok]);
+  const done = (r: Awaited<ReturnType<typeof api<{ applied: number }>>>) => {
+    setBusy(false);
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(m.looptpl_applied({ n: r.data.applied }));
+    onApplied();
+  };
+  const apply = async (id: string) => {
+    setBusy(true);
+    done(await api<{ applied: number }>(`/v1/loops/templates/${id}/apply`, { method: 'POST' }));
+  };
+  const fromFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    done(
+      await api<{ applied: number }>('/v1/loops/import', {
+        method: 'POST',
+        body: { text: await file.text() },
+      }),
+    );
+  };
+  if (!data.result?.ok) return null;
+  const now = new Map(loops.map((l) => [l.id, l]));
+  return (
+    <section className="card loop-templates" aria-labelledby="loop-templates-title">
+      <div className="spread">
+        <h2 id="loop-templates-title" className="card-title-text">
+          {m.looptpl_title()}
+        </h2>
+        <div className="row">
+          <a className="btn btn-ghost btn-sm" href="/v1/loops/export" download="pono-loops.yaml">
+            {m.looptpl_export()}
+          </a>
+          <label className="btn btn-ghost btn-sm">
+            {m.looptpl_import()}
+            <input
+              type="file"
+              accept=".yaml,.yml,text/yaml"
+              hidden
+              onChange={(e) => void fromFile(e.target.files?.[0])}
+            />
+          </label>
+        </div>
       </div>
-      <p className="loopmap-limits small mute">
-        {m.loopmap_limits({ minutes: ok.rhythm.floorMinutes })}
-      </p>
+      <p className="small soft mt-sm">{m.looptpl_lead()}</p>
+      <ul className="loop-template-list">
+        {data.result.data.templates.map((t) => {
+          const changes = Object.entries(t.loops).filter(([id, s]) => {
+            const c = now.get(id);
+            return (
+              c &&
+              (c.level !== s.level || (s.threshold !== null && s.threshold !== c.threshold?.value))
+            );
+          });
+          return (
+            <li key={t.id} id={`template-${t.id}`} className={asked === t.id ? 'asked' : ''}>
+              <div className="spread">
+                <strong>{t.name[locale]}</strong>
+                {asked === t.id && <span className="tag tag-warn">{m.looptpl_asked()}</span>}
+              </div>
+              <p className="small soft">{t.description[locale]}</p>
+              {changes.length ? (
+                <ul className="loop-template-changes tiny">
+                  {changes.map(([id, s]) => (
+                    <li key={id}>
+                      <b>{NAME[id]?.() ?? id}</b> {LEVEL[now.get(id)!.level]()} → {LEVEL[s.level]()}
+                      {s.threshold !== null && ` (${s.threshold})`}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="tiny mute">{m.looptpl_same()}</p>
+              )}
+              <div>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${asked === t.id ? 'btn-primary' : 'btn-ghost'}`}
+                  disabled={busy || changes.length === 0}
+                  onClick={() => void apply(t.id)}
+                >
+                  {m.looptpl_apply()}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -553,7 +707,8 @@ function LoopSheet({
               <li key={h.at + h.title}>
                 <span className="mono tiny">{when(h.at)}</span>
                 <span>
-                  {h.project && <b>{h.project}</b>} {h.title}
+                  {h.project && <b>{h.project}</b>}{' '}
+                  {loop.trigger === 'weekly' ? (SAYS[loop.id]?.('') ?? h.title) : h.title}
                   {h.occurrences > 1 && ` · ${m.loopmap_times({ n: h.occurrences })}`}
                 </span>
                 <span className={`tag ${h.resolved ? 'tag-good' : 'tag-warn'}`}>

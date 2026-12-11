@@ -1,0 +1,11 @@
+# A loop template: a file you can share. Applying it sets these loops' levels on your account.
+name:
+  fr: 'Ventes à zéro'
+  en: 'Zero sales'
+description:
+  fr: "Une semaine avec des visites et aucune vente devient une tâche tout de suite ; une baisse des ventes t'est proposée."
+  en: 'A week with visits and no sale becomes a task at once; a drop in sales is proposed to you.'
+loops:
+  no_sales: act_window
+  sales_drop: propose
+  sales_up: propose

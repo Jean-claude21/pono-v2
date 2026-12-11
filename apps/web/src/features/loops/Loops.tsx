@@ -26,6 +26,10 @@ const WHEN: Record<string, (n: string) => string> = {
   error: (n) => m.loop_when_error({ n }),
   ci_failed: () => m.loop_when_ci_failed(),
   post_release: () => m.loop_when_post_release(),
+  no_sales: () => m.loop_when_no_sales(),
+  sales_drop: () => m.loop_when_sales_drop(),
+  sales_up: () => m.loop_when_sales_up(),
+  visits_week: () => m.loop_when_visits_week(),
 };
 
 const THEN: Record<Level, () => string> = {
