@@ -2187,3 +2187,17 @@ dans la console et dans le chat.
 - **Lecture à la demande, écriture par PR** : Pono lit ces fichiers quand on ouvre la page ou que
   l'agent reprend le projet, jamais sur minuterie ; chaque changement est vérifié puis proposé en PR,
   jamais écrit sur la branche de production.
+
+## D-120 — Une forme d'app, un starter pour chaque template (116)
+
+**Tranché le 2026-12-11.** Suite de D-119.
+
+- **Un seul skill dit la forme** : `app-shape`. `pono-stack` et `feature-architecture` deviennent des
+  renvois, gardés pour les dépôts qui les citent déjà.
+- **La forme est indépendante de la stack** ; ses noms suivent les conventions de la stack.
+- **Chaque template a un code de départ** : les quinze sans starter partent de
+  `kete-africa/pono-starter-base`.
+- **La forme se vérifie dans le dépôt** (`scripts/check-shape.mjs`, CI `pnpm check`), pas par Pono à
+  distance : rien ne tourne en tâche de fond.
+- **Pono dit ce qu'il fait selon la stack**, sans annoncer ce qui n'existe pas encore (fonctionnalités
+  prêtes : 125+).
