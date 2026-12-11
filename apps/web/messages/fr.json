@@ -2403,5 +2403,21 @@
   "files_stack_does_shape": "Ce code de départ vérifie la forme à chaque pull request (scripts/check-shape.mjs dans la CI) ; le script est aussi fourni avec le skill app-shape.",
   "files_stack_does_skills": "Les skills de cette stack guident les agents : base de données, paiement, e-mails, interface.",
   "files_stack_does_common": "Sur toute stack : la fiche, le plan, les tickets, les règles de mise en ligne et le serveur de développement.",
-  "files_stack_not_other": "Hors de la stack de Pono : pas de code de départ, et la forme n’est pas vérifiée d’office ; le skill app-shape la décrit."
+  "files_stack_not_other": "Hors de la stack de Pono : pas de code de départ, et la forme n’est pas vérifiée d’office ; le skill app-shape la décrit.",
+  "files_tab_design": "Le design",
+  "world_title": "Univers visuels",
+  "world_lead": "Le même code, trois univers : chaque image est une vraie capture du starter. Changer d’univers propose une pull request qui modifie une seule ligne (src/design/world.css).",
+  "world_none": "Ce projet n’a pas de fichier src/design/world.css : les univers de Pono s’appliquent aux projets partis d’un starter Pono. DESIGN.md reste utile sur toute stack.",
+  "world_current": "Univers actuel",
+  "world_choose": "Choisir cet univers",
+  "world_preview_alt": "Le starter dans l’univers {world}",
+  "world_classique": "Classique",
+  "world_classique_idea": "Sobre et lisible : fond clair, une couleur d’accent, angles doux.",
+  "world_nuancier": "Nuancier",
+  "world_nuancier_idea": "Chaque produit est une carte d’échantillon : sa couleur, sa référence, son prix.",
+  "world_vitrine": "Vitrine",
+  "world_vitrine_idea": "Une devanture : le nom en lettres dorées sur bandeau vert, les prix sur étiquette.",
+  "error_design_no_world": "Ce projet n’a pas de src/design/world.css : son code ne porte pas les univers de Pono.",
+  "error_design_same_world": "Cet univers est déjà celui du projet.",
+  "action_design_proposed": "Univers visuel proposé"
 }

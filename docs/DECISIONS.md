@@ -2201,3 +2201,18 @@ dans la console et dans le chat.
   distance : rien ne tourne en tâche de fond.
 - **Pono dit ce qu'il fait selon la stack**, sans annoncer ce qui n'existe pas encore (fonctionnalités
   prêtes : 125+).
+
+## D-121 — Le kit de design des projets (117)
+
+**Tranché le 2026-12-11.**
+
+- **Les règles visuelles vivent dans le dépôt** (`DESIGN.md`), pas dans un skill ni dans Pono : tout
+  agent les lit.
+- **Un univers = un fichier**, choisi par une ligne (`src/design/world.css`). Changer d'univers ne
+  touche pas au code des pages ; Pono le propose en PR.
+- **Trois univers maison communs aux starters** : `classique` (le look d'avant, gardé et par défaut),
+  `nuancier`, `vitrine`. Aucun thème tiers copié.
+- **Jetons aux noms communs** (`--background`, `--surface`, `--text`, `--text-muted`, `--line`,
+  `--accent`, `--accent-text`), ceux que tous les assistants connaissent.
+- **La lisibilité se vérifie en CI** dans le dépôt (`check-design.mjs`, 4,5:1), pas à distance.
+- Pas de choix d'univers imposé à l'avance : la personne choisit au lancement ou plus tard.

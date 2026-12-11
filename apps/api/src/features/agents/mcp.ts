@@ -46,6 +46,7 @@ import {
   installSkills as writeSkills,
   manifestView,
   projectFiles,
+  WORLDS,
   proposeSkills,
 } from '../manifest/index.js';
 import { importProject, putOnline, refreshProject } from '../projects/application.js';
@@ -454,6 +455,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         const plan = fileOf('plan');
         const brief = fileOf('brief');
         const agents = fileOf('agents');
+        const design = fileOf('design');
         const active = manifest.skills.filter((s) => s.active);
         const known = (await catalog()).skills;
         return {
@@ -474,8 +476,13 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             plan: plan?.plan ?? null,
             planProblems: plan?.problems ?? [],
             agents: agents?.exists ? agents.content : null,
+            design: design?.exists ? design.content : null,
+            world: design?.design?.world ?? null,
           },
           next: [
+            files && design && !design.exists
+              ? 'There is no DESIGN.md: before changing how a page looks, propose one in a pull request (token names, rules, tests); read it before every visual change once it exists.'
+              : null,
             files && !plan?.exists
               ? 'There is no .pono/plan.yaml yet: once the person agrees on the next steps, propose one (phases, tasks with criteria) in a pull request.'
               : null,
@@ -1797,6 +1804,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           ),
         private: z.boolean().default(true),
         sleepServerId: z.string().optional(),
+        world: z
+          .enum(WORLDS)
+          .optional()
+          .describe(
+            'The visual world of the app: classique (sober, the default), nuancier (each product a colour swatch card), vitrine (a painted shop front, gold on bottle green). Ask the person only when they care about the look; it changes later in one pull request.',
+          ),
       },
       annotations: act,
     },
@@ -1809,6 +1822,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           private: input.private,
           ...(input.brief ? { brief: input.brief } : {}),
           ...(input.sleepServerId ? { sleepServerId: input.sleepServerId } : {}),
+          ...(input.world ? { world: input.world } : {}),
         }),
       ),
   );

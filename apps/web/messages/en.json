@@ -2403,5 +2403,21 @@
   "files_stack_does_shape": "That starter code checks the shape on every pull request (scripts/check-shape.mjs in the CI); the script also ships with the app-shape skill.",
   "files_stack_does_skills": "This stack’s skills guide the agents: database, payments, e-mails, interface.",
   "files_stack_does_common": "On any stack: the brief, the plan, the tickets, the release rules and the development server.",
-  "files_stack_not_other": "Off Pono’s stack: no starter code, and the shape is not checked by default; the app-shape skill describes it."
+  "files_stack_not_other": "Off Pono’s stack: no starter code, and the shape is not checked by default; the app-shape skill describes it.",
+  "files_tab_design": "The design",
+  "world_title": "Visual worlds",
+  "world_lead": "The same code, three worlds: each image is a real capture of the starter. Changing the world proposes a pull request that changes one line (src/design/world.css).",
+  "world_none": "This project has no src/design/world.css file: Pono’s worlds apply to projects started from a Pono starter. DESIGN.md stays useful on any stack.",
+  "world_current": "Current world",
+  "world_choose": "Choose this world",
+  "world_preview_alt": "The starter in the {world} world",
+  "world_classique": "Classic",
+  "world_classique_idea": "Sober and readable: light ground, one accent colour, soft corners.",
+  "world_nuancier": "Swatch book",
+  "world_nuancier_idea": "Each product is a swatch card: its colour, its reference, its price.",
+  "world_vitrine": "Shop front",
+  "world_vitrine_idea": "A painted shop front: the name in gold on bottle green, prices on tags.",
+  "error_design_no_world": "This project has no src/design/world.css: its code does not carry Pono’s worlds.",
+  "error_design_same_world": "This world is already the project’s.",
+  "action_design_proposed": "Visual world proposed"
 }

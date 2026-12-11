@@ -25,6 +25,16 @@ import {
 
 export * from './domain.js';
 export * from './files.js';
+export * from './design.js';
+import {
+  DESIGN_PATH,
+  WORLDS,
+  WORLD_PATH,
+  previewsOf,
+  readWorld,
+  starterDesign,
+  writeWorld,
+} from './design.js';
 import {
   AGENTS_PATH,
   BRIEF_PATH,
@@ -418,7 +428,7 @@ const skillChange = z.object({
 /** One file of the project, as Pono reads it (115). */
 export interface ProjectFile {
   path: string;
-  kind: 'manifest' | 'plan' | 'brief' | 'agents';
+  kind: 'manifest' | 'plan' | 'brief' | 'agents' | 'design';
   exists: boolean;
   content: string | null;
   problems: { path: string; message: string }[];
@@ -426,6 +436,11 @@ export interface ProjectFile {
   manifest?: ManifestLine[] | null;
   plan?: Plan | null;
   brief?: { title: string | null; sections: Section[] } | null;
+  /**
+   * The design kit (117): the world `src/design/world.css` picks (null when the project has no
+   * such file, so no world can be switched), the worlds offered and the previews to show them.
+   */
+  design?: { world: string | null; worlds: readonly string[]; previews: string | null } | null;
   /** The content Pono proposes when the file is missing. */
   starter: string | null;
   /** The code host did not answer: Pono cannot tell whether the file is there. */
@@ -437,10 +452,11 @@ const FILES: [ProjectFile['kind'], string][] = [
   ['plan', PLAN_PATH],
   ['brief', BRIEF_PATH],
   ['agents', AGENTS_PATH],
+  ['design', DESIGN_PATH],
 ];
 
 /**
- * The four files of the project, read from the production branch when asked (115): never on a
+ * The files of the project (115, 117), read from the production branch when asked (115): never on a
  * timer, so the database sleeps. Each comes with what it says, its problems, or a first version.
  */
 export async function projectFiles(
@@ -491,6 +507,21 @@ export async function projectFiles(
           starter: content === null ? writePlan(starterPlan()) : null,
         };
       }
+      if (kind === 'design') {
+        const css = await read(WORLD_PATH).catch(() => null);
+        // A project adopted from a starter has no template row, but its pono.yaml names one.
+        const template = row.template ?? row.manifest?.template ?? null;
+        const starter = catalog.templates.find((t) => t.id === template)?.starter;
+        return {
+          ...base,
+          design: {
+            world: css === null ? null : readWorld(css),
+            worlds: WORLDS,
+            previews: previewsOf(starter),
+          },
+          starter: content === null ? starterDesign(row.name) : null,
+        };
+      }
       if (kind === 'brief')
         return {
           ...base,
@@ -507,7 +538,7 @@ export async function projectFiles(
 }
 
 const fileChange = z.strictObject({
-  path: z.enum([MANIFEST_PATH, PLAN_PATH, BRIEF_PATH, AGENTS_PATH]),
+  path: z.enum([MANIFEST_PATH, PLAN_PATH, BRIEF_PATH, AGENTS_PATH, DESIGN_PATH]),
   content: z.string().min(1).max(60_000),
 });
 
@@ -564,6 +595,49 @@ export async function proposeFile(
   return proposal;
 }
 
+const worldChange = z.strictObject({ world: z.enum(WORLDS) });
+
+/**
+ * Another visual world for the project (117), proposed in a pull request that changes the one line
+ * of `src/design/world.css`. Refused when the project has no such file: its code does not carry
+ * Pono's worlds, and writing one would change nothing on screen.
+ */
+export async function proposeWorld(
+  deps: ManifestDeps,
+  actor: Actor,
+  projectId: string,
+  input: z.infer<typeof worldChange>,
+): Promise<{ url: string; number: number }> {
+  const row = await withOrganization(deps.pool, actor.organizationId, (c) => project(c, projectId));
+  const { host, credential } = await codeHost(deps, actor.organizationId);
+  const css = await host.fileAt(credential, row.repository, WORLD_PATH, row.default_branch);
+  if (css === null)
+    throw new AppError('design.no_world', 409, 'This project has no src/design/world.css.');
+  if (readWorld(css) === input.world)
+    throw new AppError('design.same_world', 409, 'This world is already the one in use.');
+  const proposal = await host.proposeFiles(credential, row.repository, {
+    base: row.default_branch,
+    branch: `pono/world-${input.world}`,
+    title: `Use the ${input.world} world`,
+    body: [
+      `The visual world \`${input.world}\`, proposed from Pono by ${actor.login}.`,
+      'Only `src/design/world.css` changes: the pages keep their code. Look at the preview before merging.',
+    ].join('\n'),
+    files: { [WORLD_PATH]: writeWorld(input.world) },
+  });
+  await withOrganization(deps.pool, actor.organizationId, (c) =>
+    record(c, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'design.proposed',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { world: input.world, number: proposal.number },
+    }),
+  );
+  return proposal;
+}
+
 export function manifestRoutes(deps: ManifestDeps): Hono<AppEnv> {
   return new Hono<AppEnv>()
     .get('/projects/:id/manifest', async (c) =>
@@ -580,6 +654,11 @@ export function manifestRoutes(deps: ManifestDeps): Hono<AppEnv> {
       if (!body.success)
         throw new AppError('request.invalid', 400, 'Expected a path and a content.');
       return c.json(await proposeFile(deps, c.var.actor, idOf(c.req.param('id')), body.data), 201);
+    })
+    .post('/projects/:id/design', async (c) => {
+      const body = worldChange.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected a known world.');
+      return c.json(await proposeWorld(deps, c.var.actor, idOf(c.req.param('id')), body.data), 201);
     })
     .put('/projects/:id/skills', async (c) => {
       const body = skillChange.safeParse(await c.req.json().catch(() => null));
