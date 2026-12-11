@@ -294,3 +294,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 117  | Kit de design : DESIGN.md, trois univers, choix par PR, contrastes en CI   | fait (D-121) |
 | 117b | Direction par projet : DESIGN.md au format Google, lint officiel, skill    | fait (D-122) |
 | 118  | Sources de skills : annuaire skills.sh, lecture avant import, suggestions  | fait (D-123) |
+| 119  | Carte des boucles : phrase, circuit allumé, 30 jours, rythme de lecture    | fait (D-124) |

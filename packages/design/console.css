@@ -2509,3 +2509,30 @@ select.rule-number { width: auto; text-align: left; }
 .skill-found .spread { flex-wrap: nowrap; }
 .skill-found .spread > div { min-width: 0; overflow-wrap: anywhere; }
 .skill-import .segmented { flex-wrap: wrap; }
+
+/* ── The loops map (119, the validated mockup): sources, loops, projects; one loop opened ── */
+.loopmap-cols { position: absolute; top: 10px; left: 0; right: 0; height: 16px; pointer-events: none; }
+.loopmap-cols span { position: absolute; font: 500 10.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
+.loopmap-limits { margin: 0; padding: 10px 16px; border-top: 1px solid var(--hairline); }
+.loop-sentence-grid { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 8px 12px; margin: 0; padding: 12px; border: 1px solid var(--hairline); background: var(--paper-2); color: var(--ink); }
+.loop-sentence-grid dt { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-mute); padding-top: 3px; }
+.loop-sentence-grid dd { margin: 0; min-width: 0; }
+.loop-sentence-grid em { font-style: normal; font-weight: 600; }
+.loop-h { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--ink); }
+.loop-circuit { list-style: none; margin: 0; padding: 0; display: grid; }
+.loop-circuit li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--hairline); background: var(--paper); position: relative; }
+.loop-circuit li + li { margin-top: 18px; }
+.loop-circuit li + li::before { content: ''; position: absolute; left: 18px; top: -19px; height: 18px; border-left: 1.5px dashed var(--hairline-strong); }
+.loop-circuit li.on { border-color: var(--accent); }
+.loop-circuit li.on + li::before, .loop-circuit li.on::before { border-left-color: var(--accent); }
+.loop-circuit-name { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; font-size: 13px; }
+.loop-circuit-name .plan-kind { margin-left: auto; }
+.loop-circuit-line { font-size: 12px; color: var(--ink-soft); padding-left: 16px; }
+.loop-history { list-style: none; margin: 0; padding: 0; display: grid; }
+.loop-history li { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--hairline); }
+.loop-history b { color: var(--ink); font-weight: 600; }
+.loop-sentence-grid dd > div:first-child { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 760px) {
+  .loop-sentence-grid { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .loop-sentence-grid dd + dt { margin-top: 8px; }
+}

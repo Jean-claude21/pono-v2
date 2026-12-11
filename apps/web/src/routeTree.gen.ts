@@ -22,6 +22,7 @@ import { Route as DecideRouteImport } from './routes/decide'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as JournalRouteImport } from './routes/journal'
+import { Route as LoopsRouteImport } from './routes/loops'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as PermissionsRouteImport } from './routes/permissions'
 import { Route as PlanningRouteImport } from './routes/planning'
@@ -100,6 +101,11 @@ const ImportRoute = ImportRouteImport.update({
 const JournalRoute = JournalRouteImport.update({
   id: '/journal',
   path: '/journal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoopsRoute = LoopsRouteImport.update({
+  id: '/loops',
+  path: '/loops',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewRoute = NewRouteImport.update({
@@ -188,6 +194,7 @@ export interface FileRoutesByFullPath {
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
   '/journal': typeof JournalRoute
+  '/loops': typeof LoopsRoute
   '/new': typeof NewRoute
   '/permissions': typeof PermissionsRoute
   '/planning': typeof PlanningRoute
@@ -217,6 +224,7 @@ export interface FileRoutesByTo {
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
   '/journal': typeof JournalRoute
+  '/loops': typeof LoopsRoute
   '/new': typeof NewRoute
   '/permissions': typeof PermissionsRoute
   '/planning': typeof PlanningRoute
@@ -247,6 +255,7 @@ export interface FileRoutesById {
   '/health': typeof HealthRoute
   '/import': typeof ImportRoute
   '/journal': typeof JournalRoute
+  '/loops': typeof LoopsRoute
   '/new': typeof NewRoute
   '/permissions': typeof PermissionsRoute
   '/planning': typeof PlanningRoute
@@ -278,6 +287,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/import'
     | '/journal'
+    | '/loops'
     | '/new'
     | '/permissions'
     | '/planning'
@@ -307,6 +317,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/import'
     | '/journal'
+    | '/loops'
     | '/new'
     | '/permissions'
     | '/planning'
@@ -336,6 +347,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/import'
     | '/journal'
+    | '/loops'
     | '/new'
     | '/permissions'
     | '/planning'
@@ -366,6 +378,7 @@ export interface RootRouteChildren {
   HealthRoute: typeof HealthRoute
   ImportRoute: typeof ImportRoute
   JournalRoute: typeof JournalRoute
+  LoopsRoute: typeof LoopsRoute
   NewRoute: typeof NewRoute
   PermissionsRoute: typeof PermissionsRoute
   PlanningRoute: typeof PlanningRoute
@@ -473,6 +486,13 @@ declare module '@tanstack/react-router' {
       path: '/journal'
       fullPath: '/journal'
       preLoaderRoute: typeof JournalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/loops': {
+      id: '/loops'
+      path: '/loops'
+      fullPath: '/loops'
+      preLoaderRoute: typeof LoopsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/new': {
@@ -590,6 +610,7 @@ const rootRouteChildren: RootRouteChildren = {
   HealthRoute: HealthRoute,
   ImportRoute: ImportRoute,
   JournalRoute: JournalRoute,
+  LoopsRoute: LoopsRoute,
   NewRoute: NewRoute,
   PermissionsRoute: PermissionsRoute,
   PlanningRoute: PlanningRoute,

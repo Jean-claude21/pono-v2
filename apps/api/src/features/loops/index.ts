@@ -262,7 +262,26 @@ export interface LoopView {
   reversible: boolean;
   /** Open signals of this loop now. */
   open: number;
+  /** 119: the person's tools it reads from (provider ids), none when its source is not linked. */
+  providers: string[];
+  /** 119: its last runs, newest first: what it saw, on which project, and what became of it. */
+  history: LoopRun[];
+  /** 119: the last 30 days replayed: how often it fired, on how many projects. */
+  month: { fired: number; projects: number };
 }
+
+export interface LoopRun {
+  at: string;
+  projectId: string | null;
+  project: string | null;
+  title: string;
+  occurrences: number;
+  resolved: boolean;
+  task: number | null;
+}
+
+/** How often Pono reads each source (119): never more than hourly; webhooks are read as they come. */
+export const READ_RHYTHM = { floorMinutes: 60, webhooksFirst: true } as const;
 
 export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopView[]> {
   return withOrganization(deps.pool, actor.organizationId, async (client) => {
@@ -271,6 +290,42 @@ export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopV
       'SELECT kind, count(*)::int AS n FROM signals WHERE resolved_at IS NULL GROUP BY kind',
     );
     const open = new Map(rows.map((r) => [r.kind, r.n]));
+    const linked = (
+      await client.query<{ kind: string; provider: string }>(
+        "SELECT DISTINCT kind, provider FROM connections WHERE status = 'active' ORDER BY provider",
+      )
+    ).rows;
+    // The last runs of every loop: at most eight a loop, read in one query.
+    const runs = (
+      await client.query<{
+        kind: SignalKind;
+        at: Date;
+        project_id: string | null;
+        name: string | null;
+        title: string;
+        occurrences: number;
+        resolved: boolean;
+        task: string | null;
+        n: number;
+      }>(
+        `SELECT * FROM (
+           SELECT s.kind, s.last_seen AS at, s.project_id, p.name, s.title, s.occurrences,
+                  s.resolved_at IS NOT NULL AS resolved, s.detail->>'task' AS task,
+                  row_number() OVER (PARTITION BY s.kind ORDER BY s.last_seen DESC)::int AS n
+           FROM signals s LEFT JOIN projects p ON p.id = s.project_id
+           WHERE s.kind = ANY($1)) x
+         WHERE n <= 8 ORDER BY at DESC`,
+        [LOOPS.flatMap((l) => l.kinds)],
+      )
+    ).rows;
+    const month = new Map(
+      (
+        await client.query<{ kind: SignalKind; fired: number; projects: number }>(
+          `SELECT kind, count(*)::int AS fired, count(DISTINCT project_id)::int AS projects
+           FROM signals WHERE first_seen > now() - interval '30 days' GROUP BY kind`,
+        )
+      ).rows.map((r) => [r.kind, r]),
+    );
     return LOOPS.map((l) => {
       const s = settings.get(l.id)!;
       return {
@@ -289,6 +344,26 @@ export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopV
           : null,
         reversible: l.reversible,
         open: l.kinds.reduce((n, k) => n + (open.get(k) ?? 0), 0),
+        providers: linked.filter((c) => c.kind === l.source).map((c) => c.provider),
+        history: runs
+          .filter((r) => l.kinds.includes(r.kind))
+          .slice(0, 8)
+          .map((r) => ({
+            at: r.at.toISOString(),
+            projectId: r.project_id,
+            project: r.name,
+            title: r.name ? bare(r.title, r.name) : r.title,
+            occurrences: r.occurrences,
+            resolved: r.resolved,
+            task: r.task === null ? null : Number(r.task),
+          })),
+        month: l.kinds.reduce(
+          (m, k) => ({
+            fired: m.fired + (month.get(k)?.fired ?? 0),
+            projects: Math.max(m.projects, month.get(k)?.projects ?? 0),
+          }),
+          { fired: 0, projects: 0 },
+        ),
       };
     });
   });
@@ -362,7 +437,20 @@ const levelInput = z.object({
 export function loopRoutes(deps: ProjectsDeps): Hono<AppEnv> {
   return (
     new Hono<AppEnv>()
-      .get('/loops', async (c) => c.json({ loops: await listLoops(deps, c.var.actor) }))
+      .get('/loops', async (c) => {
+        const projects = await withOrganization(
+          deps.pool,
+          c.var.actor.organizationId,
+          async (client) =>
+            (await client.query<{ n: number }>('SELECT count(*)::int AS n FROM projects')).rows[0]!
+              .n,
+        );
+        return c.json({
+          loops: await listLoops(deps, c.var.actor),
+          projects,
+          rhythm: READ_RHYTHM,
+        });
+      })
       .put('/loops/:id', async (c) => {
         const body = levelInput.safeParse(await c.req.json().catch(() => null));
         if (!body.success) throw new AppError('request.invalid', 400, 'Expected a level.');
