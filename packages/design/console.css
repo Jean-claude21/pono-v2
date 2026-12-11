@@ -2457,6 +2457,8 @@ select.rule-number { width: auto; text-align: left; }
 .files-tabs button[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 550; }
 .files-bar .seg { margin-bottom: 6px; }
 .tag-bad { color: var(--failing); border-color: color-mix(in oklab, var(--failing) 40%, var(--hairline)); }
+.tag-good { color: var(--healthy); border-color: color-mix(in oklab, var(--healthy) 40%, var(--hairline)); }
+.tag-warn { color: var(--warning); border-color: color-mix(in oklab, var(--warning) 40%, var(--hairline)); }
 .files-body { border: 1px solid var(--hairline); background: var(--paper); min-height: 160px; }
 .files-body > .prose-skill { padding: 16px 18px; }
 .files-lines { list-style: none; margin: 0; padding: 4px 0; }
@@ -2487,10 +2489,11 @@ select.rule-number { width: auto; text-align: left; }
 .files-stack ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 
 /* 117 — the visual worlds, a contact sheet of real captures */
-.files-worlds ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.files-worlds li { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--hairline); background: var(--paper); padding: 8px 8px 10px; }
-.files-worlds li[aria-current='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.files-worlds img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border: 1px solid var(--hairline); }
-.files-world-text { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
-.files-worlds li > .btn, .files-worlds li > .tag { align-self: flex-start; }
-@media (max-width: 760px) { .files-worlds ul { grid-template-columns: 1fr; } }
+/* 117b: the direction DESIGN.md writes, read by Pono: thesis, palette, fonts, the check. */
+.files-direction { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--hairline); background: var(--paper); padding: 14px 16px; }
+.files-direction-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.files-palette { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px 12px; }
+.files-palette li { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.files-swatch { display: block; height: 40px; border: 1px solid var(--hairline); }
+.files-direction .notice { margin-top: 0; }
+@media (max-width: 760px) { .files-palette { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .files-swatch { height: 28px; } .files-palette .figures { font-size: 10.5px; } }

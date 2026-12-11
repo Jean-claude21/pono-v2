@@ -292,3 +292,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 115  | Fichiers du projet : plan.yaml, fiche, AGENTS.md, règles qui durcissent    | fait (D-119) |
 | 116  | Forme d’une app : skill app-shape, starters dans la forme, starter de base | fait (D-120) |
 | 117  | Kit de design : DESIGN.md, trois univers, choix par PR, contrastes en CI   | fait (D-121) |
+| 117b | Direction par projet : DESIGN.md au format Google, lint officiel, skill    | fait (D-122) |

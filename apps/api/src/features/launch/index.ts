@@ -11,7 +11,18 @@ import { record } from '../journal/index.js';
 import { readManifest } from '../manifest/domain.js';
 import { writeManifest, type Manifest } from '../manifest/domain.js';
 import { AGENTS_PATH, PLAN_PATH, agentsFile, starterPlan, writePlan } from '../manifest/files.js';
-import { WORLDS, WORLD_PATH, previewsOf, writeWorld, type World } from '../manifest/design.js';
+import {
+  DESIGN_PATH,
+  STARTER_DESIGN_NAME,
+  WORLDS,
+  WORLD_PATH,
+  presetPath,
+  previewsOf,
+  readDesign,
+  withWorld,
+  writeWorld,
+  type World,
+} from '../manifest/design.js';
 
 /** The manifest just written, read back (it always reads: Pono wrote it). */
 function readManifestOk(text: string): Manifest | null {
@@ -49,6 +60,11 @@ export interface LaunchInput {
   brief?: string | undefined;
   /** The visual world of a Pono starter (117); the starter's own (`classique`) when left out. */
   world?: World | undefined;
+  /**
+   * The project's design direction (117b): a whole DESIGN.md in Google's format, written by the
+   * assistant from the brief (skill design-direction). Checked before anything is created.
+   */
+  design?: string | undefined;
 }
 
 export interface Launched {
@@ -79,6 +95,8 @@ export function nextSteps(input: {
   hasBrief: boolean;
   hasDemo: boolean;
   design: boolean;
+  /** A DESIGN.md was given at launch (117b): the direction is written, the pages follow it. */
+  hasDesign?: boolean;
   /** The template's skills (041): the steps name the one to read at the right moment. */
   skills?: string[];
 }): string[] {
@@ -89,6 +107,13 @@ export function nextSteps(input: {
       : [
           'No brief was given: ask the person, in their words, who the site is for, what it must do and its tone, then write PRODUCT.md with write_file.',
         ]),
+    ...(has('design-direction')
+      ? [
+          input.hasDesign
+            ? 'DESIGN.md is the design direction you gave: every page reads its tokens (var(--accent)…), never a colour or a font of its own. After a visible change, answer its three tests.'
+            : `Write the design direction before building pages: read the design-direction skill with get_skill, then replace DESIGN.md (still the starter's « ${STARTER_DESIGN_NAME} ») with the project's own, from PRODUCT.md, in a pull request; \`pnpm check\` checks it.`,
+        ]
+      : []),
     ...(input.design
       ? [
           'Read the impeccable skill with get_skill before any visible change (its references with get_skill and their path when it points to them): a visual world from the audience, real fonts, a palette, a layout specific to this subject.',
@@ -162,6 +187,17 @@ export async function launchProject(
   const catalog = await catalogFor(deps.pool, deps.catalog, actor.organizationId);
   const template = resolveTemplate(catalog.templates, input.template);
   if (!template) throw new AppError('template.not_found', 404, 'No such template.');
+  // 117b: a direction given at launch is checked before anything is created.
+  if (input.design?.trim()) {
+    const reading = readDesign(input.design);
+    if (reading.problems.length)
+      throw new AppError(
+        'design.invalid',
+        400,
+        'DESIGN.md does not pass the checks: fix the problems, then launch again.',
+        { problems: reading.problems },
+      );
+  }
 
   // A chat that gave up waiting calls again with the same name (091): the project it already
   // launched is answered, never a second repository nor « name taken ».
@@ -174,6 +210,7 @@ export async function launchProject(
         hasBrief: !!input.brief?.trim(),
         hasDemo: !!template.demo,
         design: template.skills.includes('impeccable'),
+        hasDesign: !!input.design?.trim(),
         skills: template.skills,
       }),
     };
@@ -220,6 +257,18 @@ export async function launchProject(
         .catch(() => null)
     : null;
   const starterDev = starterManifest?.ok ? starterManifest.manifest.dev : undefined;
+  // 117b: a world chosen without a direction brings its tokens into the starter's DESIGN.md.
+  const worldDesign =
+    input.world && !input.design?.trim() && previewsOf(template.starter)
+      ? await Promise.all([
+          host.fileAt(credential, template.starter!, DESIGN_PATH, 'HEAD'),
+          host.fileAt(credential, template.starter!, presetPath(input.world), 'HEAD'),
+        ])
+          .then(([design, preset]) =>
+            design && preset && readDesign(design).tokens ? withWorld(design, preset) : null,
+          )
+          .catch(() => null)
+      : null;
 
   let repository;
   try {
@@ -245,6 +294,11 @@ export async function launchProject(
         ...(input.world && previewsOf(template.starter)
           ? { [WORLD_PATH]: writeWorld(input.world) }
           : {}),
+        ...(input.design?.trim()
+          ? { [DESIGN_PATH]: input.design }
+          : worldDesign
+            ? { [DESIGN_PATH]: worldDesign }
+            : {}),
         ...(template.starter
           ? {}
           : {
@@ -304,6 +358,7 @@ export async function launchProject(
       hasBrief: !!input.brief?.trim(),
       hasDemo: !!template.demo,
       design: template.skills.includes('impeccable'),
+      hasDesign: !!input.design?.trim(),
       skills: template.skills,
     }),
   };
@@ -349,6 +404,7 @@ export const launchBody = z.object({
   sleepServerId: z.uuid().optional(),
   brief: z.string().max(8000).optional(),
   world: z.enum(WORLDS).optional(),
+  design: z.string().max(40000).optional(),
 });
 
 /** `POST /v1/launch`. */
