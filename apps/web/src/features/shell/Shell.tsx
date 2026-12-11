@@ -316,7 +316,7 @@ function Frame({
     { label: m.nav_assistants(), href: '/agents', section: 'assistants', icon: 'bot' },
     { label: m.nav_tools(), href: '/connections', section: 'connections', icon: 'plug' },
     { label: m.nav_skills(), href: '/catalog', section: 'skills', icon: 'file' },
-    { label: m.nav_loops(), href: '/rules', section: 'loops', icon: 'gauge' },
+    { label: m.nav_loops(), href: '/loops', section: 'loops', icon: 'gauge' },
   ];
   const lower: Item[] = [
     { label: m.nav_settings(), href: '/settings', section: 'account', icon: 'settings' },

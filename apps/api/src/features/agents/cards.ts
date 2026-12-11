@@ -524,3 +524,209 @@ send("ui/initialize",{appInfo:{name:"pono",version:"1"},appCapabilities:{},proto
 if(window.openai&&window.openai.toolOutput)render(window.openai.toolOutput);
 window.addEventListener("openai:set_globals",function(){if(window.openai)render(window.openai.toolOutput)});
 </script></body></html>`;
+
+/** What each loop watches and what it does, in the person's words (119, as in the console). */
+const LOOP_FR: Record<string, { name: string; when: string; test: string }> = {
+  site_down: {
+    name: 'Site en panne',
+    when: 'la production ne répond plus',
+    test: 'La production répond ?',
+  },
+  deploy_failed: {
+    name: 'Déploiement en échec',
+    when: 'la dernière construction de production échoue',
+    test: 'La construction passe ?',
+  },
+  dependency: {
+    name: 'Dépendance à jour',
+    when: 'une faille grave touche une dépendance',
+    test: 'Une faille grave ?',
+  },
+  visits_drop: {
+    name: 'Visites en baisse',
+    when: 'les visites d’hier baissent au-delà du seuil',
+    test: 'Baisse au-delà du seuil ?',
+  },
+  error: {
+    name: 'Erreur',
+    when: 'une même erreur revient au-delà du seuil',
+    test: 'Assez de fois ?',
+  },
+  ci_failed: {
+    name: 'CI cassée',
+    when: 'un workflow échoue sur la branche principale',
+    test: 'Le workflow passe ?',
+  },
+  post_release: {
+    name: 'Après la mise en ligne',
+    when: 'dans l’heure après une mise en ligne, la production tombe ou des erreurs arrivent',
+    test: 'La production tient ?',
+  },
+};
+const LEVEL_FR: Record<string, string> = {
+  observe: 'Observer',
+  propose: 'Proposer',
+  act_window: 'Agir dans un créneau',
+  act_alone: 'Agir seul',
+};
+const RHYTHM_FR: Record<string, string> = {
+  hourly: 'lu chaque heure',
+  daily: 'lu chaque jour',
+  webhook: 'dès que la source le dit',
+};
+
+export interface LoopCardInput {
+  id: string;
+  trigger: string;
+  action: string;
+  level: string;
+  providers: string[];
+  history: { at: string; project: string | null; title: string; resolved: boolean }[];
+  month: { fired: number; projects: number };
+}
+
+/** The loop's « then », by level: what Pono does when it fires. */
+function loopThen(l: LoopCardInput): string {
+  const rollback = l.action === 'rollback';
+  switch (l.level) {
+    case 'propose':
+      return rollback
+        ? 'propose de revenir à la version précédente, dans À décider'
+        : 'propose d’en faire une tâche, dans À décider';
+    case 'act_window':
+      return rollback
+        ? 'revient à la version précédente si un créneau est ouvert'
+        : 'en fait une tâche, faite au prochain créneau';
+    case 'act_alone':
+      return 'revient seul à la version précédente, une fois, et te le dit';
+    default:
+      return 'le note : tu le vois dans les signaux et tes chats';
+  }
+}
+
+/**
+ * The loops as cards (119): without an id, every loop as its sentence; with one, its sentence, its
+ * circuit with the last run lit, and its last 30 days. Changing a level stays in the console.
+ */
+export function loopsCard(
+  loops: LoopCardInput[],
+  projects: number,
+  base: string,
+  id?: string,
+): Card {
+  const sentence = (l: LoopCardInput) => {
+    const fr = LOOP_FR[l.id] ?? { name: l.id, when: l.id, test: '' };
+    const from = l.providers.length ? l.providers.join(', ') : 'sa source (pas reliée)';
+    return `Quand ${from} dit que ${fr.when}, alors Pono ${loopThen(l)}. Jusqu’où : ${LEVEL_FR[l.level] ?? l.level}. Sur : tous les projets (${projects}).`;
+  };
+  const one = id ? loops.find((l) => l.id === id) : undefined;
+  if (!one)
+    return {
+      title: 'Boucles',
+      lead: `${loops.length} boucles · ${loops.filter((l) => l.providers.length).length} surveillent · ${loops.filter((l) => !l.providers.length).length} attendent leur source.`,
+      tone: 'active',
+      sections: [
+        {
+          title: 'Ce que Pono surveille',
+          items: loops.map((l) => ({
+            text: LOOP_FR[l.id]?.name ?? l.id,
+            sub: sentence(l),
+            tone: l.providers.length ? ('healthy' as const) : ('idle' as const),
+            href: `${base}/loops?loop=${l.id}`,
+          })),
+        },
+      ],
+      open: { label: 'Ouvrir la carte des boucles', href: `${base}/loops` },
+    };
+  const fr = LOOP_FR[one.id] ?? { name: one.id, when: one.id, test: '' };
+  const last = one.history[0];
+  const lit = (on: boolean): Tone => (on ? 'active' : 'idle');
+  return {
+    title: `Boucle : ${fr.name}`,
+    lead: sentence(one),
+    tone: one.providers.length ? 'healthy' : 'idle',
+    sections: [
+      {
+        title: last
+          ? `Le circuit · dernier passage le ${last.at.slice(0, 10)}`
+          : 'Le circuit · jamais déclenchée',
+        items: [
+          {
+            text: `Source : ${one.providers.join(', ') || 'pas reliée'}`,
+            sub: RHYTHM_FR[one.trigger] ?? one.trigger,
+            tone: one.providers.length ? 'healthy' : 'idle',
+          },
+          {
+            text: `Test : ${fr.test}`,
+            sub: last ? 'non, la dernière fois' : 'oui jusqu’ici',
+            tone: lit(!!last),
+          },
+          {
+            text: one.action === 'rollback' ? 'Action : retour arrière' : 'Action : une tâche',
+            sub: loopThen(one),
+            tone: lit(!!last && one.level !== 'observe'),
+          },
+          {
+            text: 'Toi',
+            sub: one.level === 'propose' ? 'tu décides dans À décider' : 'tu le vois au journal',
+            tone: lit(!!last && one.level === 'propose'),
+          },
+          {
+            text: 'Effet mesuré',
+            sub: last ? (last.resolved ? 'réglé' : 'pas encore réglé') : 'rien à mesurer',
+            tone: last ? (last.resolved ? 'healthy' : 'warning') : 'idle',
+          },
+        ],
+      },
+      {
+        title: 'Les 30 derniers jours',
+        items: [
+          {
+            text: one.month.fired
+              ? `Déclenchée ${one.month.fired} fois sur ${one.month.projects} projet(s)`
+              : 'Jamais déclenchée',
+          },
+          ...one.history.slice(0, 5).map((h) => ({
+            text: h.title,
+            sub: `${h.project ?? 'compte'} · ${h.at.slice(0, 10)} · ${h.resolved ? 'réglé' : 'ouvert'}`,
+            tone: h.resolved ? ('healthy' as const) : ('warning' as const),
+          })),
+        ],
+      },
+    ],
+    open: { label: 'Régler cette boucle dans Pono', href: `${base}/loops?loop=${one.id}` },
+  };
+}
+
+/** What came back from the person's services, as a card (119: the same tool shows the loops). */
+export function signalsCard(
+  signals: {
+    title: string;
+    level: string;
+    occurrences: number;
+    lastSeen: string;
+    resolved: boolean;
+  }[],
+  open: boolean,
+  base: string,
+): Card {
+  return {
+    title: open ? 'Signaux ouverts' : 'Signaux',
+    lead: signals.length
+      ? `${signals.length} retour(s) de tes services.`
+      : 'Rien n’est revenu de tes services.',
+    tone: signals.some((s) => !s.resolved && s.level === 'bad') ? 'failing' : 'healthy',
+    sections: [
+      {
+        title: 'Les plus récents',
+        items: signals.slice(0, 12).map((s) => ({
+          text: s.title,
+          sub: `${s.occurrences > 1 ? `${s.occurrences} fois · ` : ''}vu le ${s.lastSeen.slice(0, 10)}${s.resolved ? ' · réglé' : ''}`,
+          tone: s.resolved ? ('healthy' as const) : s.level === 'bad' ? 'failing' : 'warning',
+        })),
+        empty: 'Aucun signal.',
+      },
+    ],
+    open: { label: 'Voir ce que Pono surveille', href: `${base}/loops` },
+  };
+}

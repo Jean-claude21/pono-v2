@@ -2263,3 +2263,25 @@ dans la console et dans le chat.
   Pono. Les skills de sûreté ne sont jamais proposés : ils sont déjà là.
 - **Ce que l'annuaire ne garantit pas**, Pono ne le promet pas : pas de note de sûreté, pas de
   vérification du contenu au-delà de la lecture par la personne.
+
+## D-124 — La carte des boucles (119)
+
+**Tranché le 2026-12-12.** Complète D-087 (le moteur des boucles) sans rien retirer.
+
+- **Les boucles ont leur page**, `/loops`, sur le modèle validé : à gauche les sources (l'outil relié,
+  avec son logo, ou la sorte d'outil quand rien n'est relié), au milieu les boucles regroupées par
+  source, à droite les projets qu'elles surveillent. L'entrée « Boucles » du menu y mène ; la carte
+  « Boucles » des Règles reste en place.
+- **Une boucle se lit comme une phrase** : Quand (l'outil et ce qu'il dit), Alors (ce que Pono fait à
+  ce niveau), Jusqu'où (le niveau, réglable là), Sur (tous les projets).
+- **Son circuit** suit le plan : source, test, action, toi, effet mesuré. Le dernier passage s'allume
+  quand il date de moins de 30 jours ; l'effet dit « réglé » ou « pas encore réglé ».
+- **Les 30 derniers jours** sont rejoués à partir des signaux réellement reçus : combien de fois la
+  boucle s'est déclenchée, sur combien de projets, et ses huit derniers passages. Pono n'invente pas
+  ce qui se serait passé à un autre niveau.
+- **Le rythme de lecture est dit, pas réglable** : chaque source au plus une fois par heure, les
+  webhooks d'abord (règle des bases qui dorment). Le régler par compte viendra si un besoin réel le
+  demande.
+- **Dans le chat, pas de nouvel outil** : `list_signals` avec `loops: true` rend les boucles en
+  phrases, avec `loop: <id>` le circuit et les 30 jours, en carte. Le plafond d'outils MCP (058)
+  reste à 64. `list_signals` rend aussi désormais ses signaux en carte.

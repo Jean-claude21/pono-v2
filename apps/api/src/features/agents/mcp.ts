@@ -94,12 +94,15 @@ import {
   CARD_VIEW_URI_OPENAI,
   decisionsCard,
   deskCard,
+  loopsCard,
+  signalsCard,
   planningCard,
   skillCard,
   suggestionCard,
   taskCard,
   type Card,
 } from './cards.js';
+import { listLoops } from '../loops/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { toolLines, toolsFor } from '../tools/index.js';
 import {
@@ -1280,20 +1283,44 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'list_signals',
     {
       description:
-        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy, a serious flaw in a dependency, a task handed back), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project. detail.task is the task already added for a signal. When the person's instructions (get_capabilities) say to act on such a return, add_task with its signalId.",
-      inputSchema: { projectId: z.string().optional(), open: z.boolean().default(true) },
+        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy, a serious flaw in a dependency, a task handed back), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project. detail.task is the task already added for a signal. When the person's instructions (get_capabilities) say to act on such a return, add_task with its signalId. With loops: true, the loops instead (119): what Pono watches, each as a sentence (when its source says what, then what Pono does, how far it may go, on which projects), as a card; with loop (an id from that list), that loop's circuit (source, test, action, the person, the effect) with its last run and its last 30 days. The person changes a loop's level in the console.",
+      inputSchema: {
+        projectId: z.string().optional(),
+        open: z.boolean().default(true),
+        loops: z.boolean().optional(),
+        loop: z.string().optional(),
+      },
       annotations: read,
+      _meta: cardMeta(),
     },
-    async ({ projectId, open }) =>
-      guard(async () => {
+    async ({ projectId, open, loops: wantLoops, loop }) => {
+      if (wantLoops || loop)
+        return carded(async () => {
+          const loops = await listLoops(deps, actor);
+          const projects = await withOrganization(
+            deps.pool,
+            actor.organizationId,
+            async (client) =>
+              (await client.query<{ n: number }>('SELECT count(*)::int AS n FROM projects'))
+                .rows[0]!.n,
+          );
+          if (loop && !loops.some((l) => l.id === loop))
+            throw new AppError('loops.not_found', 404, 'No such loop.');
+          return {
+            loops: loop ? loops.filter((l) => l.id === loop) : loops,
+            projects,
+            card: loopsCard(loops, projects, deps.publicUrl, loop),
+          };
+        });
+      return carded(async () => {
         if (projectId && !z.uuid().safeParse(projectId).success)
           throw new AppError('project.not_found', 404, 'No such project.');
-        return {
-          signals: await withOrganization(deps.pool, actor.organizationId, (client) =>
-            listSignals(client, { projectId: projectId ?? null, open }),
-          ),
-        };
-      }),
+        const signals = await withOrganization(deps.pool, actor.organizationId, (client) =>
+          listSignals(client, { projectId: projectId ?? null, open }),
+        );
+        return { signals, card: signalsCard(signals, open, deps.publicUrl) };
+      });
+    },
   );
 
   server.registerTool(
