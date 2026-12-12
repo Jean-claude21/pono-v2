@@ -8,6 +8,7 @@ import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Segments } from '@/ui/kit';
+import { NewLoop } from './NewLoop';
 import { pathCondition, type LoopPathView } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
@@ -279,9 +280,12 @@ export function LoopMap() {
     rhythm: { floorMinutes: number; webhooksFirst: boolean };
   }>('/v1/loops');
   const [view, setView] = useState<'map' | 'list'>('map');
-  const [open, setOpen] = useState<string | null>(() =>
-    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('loop'),
-  );
+  // 122: « new » is the loop being written; the chat's link opens it filled in.
+  const [open, setOpen] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const q = new URLSearchParams(window.location.search);
+    return q.get('new') ? 'new' : q.get('loop');
+  });
   const [scale, setScale] = useState(1);
   const surface = useRef<HTMLDivElement>(null);
   const ok = data.result?.ok ? data.result.data : null;
@@ -296,6 +300,14 @@ export function LoopMap() {
     watch.observe(el);
     return () => watch.disconnect();
   }, [map?.width, view, open]);
+  // The address follows what is open, so a validated loop does not reopen as « new » on reload.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (open === 'new') return;
+    url.search = open ? `?loop=${open}` : '';
+    window.history.replaceState(null, '', url);
+  }, [open]);
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(null);
     window.addEventListener('keydown', close);
@@ -309,6 +321,7 @@ export function LoopMap() {
   const watching = ok.loops.filter(reads).length;
   const waiting = ok.loops.filter((l) => !reads(l));
   const selected = ok.loops.find((l) => l.id === open) ?? null;
+  const writing = open === 'new';
   const pick = (id: string) =>
     setOpen(open === id || !ok.loops.some((l) => l.id === id) ? null : id);
 
@@ -323,6 +336,14 @@ export function LoopMap() {
               waiting: waiting.length,
             })}
           </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm loopmap-write"
+            aria-pressed={writing}
+            onClick={() => setOpen(writing ? null : 'new')}
+          >
+            <Icon name="plus" /> {m.loop_new_write()}
+          </button>
           <div className="seg" role="group" aria-label={m.plan_view()}>
             <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>
               {m.loopmap_view_map()}
@@ -345,7 +366,7 @@ export function LoopMap() {
             </div>
           )}
         </div>
-        <div className={`plan-work${selected ? ' with-sheet wide-sheet' : ''}`}>
+        <div className={`plan-work${selected || writing ? ' with-sheet wide-sheet' : ''}`}>
           {view === 'map' && (
             <div className="plan-surface" ref={surface} style={{ height: map.height * scale + 70 }}>
               <div className="loopmap-cols" aria-hidden="true" style={{ fontSize: 11 }}>
@@ -442,6 +463,16 @@ export function LoopMap() {
               );
             })}
           </ol>
+          {writing && (
+            <NewLoop
+              projects={ok.projects}
+              onClose={() => setOpen(null)}
+              onCreated={(id) => {
+                data.reload();
+                setOpen(id);
+              }}
+            />
+          )}
           {selected && (
             <LoopSheet
               loop={selected}

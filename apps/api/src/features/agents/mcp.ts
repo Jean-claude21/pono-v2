@@ -95,6 +95,7 @@ import {
   decisionsCard,
   deskCard,
   loopsCard,
+  pathProposalCard,
   signalsCard,
   planningCard,
   skillCard,
@@ -102,6 +103,7 @@ import {
   taskCard,
   type Card,
 } from './cards.js';
+import { checkPath, listMeasures, pathInput } from '../measures/index.js';
 import { listLoops, loopTemplates } from '../loops/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { toolLines, toolsFor } from '../tools/index.js';
@@ -1283,17 +1285,46 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'list_signals',
     {
       description:
-        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy, a serious flaw in a dependency, a task handed back), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project. detail.task is the task already added for a signal. When the person's instructions (get_capabilities) say to act on such a return, add_task with its signalId. With loops: true, the loops instead (119): what Pono watches, each as a sentence (when its source says what, then what Pono does, how far it may go, on which projects), as a card; and the loop templates the person can apply in Pono (propose one by its link when they ask for a loop that one of them covers; Pono never applies it from the chat); with loop (an id from that list), that loop's circuit (source, test, action, the person, the effect) with its last run and its last 30 days. The person changes a loop's level in the console.",
+        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy, a serious flaw in a dependency, a task handed back), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project. detail.task is the task already added for a signal. When the person's instructions (get_capabilities) say to act on such a return, add_task with its signalId. To set up a loop the person describes in their words (« préviens-moi si je ne vends rien en 7 jours »), pass propose: pick the measure from loops: true's measures, the condition, the window and the rhythm; Pono checks whether it can read it (yes, a tool to connect first, or no with the closest measures) and returns the link where the person validates or corrects it. Nothing is stored from the chat. With loops: true, the loops instead (119), and the measures a loop can read: what Pono watches, each as a sentence (when its source says what, then what Pono does, how far it may go, on which projects), as a card; and the loop templates the person can apply in Pono (propose one by its link when they ask for a loop that one of them covers; Pono never applies it from the chat); with loop (an id from that list), that loop's circuit (source, test, action, the person, the effect) with its last run and its last 30 days. The person changes a loop's level in the console.",
       inputSchema: {
         projectId: z.string().optional(),
         open: z.boolean().default(true),
         loops: z.boolean().optional(),
         loop: z.string().optional(),
+        propose: z
+          .object({
+            name: z.string().describe("The loop's name, in the person's words."),
+            measure: z.string().describe('A measure id, e.g. sales.count.'),
+            op: z.enum(['eq', 'lt', 'lte', 'gt', 'gte']),
+            value: z.number(),
+            windowDays: z.number().int().optional(),
+            rhythm: z.enum(['hourly', 'daily', 'weekly']).optional(),
+            projects: z.array(z.string()).optional(),
+            level: z.enum(['observe', 'propose', 'act_window']).optional(),
+            criteria: z.array(z.string()).optional(),
+          })
+          .optional(),
       },
       annotations: read,
       _meta: cardMeta(),
     },
-    async ({ projectId, open, loops: wantLoops, loop }) => {
+    async ({ projectId, open, loops: wantLoops, loop, propose }) => {
+      if (propose)
+        return carded(async () => {
+          const f = await checkPath(deps, actor, propose);
+          const projects = await withOrganization(
+            deps.pool,
+            actor.organizationId,
+            async (client) =>
+              (await client.query<{ n: number }>('SELECT count(*)::int AS n FROM projects'))
+                .rows[0]!.n,
+          );
+          const input = pathInput.safeParse(propose);
+          return {
+            ...f,
+            card: pathProposalCard(f, input.success ? input.data : null, projects),
+          };
+        });
       if (wantLoops || loop)
         return carded(async () => {
           const loops = await listLoops(deps, actor);
@@ -1308,6 +1339,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             throw new AppError('loops.not_found', 404, 'No such loop.');
           return {
             loops: loop ? loops.filter((l) => l.id === loop) : loops,
+            measures: loop ? undefined : await listMeasures(deps, actor),
             projects,
             card: loopsCard(loops, projects, deps.publicUrl, loop, loopTemplates()),
           };

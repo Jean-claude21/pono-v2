@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loopCycle } from '../src/features/loops/index.js';
 import { fires, maxLevelOf, runPaths } from '../src/features/measures/index.js';
@@ -218,5 +220,86 @@ describe('the paths engine (121)', () => {
       );
     await expect(raise(`path:${randomUUID()}`)).resolves.toBeTruthy();
     await expect(raise('Bad Kind')).rejects.toThrow();
+  });
+});
+
+describe('writing a loop from the chat (122)', () => {
+  it('checks the loop the assistant drew, links it filled in, and stores nothing', async () => {
+    const p = await workshop();
+    const created = await (
+      await call(t, p.cookie, '/v1/agents', {
+        method: 'POST',
+        body: { name: 'Codex', scope: 'read' },
+      })
+    ).json();
+    const client = new Client({ name: 'any-assistant', version: '1.0.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL('http://pono.test/mcp'), {
+        requestInit: { headers: { authorization: `Bearer ${created.token as string}` } },
+        fetch: (url, init) =>
+          Promise.resolve(
+            t.app.request(String(url).replace('http://pono.test', ''), init as RequestInit),
+          ),
+      }),
+    );
+    type Out = {
+      structuredContent?: Record<string, unknown> & {
+        card: {
+          title: string;
+          lead?: string;
+          sections: { title: string; items: { text: string; href?: string }[] }[];
+          open?: { href: string };
+        };
+      };
+    };
+    const ask = async (propose: Record<string, unknown>) =>
+      ((await client.callTool({ name: 'list_signals', arguments: { propose } })) as unknown as Out)
+        .structuredContent!;
+
+    // The measures come with the loops, for the assistant to choose from.
+    const listed = (
+      (await client.callTool({
+        name: 'list_signals',
+        arguments: { loops: true },
+      })) as unknown as Out
+    ).structuredContent!;
+    expect((listed.measures as { id: string }[]).map((m) => m.id)).toContain('sales.count');
+
+    const yes = await ask({
+      name: 'Tâches en attente',
+      measure: 'tasks.to_decide',
+      op: 'gte',
+      value: 1,
+    });
+    expect(yes.verdict).toBe('yes');
+    expect(yes.card.title).toBe('Boucle proposée : Tâches en attente');
+    expect(yes.card.sections[0]!.items[0]!.text).toBe('Quand « Tâches à valider » atteint 1');
+    const link = new URL(yes.card.open!.href);
+    expect(link.pathname).toBe('/loops');
+    expect(Object.fromEntries(link.searchParams)).toMatchObject({
+      new: '1',
+      measure: 'tasks.to_decide',
+      op: 'gte',
+      value: '1',
+      rhythm: 'daily',
+    });
+
+    const missing = await ask({
+      name: 'Aucune vente',
+      measure: 'sales.count',
+      op: 'eq',
+      value: 0,
+      windowDays: 7,
+    });
+    expect(missing).toMatchObject({ verdict: 'missing_tool', source: 'sales' });
+    expect(missing.card.lead).toMatch(/ton outil de paiement sera relié/);
+
+    const no = await ask({ name: 'CI lente', measure: 'ci.duration', op: 'gt', value: 3 });
+    expect(no.verdict).toBe('no');
+    expect((no.closest as { id: string }[])[0]!.id).toBe('ci.failed');
+
+    // Nothing was stored from the chat.
+    expect((await loops(p)).filter((l) => l.custom)).toEqual([]);
+    await client.close();
   });
 });

@@ -2337,3 +2337,19 @@ dans la console et dans le chat.
   quatre niveaux. Les onze boucles de Pono gardent leurs lecteurs éprouvés.
 - **Pas encore** : écrire une boucle avec ses mots depuis le chat ou la console (122), les mesures
   lues par le MCP de chaque outil, la vitesse, l'accessibilité et les objectifs chiffrés (123).
+
+## D-127 — Écrire sa boucle (122)
+
+**Tranché le 2026-12-12.** Complète D-126 sans rien retirer.
+
+- **Dans Pono, « Écrire une boucle »** ouvre la phrase de la boucle, mot par mot, dans la même
+  grille que sa fiche : Nom, Quand (mesure, condition, valeur, fenêtre), Alors, Jusqu'où, Sur, Rythme,
+  Fini quand. Les mesures que Pono ne lit pas encore restent choisissables mais disent l'outil à
+  relier ; Valider reste fermé tant qu'il manque. La phrase complète se relit avant Valider.
+- **Dans le chat, l'assistant de la personne traduit sa phrase en chemin**, une seule fois :
+  `list_signals` avec `propose`. Pono répond oui, outil à relier (avec la source), ou non (avec les
+  mesures lisibles les plus proches). Rien n'est enregistré depuis le chat : le lien ouvre la boucle
+  remplie dans Pono, où la personne corrige un mot si besoin et valide. Pas de nouvel outil MCP : le
+  plafond de 64 est gardé.
+- **Pono ne comprend pas la phrase lui-même** : pas d'IA côté Pono, ni à l'écriture ni à chaque
+  passage. C'est l'assistant de la personne qui traduit ; dans la console, on remplit les mots.

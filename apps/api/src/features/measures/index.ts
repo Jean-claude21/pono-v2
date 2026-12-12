@@ -271,6 +271,76 @@ export async function createPath(
   });
 }
 
+/** What Pono answers to a loop an assistant drew from the person's words (122): can it read it? */
+export type Feasibility =
+  | { verdict: 'yes'; measure: MeasureView; link: string }
+  | { verdict: 'missing_tool'; measure: MeasureView; source: string; connect: string; link: string }
+  | { verdict: 'no'; reason: 'unknown_measure' | 'invalid'; closest: MeasureView[] };
+
+/** The console address that opens the loop filled in, for the person to validate or correct. */
+export function newLoopLink(base: string, input: z.output<typeof pathInput>): string {
+  const q = new URLSearchParams({
+    new: '1',
+    name: input.name,
+    measure: input.measure,
+    op: input.op,
+    value: String(input.value),
+    window: String(input.windowDays),
+    rhythm: input.rhythm,
+  });
+  if (input.projects?.length) q.set('projects', input.projects.join(','));
+  if (input.level) q.set('level', input.level);
+  for (const c of input.criteria) q.append('criteria', c);
+  return `${base}/loops?${q.toString()}`;
+}
+
+/**
+ * Checks a loop before anything is stored (122): the measure exists and this account can read it,
+ * else which tool to connect, else the closest measures it can read. Nothing is written: the person
+ * validates in the console, from the link.
+ */
+export async function checkPath(
+  deps: BusinessDeps & { publicUrl: string },
+  actor: Actor,
+  raw: unknown,
+): Promise<Feasibility> {
+  const measures = await listMeasures(deps, actor);
+  const readable = measures.filter((m) => m.available);
+  const parsed = pathInput.safeParse(raw);
+  if (!parsed.success) return { verdict: 'no', reason: 'invalid', closest: readable };
+  const input = parsed.data;
+  if (input.projects) {
+    const known = await withOrganization(deps.pool, actor.organizationId, (client) =>
+      count(client, 'SELECT count(*)::int AS n FROM projects WHERE id = ANY($1)', [input.projects]),
+    );
+    if (known !== new Set(input.projects).size)
+      throw new AppError('project.not_found', 404, 'No such project.');
+  }
+  const measure = measures.find((m) => m.id === input.measure);
+  if (!measure) {
+    // The closest: the readable measures of the same family first (« sales.* » for « sales.week »).
+    const family = input.measure.split('.')[0];
+    return {
+      verdict: 'no',
+      reason: 'unknown_measure',
+      closest: [
+        ...readable.filter((m) => m.id.split('.')[0] === family),
+        ...readable.filter((m) => m.id.split('.')[0] !== family),
+      ],
+    };
+  }
+  const link = newLoopLink(deps.publicUrl, input);
+  if (!measure.available)
+    return {
+      verdict: 'missing_tool',
+      measure,
+      source: measure.source,
+      connect: `${deps.publicUrl}/connections`,
+      link,
+    };
+  return { verdict: 'yes', measure, link };
+}
+
 /** Removes a path: its level, and its open signals, which nothing watches any more. */
 export async function deletePath(deps: BusinessDeps, actor: Actor, id: string): Promise<void> {
   personOnly(actor);
