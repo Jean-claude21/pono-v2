@@ -2522,5 +2522,8 @@
   "goals_status_missed": "Missed",
   "goals_progress": "{n} % of the way, {elapsed} % of the time gone",
   "goals_saved": "Goal set.",
-  "goals_unreadable": "Pono cannot read this measure yet: connect its tool first."
+  "goals_unreadable": "Pono cannot read this measure yet: connect its tool first.",
+  "plan_tool_feeds": "Feeds: {loops}",
+  "plan_goals_fact": "Goals: {count}, {reached} reached",
+  "plan_open_goals": "See the goals"
 }

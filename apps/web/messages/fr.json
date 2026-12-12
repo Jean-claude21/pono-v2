@@ -2522,5 +2522,8 @@
   "goals_status_missed": "Manqué",
   "goals_progress": "{n} % du chemin, {elapsed} % du temps écoulé",
   "goals_saved": "Objectif fixé.",
-  "goals_unreadable": "Pono ne lit pas encore cette mesure : relie d'abord l'outil."
+  "goals_unreadable": "Pono ne lit pas encore cette mesure : relie d'abord l'outil.",
+  "plan_tool_feeds": "Nourrit : {loops}",
+  "plan_goals_fact": "Objectifs : {count}, dont {reached} atteint(s)",
+  "plan_open_goals": "Voir les objectifs"
 }

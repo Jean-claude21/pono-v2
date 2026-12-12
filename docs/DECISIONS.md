@@ -2431,3 +2431,16 @@ dans la console et dans le chat.
 - **La console, la carte du chat et la phrase de l'assistant lisent ce même bloc**, en français et
   en anglais. Il n'y a plus de cas par sorte dans les écrans ; 89 messages propres à chaque sorte
   ont été retirés. Aucun geste n'a été retiré.
+
+## D-133 — Le Plan déduit des outils réels (128)
+
+**Tranché le 2026-12-12.** Complète D-114 (110) et D-129 sans rien retirer.
+
+- **Les blocs d'outils du Plan viennent de ce que le projet utilise vraiment** : les outils en
+  vigueur pour lui, puis ceux que ses boucles lisent. Pour chaque mesure d'une boucle, Pono nomme
+  l'outil déclaré qui l'apporte (PageSpeed…), sinon les outils reliés de cette sorte, sinon la sorte
+  seule, à relier.
+- **Plus de liste fixe** des usages qui « nourrissent » les boucles : un outil nourrit les boucles
+  qui le lisent, et son panneau les nomme. L'hébergement et la base restent des étapes du chemin.
+- **Le bloc Boucles nomme chaque boucle avec son niveau**, et les objectifs du projet (126). La
+  surface grandit d'une rangée quand il y a plus d'outils. La carte du chat suit la même règle.
