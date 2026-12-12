@@ -243,6 +243,8 @@ export function briefMarkdown(
 
 export interface SavedDraft {
   brief: BriefView;
+  /** The conversation kept with the draft (132): another chat takes it up from here (134). */
+  conversation: string | null;
   link: string;
   coverage: Coverage;
   gaps: PlanGaps | null;
@@ -346,7 +348,17 @@ export async function saveDraft(
     return row(client, rows[0]!.id);
   });
   const v = view(b);
-  return { brief: v, link: `${deps.publicUrl ?? ''}/briefs/${v.id}`, ...draftCoverage(v) };
+  const kept = await withOrganization(deps.pool, actor.organizationId, (c) =>
+    c.query<{ conversation: string | null }>('SELECT conversation FROM briefs WHERE id = $1', [
+      v.id,
+    ]),
+  );
+  return {
+    brief: v,
+    conversation: kept.rows[0]?.conversation ?? null,
+    link: `${deps.publicUrl ?? ''}/briefs/${v.id}`,
+    ...draftCoverage(v),
+  };
 }
 
 /** A brief proposed by the chat (or the person): a draft until the person validates it. */

@@ -419,11 +419,18 @@ async function startPhase(
     const after = (t.after ?? []).map((a) => numbers[a]).filter((n): n is number => !!n);
     // 134: the plan's dates become the task's own, so the routine waits for them.
     if (after.length || t.not_before || t.due)
-      await planTask(deps, actor, r.project_id, added.number, {
-        ...(after.length ? { after } : {}),
-        ...(t.not_before ? { notBefore: t.not_before } : {}),
-        ...(t.due ? { due: t.due } : {}),
-      });
+      await planTask(
+        deps,
+        actor,
+        r.project_id,
+        added.number,
+        {
+          ...(after.length ? { after } : {}),
+          ...(t.not_before ? { notBefore: t.not_before } : {}),
+          ...(t.due ? { due: t.due } : {}),
+        },
+        { title: t.title },
+      );
   }
   const pullRequest = await proposeFile(deps, actor, r.project_id, {
     path: PLAN_PATH,
@@ -434,6 +441,11 @@ async function startPhase(
       `UPDATE plan_proposals SET status = 'validated', validated_at = COALESCE(validated_at, now()),
          plan = $2, tasks = $3, pull_request = $4, current_phase = $5 WHERE id = $1`,
       [r.id, JSON.stringify(plan), JSON.stringify(numbers), pullRequest.number, phaseId],
+    );
+    // One plan runs per project (134, real test): the other proposals stop waiting for the person.
+    await client.query(
+      `UPDATE plan_proposals SET status = 'dropped' WHERE project_id = $1 AND id <> $2 AND status = 'draft'`,
+      [r.project_id, r.id],
     );
     await record(client, {
       organizationId: actor.organizationId,
@@ -512,11 +524,18 @@ export async function nextPhase(
   projectId: string,
   input: { phase?: string; plan?: unknown },
 ): Promise<{ build: PlanProposalView; gaps: PlanGaps | null; pullRequestUrl: string }> {
-  const r = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    const last = await lastValidated(client, projectId);
-    if (!last) throw new AppError('plan.none', 404, 'This project has no plan running yet.');
-    return row(client, last);
+  // No plan running yet (134, real test): the person's word starts the plan last proposed in the
+  // chat, or the one given now; the chat never has to send them to the console.
+  let r = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const last = (await lastValidated(client, projectId)) ?? (await lastDraft(client, projectId));
+    return last ? row(client, last) : null;
   });
+  if (!r) {
+    if (input.plan === undefined)
+      throw new AppError('plan.none', 404, 'This project has no plan running yet.');
+    const proposed = await proposePlan(deps, actor, projectId, input.plan);
+    r = await withOrganization(deps.pool, actor.organizationId, (c) => row(c, proposed.id));
+  }
   let plan = r.plan;
   let gaps: PlanGaps | null = null;
   if (input.plan !== undefined) {
@@ -535,6 +554,17 @@ export async function nextPhase(
     gaps,
     pullRequestUrl: pullRequest.url,
   };
+}
+
+async function lastDraft(client: Client, projectId: string): Promise<string | null> {
+  const last = (
+    await client.query<{ id: string }>(
+      `SELECT id FROM plan_proposals WHERE project_id = $1 AND status = 'draft'
+       ORDER BY created_at DESC LIMIT 1`,
+      [projectId],
+    )
+  ).rows[0];
+  return last?.id ?? null;
 }
 
 async function lastValidated(client: Client, projectId: string): Promise<string | null> {

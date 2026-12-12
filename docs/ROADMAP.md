@@ -310,3 +310,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 132  | Le plan se construit dans la discussion : brouillon vivant, manques dits, une phase à la fois  | fait (D-137) |
 | 133  | Les besoins d'un projet viennent du catalogue des outils ; boucles déduites, sans liste à part | fait (D-138) |
 | 134  | La feuille de route d'un projet : phases, tableau, calendrier, jalons, texte ; agenda privé    | fait (D-139) |
+| 135  | Test réel du chat (assistant relié à Pono, personne simulée) et ses corrections                | fait (D-140) |

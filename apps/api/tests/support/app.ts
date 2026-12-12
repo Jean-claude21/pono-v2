@@ -305,6 +305,8 @@ export interface World {
   statuses: { fullName: string; sha: string; state: string; description?: string }[];
   /** Pono's administrators; a test adds a login to read amounts (095). */
   admins: string[];
+  /** 134: like GitHub, a just-created issue is not listed yet while this is on. */
+  listLag: boolean;
   merged: string[];
   /** Commands sent to project servers, and how the fake shell answers them. */
   commands: { id: string; command: string; background: boolean }[];
@@ -389,6 +391,7 @@ export function world(): World {
     proposalFiles: new Map(),
     statuses: [],
     admins: ['operator'],
+    listLag: false,
     merged: [],
     commands: [],
     idle: new Map(),
@@ -506,7 +509,10 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       return w.milestones.get(fullName) ?? [];
     },
     async listIssues(_c, fullName, label) {
-      return (w.issues.get(fullName) ?? []).filter((i) => i.labels.includes(label));
+      return (w.issues.get(fullName) ?? []).filter(
+        (i) =>
+          i.labels.includes(label) && !(w.listLag && Date.now() - i.createdAt.getTime() < 5000),
+      );
     },
     async createIssue(_c, fullName, input) {
       const list = w.issues.get(fullName) ?? [];

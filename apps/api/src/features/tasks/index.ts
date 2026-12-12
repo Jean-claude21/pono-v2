@@ -1142,8 +1142,12 @@ export async function planTask(
   projectId: string,
   number: number,
   input: z.infer<typeof planInput>,
+  /** A task Pono has just opened: the code host may not list it yet (134, real test). */
+  opened?: { title: string },
 ): Promise<{ plan: TaskPlan; line: string }> {
-  const task = (await listTasks(deps, actor, projectId)).find((t) => t.number === number);
+  const task = opened
+    ? { title: opened.title, plan: EMPTY_PLAN }
+    : (await listTasks(deps, actor, projectId)).find((t) => t.number === number);
   if (!task) throw new AppError('task.not_found', 404, 'No such open task in this project.');
   const plan: TaskPlan = { ...task.plan };
   for (const key of Object.keys(input) as (keyof typeof input)[]) {
