@@ -432,9 +432,17 @@ const tables: Record<string, Record<string, () => string>> = {
   },
 };
 
+/** The kinds a tool declared as a file brings (124), named by its file once the console read it. */
+const declaredKinds = new Map<string, { fr: string; en: string }>();
+export function rememberKind(kind: string, name: { fr: string; en: string }): void {
+  declaredKinds.set(kind, name);
+}
+
 export function label(table: keyof typeof tables | string, code: string): string {
   const message = tables[table]?.[code];
   if (message) return message();
+  const declared = table === 'kind' ? declaredKinds.get(code) : undefined;
+  if (declared) return getLocale() === 'en' ? declared.en : declared.fr;
   return table === 'error' ? m.error_generic({ code }) : code;
 }
 

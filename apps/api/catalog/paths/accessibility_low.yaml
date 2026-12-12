@@ -1,0 +1,21 @@
+# The accessibility score of the project's production address, read once a day (124).
+order: 13
+name: { fr: 'Accessibilité faible', en: 'Low accessibility' }
+says:
+  {
+    fr: 'l’accessibilité du site passe sous {n} sur 100',
+    en: 'the site’s accessibility falls below {n} out of 100',
+  }
+test: { fr: 'Sous le seuil ?', en: 'Below the threshold?' }
+measure: site.accessibility
+when: { kind: value, op: lt, value: 90 }
+adjust: { unit: score, min: 50, max: 100 }
+rhythm: daily
+at: { hour: 5 }
+title:
+  {
+    fr: 'Corriger l’accessibilité : {measured} sur 100',
+    en: 'Fix accessibility: {measured} out of 100',
+  }
+action: task
+criteria: ['The accessibility score is back above the threshold', 'The checks are green']

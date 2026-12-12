@@ -74,10 +74,27 @@ export function toolName(name: string): string {
   return NAMES[id] ?? BRANDS[id]?.title ?? name.trim();
 }
 
+/**
+ * A tool declared as a file at Pono (124) brings its name and mark: once the console has read them,
+ * every place that names the tool draws it.
+ */
+export function rememberTool(t: {
+  id: string;
+  name: string;
+  mark: { viewBox: string; d: string; fill: string } | null;
+}): void {
+  if (BRANDS[t.id]) return;
+  BRANDS[t.id] = {
+    title: t.name,
+    hex: t.mark ? t.mark.fill.replace('#', '') : '000000',
+    path: t.mark?.d ?? '',
+  };
+}
+
 /** Whether Pono draws this tool's own mark. */
 export function hasMark(name: string): boolean {
   const id = toolId(name);
-  return !!LOGO_OF[id] || !!BRANDS[id];
+  return !!LOGO_OF[id] || !!BRANDS[id]?.path;
 }
 
 function hueOf(text: string): number {
@@ -103,7 +120,7 @@ export function ToolMark({ name, size = 18 }: Readonly<{ name: string; size?: nu
       </span>
     );
   const brand = BRANDS[id];
-  if (brand)
+  if (brand?.path)
     return (
       <span className="tool-mark" style={{ width: size, height: size }} aria-hidden="true">
         <svg viewBox="0 0 24 24" focusable="false">

@@ -260,7 +260,12 @@ export interface LoopView {
   trigger: 'hourly' | 'daily' | 'weekly' | 'webhook';
   action: Loop['action'];
   level: LoopLevel;
-  threshold: { value: number; unit: 'percent' | 'count'; min: number; max: number } | null;
+  threshold: {
+    value: number;
+    unit: 'percent' | 'count' | 'score';
+    min: number;
+    max: number;
+  } | null;
   reversible: boolean;
   /** Open signals of this loop now. */
   open: number;

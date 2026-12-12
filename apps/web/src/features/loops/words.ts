@@ -1,5 +1,8 @@
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+import { useApi } from '@/lib/api';
+import { rememberKind } from '@/lib/labels';
+import { rememberTool } from '@/features/shell/ToolMark';
 
 /** What fires a loop (123): a value, a change against the windows before, an event, or all of several. */
 export type Condition =
@@ -30,19 +33,6 @@ export type Words = { fr: string; en: string };
 /** The text in the console's language. */
 export const say = (w: Words): string => (getLocale() === 'en' ? w.en : w.fr);
 
-const MEASURE: Record<string, () => string> = {
-  'sales.count': m.measure_sales_count,
-  'visits.count': m.measure_visits_count,
-  'visitors.count': m.measure_visitors_count,
-  'errors.count': m.measure_errors_count,
-  'site.down': m.measure_site_down,
-  'deploys.failed': m.measure_deploys_failed,
-  'ci.failed': m.measure_ci_failed,
-  'dependencies.flaws': m.measure_dependencies_flaws,
-  'releases.broken': m.measure_releases_broken,
-  'tasks.to_decide': m.measure_tasks_to_decide,
-};
-
 const OP: Record<Op, () => string> = {
   eq: m.loop_op_eq,
   lt: m.loop_op_lt,
@@ -51,8 +41,43 @@ const OP: Record<Op, () => string> = {
   gte: m.loop_op_gte,
 };
 
-/** A measure's name; a measure a newer tool brings shows its id until the console knows it. */
-export const measureName = (id: string): string => MEASURE[id]?.() ?? id;
+/**
+ * Measure names come from Pono's catalogue (124): the built-in ones and those each declared tool
+ * brings. The console keeps no list of its own; until the catalogue is read, a measure shows its id.
+ */
+const known = new Map<string, Words>();
+export interface MeasureView {
+  id: string;
+  name: Words;
+  source: string;
+  windowed: boolean;
+  available: boolean;
+  /** The one tool that brings it, for a declared tool's measure (124). */
+  tool: string | null;
+}
+export interface MeasureEvent {
+  signal: string;
+  measure: string;
+}
+/** The catalogue, read once a page: the names it gives are remembered for every sentence. */
+export function useMeasures(): { measures: MeasureView[]; events: MeasureEvent[] } {
+  const data = useApi<{
+    measures: MeasureView[];
+    events: MeasureEvent[];
+    tools: (Parameters<typeof rememberTool>[0] & { kind: string; kindName: Words })[];
+  }>('/v1/measures');
+  const got = data.result?.ok ? data.result.data : { measures: [], events: [], tools: [] };
+  for (const x of got.measures) known.set(x.id, x.name);
+  for (const t of got.tools) {
+    rememberTool(t);
+    rememberKind(t.kind, t.kindName);
+  }
+  return got;
+}
+export const measureName = (id: string): string => {
+  const w = known.get(id);
+  return w ? say(w) : id;
+};
 
 /** A condition in words, from the path alone: the same sentence for every loop. */
 export function conditionWords(

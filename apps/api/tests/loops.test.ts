@@ -86,10 +86,15 @@ describe('loop engine (081)', () => {
       'sales_drop',
       'sales_up',
       'visits_week',
+      // 124: the quality loops, read through a declared tool.
+      'site_slow',
+      'accessibility_low',
     ]);
     expect(loops.slice(0, 7).every((l) => l.level === 'observe')).toBe(true);
     // 120: the weekly business loops propose, as the weekly pass did before them.
-    expect(loops.slice(7).every((l) => l.level === 'propose')).toBe(true);
+    expect(loops.slice(7, 11).every((l) => l.level === 'propose')).toBe(true);
+    // 124: the quality loops observe until the person raises them.
+    expect(loops.slice(11).every((l) => l.level === 'observe')).toBe(true);
     expect(loops.find((l) => l.id === 'visits_drop')!.threshold).toMatchObject({
       value: 40,
       unit: 'percent',
@@ -238,7 +243,7 @@ describe('the loops map (119)', () => {
     })) as unknown as Out;
     const card = all.structuredContent!.card;
     expect(card.title).toBe('Boucles');
-    expect(card.sections[0]!.items).toHaveLength(11);
+    expect(card.sections[0]!.items).toHaveLength(13);
     expect(card.sections[1]!.items.map((i) => i.text)).toContain('Ventes à zéro');
     expect(card.sections[0]!.items[0]!.sub).toMatch(
       /^Quand .+ dit que la production ne répond plus, alors Pono le note/,
@@ -308,7 +313,7 @@ describe('loop templates (120)', () => {
       method: 'POST',
       body: { text: file },
     });
-    expect(await imported.json()).toEqual({ applied: 11 });
+    expect(await imported.json()).toEqual({ applied: 13 });
     const back = (await (await call(t, other.cookie, '/v1/loops')).json()).loops.find(
       (l: { id: string }) => l.id === 'visits_drop',
     );

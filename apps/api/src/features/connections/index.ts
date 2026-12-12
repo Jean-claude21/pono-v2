@@ -236,6 +236,7 @@ export function connectionRoutes(deps: ConnectionsDeps): Hono<AppEnv> {
             optionalFields: p.optionalFields ?? [],
             keyUrl: p.keyUrl ?? null,
             keyScopes: p.keyScopes ?? null,
+            about: p.about ?? null,
             // Sign-in at the provider (D-029): GitHub's is Pono's own sign-in.
             signIn:
               p.kind === 'code_host'

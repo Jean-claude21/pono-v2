@@ -97,6 +97,8 @@ export interface AppDeps {
   /** Services that make one key per project (079). */
   keyMinters?: KeyMinter[];
   outsideFetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
+  /** How Pono calls the tools declared as files (124). */
+  toolFetch?: typeof fetch;
   /** 118: the public skills directory (a fake one in tests). */
   directoryFetch?: (url: string, init?: RequestInit) => Promise<Response>;
   /** 093: reads the pictures a hosting takes of sites; the global fetch by default. */
