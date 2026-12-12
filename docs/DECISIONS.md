@@ -2417,3 +2417,17 @@ dans la console et dans le chat.
   de plus d'un quart), atteint, manqué.
 - **Seule la personne fixe un objectif** : le chat peut en parler, pas l'enregistrer. Le plan remis
   aux assistants les porte.
+
+## D-132 — Un seul format pour À décider (127)
+
+**Tranché le 2026-12-12.** Complète D-130 sans rien retirer.
+
+- **Chaque décision porte un bloc unique** : sa sorte, sa ligne, pourquoi elle attend, les faits à
+  lire, l'outil dont elle parle, une vue plus riche quand elle en a une (les deux images d'une mise
+  en ligne, le verdict d'une tâche, la barre d'un palier), et ses gestes.
+- **Un geste est une donnée** : un appel que la console envoie, ou une page qu'elle ouvre, avec ce
+  qu'il dit une fois fait ; l'outil Pono qu'un chat appelle pour lui, quand un chat peut le faire.
+  Une mise en ligne ne se décide depuis un chat que si la personne l'a permis (D-093).
+- **La console, la carte du chat et la phrase de l'assistant lisent ce même bloc**, en français et
+  en anglais. Il n'y a plus de cas par sorte dans les écrans ; 89 messages propres à chaque sorte
+  ont été retirés. Aucun geste n'a été retiré.

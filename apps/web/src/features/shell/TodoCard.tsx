@@ -2,7 +2,7 @@ import { useApi } from '@/lib/api';
 import { alertText, type UsageView } from '@/lib/usage';
 import { Card } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
-import { say, TONE, type TodoItem } from '@/lib/todo';
+import { say, toneOf, type TodoItem } from '@/lib/todo';
 
 /**
  * What waits for the person now (042): the console's first card. Nothing waiting, nothing shown;
@@ -35,7 +35,7 @@ export function TodoCard({ calm = false }: Readonly<{ calm?: boolean }>) {
           return (
             <li key={`${item.kind}-${item.projectId ?? ''}-${i}`}>
               <div className="line-top">
-                <span className={`state state-${TONE[item.kind]}`}>{what}</span>
+                <span className={`state state-${toneOf(item)}`}>{what}</span>
                 <a className="btn btn-ghost btn-xs" href={item.href} style={{ marginLeft: 'auto' }}>
                   {action}
                 </a>

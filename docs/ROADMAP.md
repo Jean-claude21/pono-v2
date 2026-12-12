@@ -302,3 +302,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 124  | Les outils sont des données : fichier par outil, lecture HTTP ou MCP, PageSpeed       | fait (D-129) |
 | 125  | Des actions ouvertes : une boucle appelle un outil MCP de la personne, sous son droit | fait (D-130) |
 | 126  | Des objectifs chiffrés : une cible d'ici une date, sur toute mesure, lue chaque jour  | fait (D-131) |
+| 127  | Un seul format pour À décider : un bloc par décision, lu par la console et le chat    | fait (D-132) |
