@@ -2624,6 +2624,15 @@ select.rule-number { width: auto; text-align: left; }
 .plan-criteria { margin: 0 0 0 26px; padding-left: 16px; display: grid; gap: 2px; }
 .plan-hint { margin: 0 0 14px; }
 .build-card { display: grid; gap: 14px; margin-bottom: 18px; }
+/* 132: the plan by phase. One phase at a time: the running one carries the accent rule. */
+.plan-phases { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.plan-phase { display: grid; gap: 6px; padding: 10px 0 10px 14px; border-left: 2px solid var(--hairline); }
+.plan-phase[data-state='running'] { border-left-color: var(--accent); }
+.plan-phase[data-state='done'] { border-left-color: var(--healthy); }
+.plan-phase p { margin: 0; }
+.plan-phase .plan-criteria { margin-left: 0; }
+.plan-exit ul { margin: 4px 0 0; padding-left: 18px; }
+.phase-next { margin: 0; padding: 8px 12px; background: var(--wash-healthy); color: var(--ink); }
 
 /* 131: the loops proposed with the project, on its brief. */
 .brief-loops { display: grid; gap: 8px; }

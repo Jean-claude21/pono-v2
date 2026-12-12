@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { PlanByUse, type PlanProposal } from '@/features/plans/PlanByUse';
+import { PlanByUse, PlanPhases, type PlanProposal } from '@/features/plans/PlanByUse';
 import { Shell } from '@/features/shell/Shell';
 import { PageHead, Loading } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
@@ -99,6 +99,17 @@ function PlanPage() {
           <p className="brief-idea">{plan.goal}</p>
         </section>
       )}
+      {plan.next && (
+        <p className="small phase-next" role="status">
+          {m.planprop_next({
+            phase: plan.phases.find((p) => p.id === plan.next)?.title ?? plan.next,
+          })}
+        </p>
+      )}
+      <section className="brief-part">
+        <h2>{m.planprop_phases()}</h2>
+        <PlanPhases phases={plan.phases} />
+      </section>
       {draft && <p className="small soft plan-hint">{m.planprop_untick_hint()}</p>}
       <PlanByUse
         plan={plan}

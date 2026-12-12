@@ -2484,3 +2484,25 @@ dans la console et dans le chat.
 - **Activer reste le geste de la page Boucles** : le niveau vaut pour tous les projets, et la fiche
   le dit. Aucune table, aucun outil MCP de plus ; `launch_project` répond les boucles proposées.
 - **Les chiffres propres à l'app ne sont pas lus** : c'est écrit sur la fiche.
+
+## D-137 — Le plan se construit dans la discussion, sans restriction (132)
+
+**Tranché le 2026-12-12.** Remplace les règles de D-134 et D-135 qui faisaient de la console un
+passage obligé ; garde tout le reste (la fiche `PRODUCT.md`, le plan `.pono/plan.yaml`, la lecture
+par usage, les boucles de D-136).
+
+- **La conversation est la source.** L'IA de la personne bâtit fiche et plan avec elle, avec le
+  skill `product-plan` (analyse du métier sourcée, fiche au format Spec Kit, phases à règles
+  écrites). Plus de liste fixe de questions.
+- **Pono garde un brouillon vivant** : `launch_project` avec `draft` et `conversation`, puis
+  `briefId` à chaque changement ; `briefId` seul le rend, depuis n'importe quel chat ou assistant.
+- **Pono guide, ne refuse pas** : il répond `covered`, `missing` et `assumptions`, sans IA. Un usage
+  sans tâche, une tâche hors fiche, un critère manquant sont dits, jamais bloquants.
+- **La parole de la personne valide.** « Enregistre et lance », relayé par son IA, valide la fiche et
+  le plan, crée le projet, `PRODUCT.md`, `.pono/plan.yaml` et les tâches de la phase 1. La console
+  reste une vue où l'on peut aussi corriger et valider ; rien n'y est obligatoire.
+- **Une phase à la fois** (vague glissante) : chaque phase dit ce qui change, ses fonctionnalités,
+  ses critères de sortie et ses outils ; seule la phase en cours a ses tâches ouvertes (`current`).
+  La suivante démarre sur la parole de la personne, une fois ses critères atteints.
+- **Seule la règle de mise en production choisie par la personne reste une barrière.**
+- **Aucun outil MCP de plus** (plafond de 64, D-124) : `launch_project` et `add_task` sont étendus.

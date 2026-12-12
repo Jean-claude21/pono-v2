@@ -25,7 +25,88 @@ export interface PlanProposal {
   status: 'draft' | 'validated' | 'dropped';
   pullRequest: number | null;
   uses: UseProgress[];
-  phases: { id: string; title: string }[];
+  phases: PhaseView[];
+  current: string | null;
+  next: string | null;
+}
+
+/** A phase (132): what changes, its features, its exit criteria; its state once the plan runs. */
+export interface PhaseView {
+  id: string;
+  title: string;
+  outcome?: string | null;
+  features?: string[];
+  exit?: string[];
+  tools?: string[];
+  state?: 'done' | 'running' | 'planned';
+  tasks?: number | { id: string }[];
+  done?: number;
+}
+
+const PHASE_STATE: Record<NonNullable<PhaseView['state']>, { tone: Tone; text: () => string }> = {
+  done: { tone: 'healthy', text: m.planprop_phase_done },
+  running: { tone: 'active', text: m.planprop_phase_running },
+  planned: { tone: 'idle', text: m.planprop_phase_planned },
+};
+
+/**
+ * The plan by phase (132): each phase numbered, what changes for the person, its features, the
+ * criteria checked before the next one, and its state once the plan runs.
+ */
+export function PlanPhases({ phases }: Readonly<{ phases: PhaseView[] }>) {
+  return (
+    <ol className="plan-phases">
+      {phases.map((ph, i) => {
+        const state = ph.state ? PHASE_STATE[ph.state] : null;
+        const count = typeof ph.tasks === 'number' ? ph.tasks : (ph.tasks?.length ?? 0);
+        return (
+          <li key={ph.id} className="plan-phase" data-state={ph.state ?? 'planned'}>
+            <div className="plan-use-head">
+              <h3>
+                <span className="mute">
+                  {m.planprop_phase_n({ n: String(i + 1), total: String(phases.length) })}
+                </span>{' '}
+                {ph.title}
+              </h3>
+              {state ? (
+                <StateText tone={state.tone}>{state.text()}</StateText>
+              ) : (
+                <span className="small soft">{m.planprop_use_tasks({ count: String(count) })}</span>
+              )}
+            </div>
+            {ph.outcome && <p className="small">{ph.outcome}</p>}
+            {!!ph.features?.length && (
+              <ul className="plan-criteria small">
+                {ph.features.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+            )}
+            {!!ph.exit?.length && (
+              <div className="plan-exit small soft">
+                <b>{m.planprop_phase_exit()}</b>
+                <ul>
+                  {ph.exit.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {!!ph.tools?.length && (
+              <p className="small soft">
+                {m.planprop_phase_tools()} {ph.tools.join(' · ')}
+              </p>
+            )}
+            {state && typeof ph.tasks === 'number' && ph.tasks > 0 && (
+              <p className="small mute">
+                {m.planprop_use_done({ done: String(ph.done ?? 0), total: String(ph.tasks) })}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 type Tone = 'idle' | 'active' | 'warning' | 'healthy' | 'failing';
@@ -127,6 +208,14 @@ export function BuildCard({ projectId }: Readonly<{ projectId: string }>) {
         </span>
       </div>
       {build.goal && <p className="small soft">{build.goal}</p>}
+      {build.next && (
+        <p className="small phase-next" role="status">
+          {m.planprop_next({
+            phase: build.phases.find((p) => p.id === build.next)?.title ?? build.next,
+          })}
+        </p>
+      )}
+      {build.phases.length > 1 && <PlanPhases phases={build.phases} />}
       <PlanByUse plan={build} />
       <a className="link small" href={`/plans/${build.id}`}>
         {m.build_open()}
