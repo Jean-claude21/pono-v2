@@ -86,6 +86,7 @@ import {
 import { forPerson, readUsage, seesCosts, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { attachBrief, briefForLaunch, NEEDS, proposeBrief } from '../briefs/index.js';
+import { briefLoops } from '../briefs/loops.js';
 import { proposePlan } from '../plan-build/index.js';
 import { deskView } from '../desk/index.js';
 import { withOrigin } from '../../platform/origin.js';
@@ -2040,8 +2041,19 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           ...(input.world ? { world: input.world } : {}),
           ...(input.design ? { design: input.design } : {}),
         });
-        if (framed) await attachBrief(deps, actor, framed.brief.id, launched.projectId);
-        return launched;
+        if (!framed) return launched;
+        await attachBrief(deps, actor, framed.brief.id, launched.projectId);
+        // 131: the loops this project should run, read from its brief, for the person to turn on.
+        const watch = await briefLoops(deps, actor, framed.brief.id);
+        return {
+          ...launched,
+          loops: {
+            proposed: watch.loops.map((l) => ({ id: l.id, name: l.name, level: l.level })),
+            uncovered: watch.uncovered,
+            link: `${deps.publicUrl ?? ''}/briefs/${framed.brief.id}#loops`,
+            next: 'Tell the person which loops Pono proposes for this project and give the link: they turn them on in the console. Name the uncovered needs plainly: no loop watches them yet.',
+          },
+        };
       }),
   );
 

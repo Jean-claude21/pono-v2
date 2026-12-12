@@ -2613,7 +2613,7 @@ select.rule-number { width: auto; text-align: left; }
 /* 130: plan read by use, and its build card. */
 .plan-uses { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
 .plan-use { display: grid; gap: 8px; }
-.plan-use-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.plan-use-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--hairline); padding-bottom: 6px; }
 .plan-use-head h2, .plan-use-head h3 { font-size: 17px; font-weight: 600; margin: 0; }
 .plan-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .plan-tasks > li { display: grid; gap: 4px; padding-left: 2px; }
@@ -2624,4 +2624,17 @@ select.rule-number { width: auto; text-align: left; }
 .plan-criteria { margin: 0 0 0 26px; padding-left: 16px; display: grid; gap: 2px; }
 .plan-hint { margin: 0 0 14px; }
 .build-card { display: grid; gap: 14px; margin-bottom: 18px; }
+
+/* 131: the loops proposed with the project, on its brief. */
+.brief-loops { display: grid; gap: 8px; }
+.brief-loops h2 { margin: 0; }
+.brief-loop-list { list-style: none; margin: 4px 0; padding: 0; border-top: 1px solid var(--hairline); }
+.brief-loop { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
+.brief-loop-main { display: grid; gap: 3px; min-width: 0; }
+.brief-loop-name { font-weight: 500; }
+.brief-loop-tool { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.brief-loop-level { flex: none; }
+@media (max-width: 640px) {
+  .brief-loop { flex-direction: column; align-items: stretch; }
+}
 
