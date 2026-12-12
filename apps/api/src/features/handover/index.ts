@@ -175,7 +175,7 @@ export async function projectPath(
     };
     // 121: the paths the person wrote count where they watch (all projects, or this one).
     const watching = (await loopsOf(client)).filter(
-      (l) => !l.custom?.projects || l.custom.projects.includes(projectId),
+      (l) => !l.projects || l.projects.includes(projectId),
     );
     for (const l of watching) levels[settings.get(l.id)?.level ?? 'observe'] += 1;
     const open = (

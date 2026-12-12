@@ -9,7 +9,7 @@ import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Segments } from '@/ui/kit';
 import { NewLoop } from './NewLoop';
-import { pathCondition, type LoopPathView } from './words';
+import { pathCondition, say, type LoopPathView, type Words } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
 /** Where a loop reads: a kind of tool, or `pono` (its own records); open since 121. */
@@ -28,9 +28,12 @@ interface Run {
 
 export interface LoopView {
   id: string;
-  /** 121: the person's words for a loop they wrote; null for Pono's own. */
-  name: string | null;
-  custom: LoopPathView | null;
+  /** Pono's own loop (a catalogue file) or one the person wrote (123: both are paths). */
+  builtin: boolean;
+  name: Words;
+  says: Words | null;
+  test: Words | null;
+  path: LoopPathView;
   ceiling: Level;
   source: Source;
   trigger: 'hourly' | 'daily' | 'webhook' | 'weekly';
@@ -43,49 +46,6 @@ export interface LoopView {
   history: Run[];
   month: { fired: number; projects: number };
 }
-
-const NAME: Record<string, () => string> = {
-  site_down: m.loop_name_site_down,
-  deploy_failed: m.loop_name_deploy_failed,
-  dependency: m.loop_name_dependency,
-  visits_drop: m.loop_name_visits_drop,
-  error: m.loop_name_error,
-  ci_failed: m.loop_name_ci_failed,
-  post_release: m.loop_name_post_release,
-  no_sales: m.loop_name_no_sales,
-  sales_drop: m.loop_name_sales_drop,
-  sales_up: m.loop_name_sales_up,
-  visits_week: m.loop_name_visits_week,
-};
-
-/** What the source says, for « Quand <tool> dit que … ». */
-const SAYS: Record<string, (n: string) => string> = {
-  site_down: () => m.loopmap_says_site_down(),
-  deploy_failed: () => m.loopmap_says_deploy_failed(),
-  dependency: () => m.loopmap_says_dependency(),
-  visits_drop: (n) => m.loopmap_says_visits_drop({ n }),
-  error: (n) => m.loopmap_says_error({ n }),
-  ci_failed: () => m.loopmap_says_ci_failed(),
-  post_release: () => m.loopmap_says_post_release(),
-  no_sales: () => m.loopmap_says_no_sales(),
-  sales_drop: () => m.loopmap_says_sales_drop(),
-  sales_up: () => m.loopmap_says_sales_up(),
-  visits_week: () => m.loopmap_says_visits_week(),
-};
-
-const TEST: Record<string, () => string> = {
-  site_down: m.loopmap_test_site_down,
-  deploy_failed: m.loopmap_test_deploy_failed,
-  dependency: m.loopmap_test_dependency,
-  visits_drop: m.loopmap_test_visits_drop,
-  error: m.loopmap_test_error,
-  ci_failed: m.loopmap_test_ci_failed,
-  post_release: m.loopmap_test_post_release,
-  no_sales: m.loopmap_test_no_sales,
-  sales_drop: m.loopmap_test_sales_drop,
-  sales_up: m.loopmap_test_sales_up,
-  visits_week: m.loopmap_test_visits_week,
-};
 
 const SOURCE: Record<Source, () => string> = {
   hosting: m.loopmap_source_hosting,
@@ -109,11 +69,11 @@ const SOURCE_ICON: Record<Source, IconName> = {
 /** A loop reads now when its tool is linked, or when it reads Pono's own records (121). */
 const reads = (l: LoopView) => l.providers.length > 0 || l.source === 'pono';
 /** Its name: the person's own words for a written loop. */
-const loopName = (l: LoopView) => l.name ?? NAME[l.id]?.() ?? l.id;
+const loopName = (l: LoopView) => say(l.name);
 const says = (l: LoopView, n: string) =>
-  l.custom ? pathCondition(l.custom) : (SAYS[l.id]?.(n) ?? l.id);
+  l.says ? say(l.says).replace('{n}', n) : pathCondition(l.path);
 const testOf = (l: LoopView) =>
-  l.custom ? m.loop_path_test({ condition: pathCondition(l.custom) }) : (TEST[l.id]?.() ?? l.id);
+  l.test ? say(l.test) : m.loop_path_test({ condition: pathCondition(l.path) });
 const ORDER: Level[] = ['observe', 'propose', 'act_window', 'act_alone'];
 
 const RHYTHM: Record<string, () => string> = {
@@ -583,7 +543,8 @@ function LoopTemplates({
                 <ul className="loop-template-changes tiny">
                   {changes.map(([id, s]) => (
                     <li key={id}>
-                      <b>{NAME[id]?.() ?? id}</b> {LEVEL[now.get(id)!.level]()} → {LEVEL[s.level]()}
+                      <b>{loopName(now.get(id)!)}</b> {LEVEL[now.get(id)!.level]()} →{' '}
+                      {LEVEL[s.level]()}
                       {s.threshold !== null && ` (${s.threshold})`}
                     </li>
                   ))}
@@ -747,8 +708,8 @@ function LoopSheet({
           </dd>
           <dt>{m.loopmap_on()}</dt>
           <dd>
-            {loop.custom?.projects
-              ? m.loop_path_scope({ n: loop.custom.projects.length })
+            {loop.path.projects
+              ? m.loop_path_scope({ n: loop.path.projects.length })
               : m.loopmap_all_projects_line({ n: projects })}
           </dd>
         </dl>
@@ -777,10 +738,7 @@ function LoopSheet({
               <li key={h.at + h.title}>
                 <span className="mono tiny">{when(h.at)}</span>
                 <span>
-                  {h.project && <b>{h.project}</b>}{' '}
-                  {loop.trigger === 'weekly' && !loop.custom
-                    ? (SAYS[loop.id]?.('') ?? h.title)
-                    : h.title}
+                  {h.project && <b>{h.project}</b>} {h.title}
                   {h.occurrences > 1 && ` · ${m.loopmap_times({ n: h.occurrences })}`}
                 </span>
                 <span className={`tag ${h.resolved ? 'tag-good' : 'tag-warn'}`}>
@@ -790,7 +748,7 @@ function LoopSheet({
             ))}
           </ul>
         )}
-        {loop.custom && (
+        {!loop.builtin && (
           <p className="loop-path-foot">
             <span className="tiny mute">{m.loop_path_mine()}</span>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => void remove()}>

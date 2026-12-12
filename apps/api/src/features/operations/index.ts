@@ -8,9 +8,8 @@ import { sleepSpent, syncServers, type ServersDeps } from '../servers/index.js';
 import { readUsage, type UsageDeps } from '../usage/index.js';
 import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
-import { visitsSignals } from '../analytics/index.js';
 import { loopCycle } from '../loops/index.js';
-import { runPaths } from '../measures/index.js';
+import { runLoops } from '../measures/index.js';
 import { windowCycle } from '../windows/index.js';
 import { launchCycle } from '../jobs/index.js';
 import { dependencySignals } from '../tasks/index.js';
@@ -169,11 +168,6 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
           await evaluateReleases(deps, actor, r.project_id).catch(() => report.failures++);
         await verifyLive(deps, actor, r.project_id).catch(() => report.failures++);
       }
-      // Once a day, at 6 UTC (052): visits that dropped, where the person let them signal.
-      if (deps.analytics && deps.now().getUTCHours() === 6)
-        await visitsSignals({ ...deps, analytics: deps.analytics }, actor).catch(
-          () => report.failures++,
-        );
       // Once a day, at 6 UTC too (056): the code host's security alerts on the dependencies.
       if (deps.now().getUTCHours() === 6)
         await dependencySignals(deps, actor).catch(() => report.failures++);
@@ -185,8 +179,9 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
         return { sent: 0 };
       });
       report.notified += windows.sent;
-      // 121: the paths the person wrote read their measure at their rhythm, and raise or close.
-      await runPaths(deps, id).catch(() => report.failures++);
+      // 123: every loop that reads (visits, the week's sales, the person's own) reads its measures
+      // at its rhythm, and raises or closes its signal.
+      await runLoops(deps, id).catch(() => report.failures++);
       // The loop engine (081): signals past their threshold become tasks, before the launch.
       await loopCycle(deps, id).catch(() => report.failures++);
       // Pono launches the work (072), inside an open window only.

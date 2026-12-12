@@ -1,0 +1,13 @@
+order: 6
+name: { fr: 'CI cassée', en: 'CI broken' }
+says:
+  {
+    fr: 'un workflow échoue sur la branche principale',
+    en: 'a workflow fails on the default branch',
+  }
+test: { fr: 'Le workflow passe ?', en: 'Does the workflow pass?' }
+measure: ci.failed
+when: { kind: event, signal: ci_failed, count: 1 }
+rhythm: event
+action: task
+criteria: ['The workflow passes again on the default branch']

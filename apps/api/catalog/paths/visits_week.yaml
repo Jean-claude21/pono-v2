@@ -1,0 +1,23 @@
+order: 11
+name: { fr: 'Visites de la semaine', en: 'Visits this week' }
+says:
+  {
+    fr: 'les visites de la semaine baissent de {n} % ou plus',
+    en: "the week's visits drop {n} % or more",
+  }
+test: { fr: 'Visites stables ?', en: 'Visits steady?' }
+measure: visits.count
+window: 7
+when: { kind: change, direction: down, percent: 30, compare: 1, min: 50 }
+adjust: { unit: percent, min: 10, max: 95 }
+rhythm: weekly
+at: { weekday: 1, hour: 6 }
+level: propose
+proposal: visits_drop
+title:
+  {
+    fr: 'Trouver pourquoi les visites ont baissé de {change} % la semaine dernière',
+    en: 'Find why visits dropped {change} % last week',
+  }
+action: task
+criteria: ['The cause of the drop is found and written in the task']

@@ -3,12 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   businessWeek,
   lastWeek,
-  proposalsOf,
   type SalesPeriod,
   type SalesReader,
-  type WeekSummary,
 } from '../src/features/business/index.js';
 import { systemActor } from '../src/platform/context.js';
+import { loopCycle } from '../src/features/loops/index.js';
+import { runLoops } from '../src/features/measures/index.js';
 import { reportAttempt } from '../src/features/tasks/index.js';
 import { chariowSales, stripeSales } from '../src/infrastructure/providers/sales.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
@@ -73,38 +73,12 @@ describe('the week’s business summary (084)', () => {
     );
   });
 
-  it('proposes three things at most, from the figures alone', () => {
-    const s = (count: number, previous: number, visits: number, before: number): WeekSummary => ({
-      from: '',
-      to: '',
-      sales: {
-        state: 'measured',
-        provider: 'shop',
-        week: { count, totals: [] },
-        previous: { count: previous, totals: [] },
-      },
-      visits: { state: 'measured', visits, previous: before },
-    });
-    expect(proposalsOf(s(5, 5, 100, 100))).toEqual([]);
-    expect(proposalsOf(s(0, 10, 60, 200)).map((p) => p.kind)).toEqual([
-      'sales_drop',
-      'no_sales',
-      'visits_drop',
-    ]);
-    expect(proposalsOf(s(13, 10, 100, 100))).toEqual([
-      { kind: 'sales_up', detail: { count: 13, previous: 10, percent: 30 } },
-    ]);
-    // Too little to mean something: two sales before, thirty visits.
-    expect(proposalsOf(s(0, 2, 30, 30))).toEqual([]);
-  });
-
-  it('reads the payment tool’s sales once a week, and a proposal becomes a task by the person only', async () => {
+  it('reads the payment tool’s sales once a week, and writes the week’s summary once', async () => {
     const w = await workshop();
     weeks.set('2026-11-09', { count: 2, totals: [{ currency: 'EUR', amount: 58 }] });
     weeks.set('2026-11-02', { count: 8, totals: [{ currency: 'EUR', amount: 232 }] });
     expect(await weekly(w.org)).toBe(1);
     expect(await weekly(w.org)).toBe(0);
-
     const business = await (await call(t, w.cookie, `/v1/projects/${w.ids[0]}/business`)).json();
     expect(business.summary.sales).toMatchObject({
       state: 'measured',
@@ -112,28 +86,8 @@ describe('the week’s business summary (084)', () => {
       week: { count: 2 },
       previous: { count: 8 },
     });
-    expect(business.proposals).toEqual([
-      expect.objectContaining({ kind: 'sales_drop', status: 'proposed', taskNumber: null }),
-    ]);
-    // Nothing launched alone: no task yet, the proposal waits in À décider.
-    expect(t.world.issues.get(`jc/${w.ids[0]}`) ?? []).toHaveLength(0);
-    const todo = await (await call(t, w.cookie, '/v1/todo')).json();
-    const item = todo.items.find((i: { kind: string }) => i.kind === 'business_proposal');
-    expect(item.detail).toMatchObject({ kind: 'sales_drop', percent: 75 });
-
-    const made = await call(t, w.cookie, `/v1/business/proposals/${item.detail.proposal}/task`, {
-      method: 'POST',
-    });
-    expect(made.status).toBe(201);
-    const { number } = await made.json();
-    const task = await (await call(t, w.cookie, `/v1/projects/${w.ids[0]}/tasks`)).json();
-    expect(task.tasks.find((x: { number: number }) => x.number === number).title).toBe(
-      'Find why sales dropped 75 % last week',
-    );
-    const again = await call(t, w.cookie, `/v1/business/proposals/${item.detail.proposal}/task`, {
-      method: 'POST',
-    });
-    expect(again.status).toBe(404);
+    // 123: the summary proposes nothing itself; the weekly loops do, in the engine.
+    expect(business.proposals).toEqual([]);
   });
 
   it('does not count an account’s sales twice across projects', async () => {
@@ -147,53 +101,92 @@ describe('the week’s business summary (084)', () => {
   });
 });
 
-describe('the weekly loops (120)', () => {
+describe('the weekly loops, as paths (120, 123)', () => {
   const level = (cookie: string, loop: string, body: unknown) =>
     call(t, cookie, `/v1/loops/${loop}`, { method: 'PUT', body });
+  // The engine reads the 7 days before Monday 6 UTC, and the 14 days for the week before.
+  const engine = (org: string) => runLoops({ ...t.deps, now: () => MONDAY, sales: [shop] }, org);
+  const sales = (week: number, before: number) => {
+    weeks.set('2026-11-09', { count: week, totals: [] });
+    weeks.set('2026-11-02', { count: week + before, totals: [] });
+  };
+  const proposals = async (cookie: string) =>
+    (
+      (await (await call(t, cookie, '/v1/todo')).json()).items as {
+        kind: string;
+        detail: Record<string, unknown>;
+      }[]
+    ).filter((i) => i.kind === 'loop_proposal');
+
+  it('proposes at its default level, in its own words, and the person makes the task', async () => {
+    const w = await workshop();
+    sales(2, 8);
+    expect((await engine(w.org)).fired).toBeGreaterThanOrEqual(1);
+    const [item] = await proposals(w.cookie);
+    expect(item!.detail).toMatchObject({
+      loop: 'sales_drop',
+      loopName: 'Ventes en baisse',
+      title: 'Find why sales dropped 75 % last week',
+      // 123: the console shows it in the person's language.
+      said: 'Trouver pourquoi les ventes ont baissé de 75 % la semaine dernière',
+      saidEn: 'Find why sales dropped 75 % last week',
+    });
+    // Nothing launched alone: no task yet.
+    expect(t.world.issues.get(`jc/${w.ids[0]}`) ?? []).toHaveLength(0);
+    const made = await call(t, w.cookie, `/v1/loops/signals/${String(item!.detail.signal)}/task`, {
+      method: 'POST',
+    });
+    expect(made.status).toBe(201);
+    const issue = (t.world.issues.values().next().value ?? []).at(-1);
+    expect(issue).toBeDefined();
+    const loops = (await (await call(t, w.cookie, '/v1/loops')).json()).loops;
+    const drop = loops.find((l: { id: string }) => l.id === 'sales_drop');
+    expect(drop).toMatchObject({ source: 'sales', providers: ['shop'], builtin: true });
+    expect(drop.history[0]).toMatchObject({ projectId: w.ids[0] });
+    expect(drop.month).toEqual({ fired: 1, projects: 1 });
+  });
 
   it('stays quiet at « observe », and makes the task at once at « act in a window »', async () => {
     const w = await workshop();
     expect((await level(w.cookie, 'sales_drop', { level: 'act_window' })).status).toBe(204);
     expect((await level(w.cookie, 'sales_drop', { level: 'act_alone' })).status).toBe(409);
-    weeks.set('2026-11-09', { count: 2, totals: [] });
-    weeks.set('2026-11-02', { count: 8, totals: [] });
-    expect(await weekly(w.org)).toBe(1);
-    const business = await (await call(t, w.cookie, `/v1/projects/${w.ids[0]}/business`)).json();
-    expect(business.proposals).toEqual([
-      expect.objectContaining({ kind: 'sales_drop', status: 'task' }),
-    ]);
+    sales(2, 8);
+    await engine(w.org);
+    expect(await loopCycle(t.deps as never, w.org)).toBe(1);
     const tasks = (await (await call(t, w.cookie, `/v1/projects/${w.ids[0]}/tasks`)).json()).tasks;
     expect(tasks.map((x: { title: string }) => x.title)).toContain(
       'Find why sales dropped 75 % last week',
     );
-    const todo = await (await call(t, w.cookie, '/v1/todo')).json();
-    expect(todo.items.some((i: { kind: string }) => i.kind === 'business_proposal')).toBe(false);
-    // The loop's history is the proposal, with its task.
-    const loops = (await (await call(t, w.cookie, '/v1/loops')).json()).loops;
-    const drop = loops.find((l: { id: string }) => l.id === 'sales_drop');
-    expect(drop.source).toBe('sales');
-    expect(drop.providers).toEqual(['shop']);
-    expect(drop.history[0]).toMatchObject({ projectId: w.ids[0], resolved: true });
-    expect(drop.month).toEqual({ fired: 1, projects: 1 });
+    expect(await proposals(w.cookie)).toEqual([]);
 
     const quiet = await workshop();
     await level(quiet.cookie, 'sales_drop', { level: 'observe' });
-    expect(await weekly(quiet.org)).toBe(1);
-    const none = await (
-      await call(t, quiet.cookie, `/v1/projects/${quiet.ids[0]}/business`)
-    ).json();
-    expect(none.summary).not.toBeNull();
-    expect(none.proposals).toEqual([]);
+    await engine(quiet.org);
+    expect(await proposals(quiet.cookie)).toEqual([]);
+  });
+
+  it('moves with its threshold, and reads only once a week', async () => {
+    const w = await workshop();
+    sales(6, 8);
+    // 25 % down: under the 30 % of the file, nothing.
+    await engine(w.org);
+    expect(await proposals(w.cookie)).toEqual([]);
+    // The person moves it to 20 %; the next Monday it fires.
+    await level(w.cookie, 'sales_drop', { level: 'propose', threshold: 20 });
+    expect((await engine(w.org)).read).toBe(0);
+    const next = new Date(MONDAY.getTime() + 7 * 86_400_000);
+    weeks.set('2026-11-16', { count: 6, totals: [] });
+    weeks.set('2026-11-09', { count: 14, totals: [] });
+    await runLoops({ ...t.deps, now: () => next, sales: [shop] }, w.org);
+    expect((await proposals(w.cookie)).map((p) => p.detail.loop)).toEqual(['sales_drop']);
   });
 
   it('« Toujours faire ça » makes the task and lets the loop act from now on', async () => {
     const w = await workshop();
-    weeks.set('2026-11-09', { count: 1, totals: [] });
-    weeks.set('2026-11-02', { count: 9, totals: [] });
-    await weekly(w.org);
-    const todo = await (await call(t, w.cookie, '/v1/todo')).json();
-    const item = todo.items.find((i: { kind: string }) => i.kind === 'business_proposal');
-    const r = await call(t, w.cookie, `/v1/business/proposals/${item.detail.proposal}/always`, {
+    sales(1, 9);
+    await engine(w.org);
+    const [item] = await proposals(w.cookie);
+    const r = await call(t, w.cookie, `/v1/loops/signals/${String(item!.detail.signal)}/always`, {
       method: 'POST',
     });
     expect(r.status).toBe(201);

@@ -1,0 +1,14 @@
+order: 5
+name: { fr: 'Erreur', en: 'Error' }
+says:
+  {
+    fr: 'une même erreur revient {n} fois ou plus',
+    en: 'the same error comes back {n} times or more',
+  }
+test: { fr: 'Assez de fois ?', en: 'Enough times?' }
+measure: errors.count
+when: { kind: event, signal: error, count: 1 }
+adjust: { unit: count, min: 1, max: 1000 }
+rhythm: event
+action: task
+criteria: ['The error no longer happens', 'A test covers it']

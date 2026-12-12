@@ -1,0 +1,10 @@
+# Production stops answering: the hourly health check raises the event.
+order: 1
+name: { fr: 'Site en panne', en: 'Site down' }
+says: { fr: 'la production ne répond plus', en: 'production stops answering' }
+test: { fr: 'La production répond ?', en: 'Does production answer?' }
+measure: site.down
+when: { kind: event, signal: uptime, count: 1 }
+rhythm: hourly
+action: task
+criteria: ['Production answers again at its address']

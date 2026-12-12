@@ -2,6 +2,13 @@ import { label, whenDay as when } from '@/lib/labels';
 import { proposalText } from '@/features/projects/ProjectBusiness';
 import { toolName } from '@/features/shell/ToolMark';
 import * as m from '@/paraglide/messages.js';
+import { say as inLocale, type Words } from '@/features/loops/words';
+
+/** A loop's words in the person's language (123), else the title the chat reads. */
+export function saidOr(said: unknown, title: string): string {
+  const w = said as Partial<Words> | null | undefined;
+  return w && typeof w.fr === 'string' && typeof w.en === 'string' ? inLocale(w as Words) : title;
+}
 
 /** What waits for the person (042, 066): the same list as the chat's whats_waiting. */
 export interface TodoItem {
@@ -134,7 +141,13 @@ export function say(item: TodoItem): { what: string; action: string } {
           action: m.todo_action_roll_back(),
         };
       return {
-        what: m.todo_loop_proposal({ project, title: String(item.detail.title ?? '') }),
+        what: m.todo_loop_proposal({
+          project,
+          title: saidOr(
+            { fr: item.detail.said, en: item.detail.saidEn },
+            String(item.detail.title ?? ''),
+          ),
+        }),
         action: m.todo_action_make_task(),
       };
     case 'business_proposal':
