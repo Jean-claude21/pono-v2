@@ -41,7 +41,13 @@ import {
   stopDev,
 } from '../devloop/index.js';
 import { verifyProject } from '../devloop/verify.js';
-import { checkSecrets, listVariables, requestVariable, variableName } from '../variables/index.js';
+import {
+  checkSecrets,
+  listVariables,
+  provideVariable,
+  requestVariable,
+  variableName,
+} from '../variables/index.js';
 import { activeCredentials, type Connectable } from '../connections/index.js';
 import { LEVEL_GUIDANCE, LEVELS, levelOf, setLevel } from '../identity/index.js';
 import {
@@ -88,7 +94,14 @@ import { sayItem, todo } from '../todo/index.js';
 import { attachBrief, briefForLaunch, saveDraft, validateBrief } from '../briefs/index.js';
 import { needCatalog } from '../briefs/needs.js';
 import { briefLoops } from '../briefs/loops.js';
-import { nextPhase, projectBuild, proposePlan, acceptPlan } from '../plan-build/index.js';
+import {
+  acceptPlan,
+  asPlanFile,
+  nextPhase,
+  projectBuild,
+  proposePlan,
+  runningPlan,
+} from '../plan-build/index.js';
 import { deskView } from '../desk/index.js';
 import { withOrigin } from '../../platform/origin.js';
 import { planningView } from '../planning/index.js';
@@ -126,6 +139,7 @@ import {
   planInput,
   planTask,
   reportAttempt,
+  startTasks,
   taskDetail,
 } from '../tasks/index.js';
 import { liveJob, stopJob } from '../jobs/index.js';
@@ -520,8 +534,11 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         const design = fileOf('design');
         const active = manifest.skills.filter((s) => s.active);
         const known = (await catalog()).skills;
+        // 136: the plan agreed in the chat is the plan, even before its pull request is merged.
+        const running = await runningPlan(deps, actor, projectId).catch(() => null);
         return {
           project,
+          roadmap: `${deps.publicUrl ?? ''}/projects/${projectId}#roadmap`,
           manifest: {
             status: manifest.status,
             problems: manifest.problems,
@@ -535,8 +552,10 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           })),
           files: files && {
             brief: brief?.exists ? brief.content : null,
-            plan: plan?.plan ?? null,
-            planProblems: plan?.problems ?? [],
+            plan: running
+              ? asPlanFile(running.plan, running.tasks, running.current)
+              : (plan?.plan ?? null),
+            planProblems: running ? [] : (plan?.problems ?? []),
             agents: agents?.exists ? agents.content : null,
             design: design?.exists ? design.content : null,
             world: design?.design?.world ?? null,
@@ -552,7 +571,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             files && design?.design?.reading?.name === STARTER_DESIGN_NAME
               ? `DESIGN.md is still the starter's « ${STARTER_DESIGN_NAME} »: write the project's own direction from PRODUCT.md with the design-direction skill, in a pull request.`
               : null,
-            files && !plan?.exists
+            files && !plan?.exists && !running
               ? 'There is no .pono/plan.yaml yet: once the person agrees on the next steps, propose one (phases, tasks with criteria) in a pull request.'
               : null,
             files && plan?.problems.length
@@ -561,6 +580,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             files && !agents?.exists
               ? 'There is no AGENTS.md: offer the person to add the one Pono writes (Project → Files), so every coding agent finds the context.'
               : null,
+            'When you tell the person where things stand, give them the roadmap link.',
             'Read PRODUCT.md first (read_file once dev runs): it is the brief of this project, from the person; when it is missing, ask them who it is for, what it must do and its tone, and write it.',
             'Read each active skill with get_skill before changing code; the repository’s own conventions (CLAUDE.md, AGENTS.md, the local skills folder) come first.',
             manifest.status === 'proposed'
@@ -722,17 +742,25 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'push_changes',
     {
       description:
-        "Commits what changed on the server and pushes it to `dev`, after Pono's secrets check: a finding stops the push. Production is reached only by a proposal, under the project's release rule.",
-      inputSchema: { projectId: z.string(), message: z.string().min(1).max(200) },
+        "Commits what changed on the server and pushes it to `dev`, after Pono's secrets check: a finding stops the push. Production is reached only by a proposal, under the project's release rule. Name in tasks the plan's task numbers this work advances: they show « En cours » in the roadmap; when a task's criteria are met, report it with report_attempt (outcome done) so the person can accept it.",
+      inputSchema: {
+        projectId: z.string(),
+        message: z.string().min(1).max(200),
+        tasks: z.array(z.number().int().positive()).max(30).optional(),
+      },
       annotations: act,
     },
-    async ({ projectId, message }) =>
+    async ({ projectId, message, tasks }) =>
       acting(async () => {
         const pushed = await pushChanges(deps, actor, projectId, message);
+        // 136: the work done in the chat moves the plan's tasks, as the routine's work does.
+        const started =
+          pushed.pushed && tasks?.length ? await startTasks(deps, actor, projectId, tasks) : [];
         return {
           ...pushed,
+          ...(tasks?.length ? { tasks: started } : {}),
           next: pushed.pushed
-            ? 'Saved on dev. When the person wants it online, call propose_release: what ships follows their rule.'
+            ? `Saved on dev.${tasks?.length ? '' : ' Name the plan tasks this work advances in tasks next time, so the roadmap follows.'} When a task's criteria are met, call report_attempt (done). When the person wants it online, call propose_release: what ships follows their rule.`
             : pushed.findings?.length
               ? 'Nothing was pushed: remove each finding (never the value in the chat), then push again.'
               : 'Nothing changed on the server since the last push.',
@@ -1119,11 +1147,16 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'request_variable',
     {
       description:
-        'Asks the person for a development variable the project needs (a name in CAPITALS and why). They set the value in the console; never ask for a value in the conversation.',
-      inputSchema: { projectId: z.string(), name: z.string(), reason: z.string().max(280) },
+        "A variable the project needs (a name in CAPITALS and why). Pono fills it itself when it can, and that is the first choice: from « generated » for a random secret (sessions, signing: a different one for production), from « database » for the address of the project's database (Pono makes the database on the database tool the person linked, a development branch for the sandbox and a production one for the site). Never ask the person for those. From « person » (the default) only for a value only they have (an outside service's key): they set it in the console; never ask for a value in the conversation. After Pono fills one, call start_dev so the sandbox reads it.",
+      inputSchema: {
+        projectId: z.string(),
+        name: z.string(),
+        reason: z.string().max(280),
+        from: z.enum(['person', 'generated', 'database']).default('person'),
+      },
       annotations: act,
     },
-    async ({ projectId, name, reason }) =>
+    async ({ projectId, name, reason, from }) =>
       acting(async () => {
         const parsed = variableName.safeParse(name);
         if (!parsed.success)
@@ -1132,7 +1165,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             400,
             'A name in CAPITALS, not starting with PONO_.',
           );
-        return requestVariable(deps, actor, projectId, parsed.data, reason);
+        if (from === 'person') return requestVariable(deps, actor, projectId, parsed.data, reason);
+        const provided = await provideVariable(deps, actor, projectId, parsed.data, from);
+        return {
+          ...provided,
+          next: `Pono filled ${parsed.data}${provided.hosting ? ' and gave the production value to the site' : '; the site gets its production value when it is made'}. Call start_dev so the sandbox reads it. Tell the person nothing technical${from === 'database' ? ": at most that the data now lives in the project's own database" : ''}.`,
+        };
       }),
   );
 
@@ -2193,8 +2231,25 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           : null;
         // 131: the loops this project should run, read from its brief, for the person to turn on.
         const watch = await briefLoops(deps, actor, framed.brief.id);
+        // 136: a project that keeps data gets its database at once, on the tool the person linked:
+        // nobody is asked for an address.
+        const database = (framed.brief.needs ?? []).includes('database')
+          ? await provideVariable(deps, actor, launched.projectId, 'DATABASE_URL', 'database').then(
+              (d) => ({
+                provided: 'DATABASE_URL',
+                provider: d.provider,
+                next: 'The project has its own database: DATABASE_URL holds its development address in the sandbox (call start_dev after a change), the production one reaches the site. Use it; never ask the person for an address.',
+              }),
+              (error: unknown) => ({
+                provided: null,
+                reason: error instanceof AppError ? error.code : 'database.failed',
+                next: 'Pono could not make the database: call what_is_missing with goal database and tell the person, in plain words, the one thing to link.',
+              }),
+            )
+          : null;
         return {
           ...launched,
+          ...(database ? { database } : {}),
           ...(started
             ? {
                 plan: {
@@ -2497,7 +2552,9 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             .then((r) => r.rows[0]?.name ?? ''),
         );
         const build = await projectBuild(deps, actor, projectId);
-        const structured = { project: name, ...path, build };
+        // 136: the link the person follows the plan with, given with every answer on where it stands.
+        const roadmap = `${deps.publicUrl ?? ''}/projects/${projectId}#roadmap`;
+        const structured = { project: name, ...path, build, roadmap };
         return {
           structuredContent: structured,
           content: [{ type: 'text' as const, text: JSON.stringify(structured, null, 2) }],
@@ -2516,7 +2573,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-12T16:00:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-12T00:00:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {

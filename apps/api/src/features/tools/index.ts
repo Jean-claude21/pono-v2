@@ -160,6 +160,13 @@ const USE_FR = Object.fromEntries(Object.entries(USE_NAMES).map(([k, v]) => [k, 
   string
 >;
 
+/** Other words a plan may use for a known use, so the roadmap still finds it (136). */
+export const USE_ALIASES: Partial<Record<KnownUse, string[]>> = {
+  deploys: ['Hébergement', 'Hosting', 'Mise en ligne', 'Site'],
+  database: ['Base', 'Données', 'Data'],
+  mail: ['E-mail', 'Email', 'Courriel'],
+};
+
 /** A known use's name, null for the person's own (their label says it). */
 export const knownUseName = (usage: string): { fr: string; en: string } | null =>
   known(usage) ? USE_NAMES[usage] : null;

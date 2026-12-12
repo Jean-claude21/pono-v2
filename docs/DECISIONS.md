@@ -2546,3 +2546,17 @@ main contre la décision de généricité ; garde tout ce qu'elles montrent.
 - **Un seul plan par projet** : valider un plan écarte les autres propositions.
 - **Pono s'adapte à l'assistant** : le nom du projet est pris comme la personne le dit ; la
   conversation gardée revient à la reprise ; ce que l'assistant oublie lui est dit, sans refus.
+
+## D-141 — Ce que le test complet a corrigé (136)
+
+**Tranché le 2026-12-12**, après un test complet suivi critère par critère.
+
+- **Un test commence par ses critères** : écrits et gardés avant de lancer, chacun réussi ou échoué,
+  du cadrage à la reprise ; le rapport les suit un par un.
+- **Pono remplit les valeurs techniques** : la base du projet et les clés au hasard ne sont jamais
+  demandées à la personne. Ce que Pono a rempli se voit dans Réglages, et une valeur tapée reprend la
+  main. Les valeurs de production vont à l'hébergeur à la création du site, sans être montrées.
+- **Le plan tenu par Pono fait foi** tant que sa PR n'est pas fusionnée : la feuille de route et la
+  reprise le montrent, et le disent.
+- **Le travail du chat fait avancer le plan** : un envoi nomme les tâches qu'il avance.
+- **Un aperçu endormi se réveille** au lieu de rendre une erreur.

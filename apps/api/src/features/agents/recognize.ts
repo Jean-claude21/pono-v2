@@ -28,6 +28,14 @@ export function repositoryOf(remoteOrName: string): string | null {
   return null;
 }
 
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .split(/[^a-z0-9]+/u)
+    .filter(Boolean);
+
 const normalize = (s: string) =>
   s
     .toLowerCase()
@@ -59,6 +67,17 @@ export function recognize(
     );
     if (partial.length === 1) return { kind: 'found', project: partial[0]!, by: 'partial' };
     if (partial.length > 1) return { kind: 'ambiguous', candidates: partial };
+    // 136: the person says it in their words (« le cahier du pressing » for cahier-de-pressing):
+    // every word of four letters or more is in the name.
+    const said = words(hint.query!).filter((w) => w.length >= 4);
+    if (said.length) {
+      const byWords = projects.filter((p) => {
+        const has = new Set([...words(p.name), ...words(p.repository)]);
+        return said.every((w) => has.has(w));
+      });
+      if (byWords.length === 1) return { kind: 'found', project: byWords[0]!, by: 'partial' };
+      if (byWords.length > 1) return { kind: 'ambiguous', candidates: byWords };
+    }
   }
   return { kind: 'none', recent: byRecent.slice(0, 5) };
 }

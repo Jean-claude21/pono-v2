@@ -3,6 +3,8 @@ import { Segmented } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
+import { nameOf } from '@/lib/providers';
+import { STATE, type TaskView } from '@/features/tasks/Tasks';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Button, StateText } from '@/ui/kit';
@@ -19,6 +21,7 @@ interface RoadmapTask {
   title: string;
   number: number | null;
   column: Column | null;
+  state: TaskView['state'] | null;
   notBefore: string | null;
   due: string | null;
   after: string[];
@@ -29,7 +32,7 @@ interface RoadmapPhase {
   outcome: string | null;
   features: string[];
   exit: string[];
-  tools: string[];
+  tools: { name: string; provider?: string | null }[];
   milestone: string | null;
   state: 'done' | 'running' | 'planned';
   tasks: RoadmapTask[];
@@ -42,6 +45,7 @@ interface Roadmap {
   next: string | null;
   phases: RoadmapPhase[];
   waiting: { number: number; title: string } | null;
+  file: { yaml: string; pending: number | null } | null;
 }
 
 type View = 'phases' | 'board' | 'calendar' | 'milestones' | 'text';
@@ -110,7 +114,9 @@ function TaskLine({ t, all }: Readonly<{ t: RoadmapTask; all: RoadmapTask[] }>) 
           })}
         </StateText>
       ) : t.column ? (
-        <StateText tone={COLUMN[t.column].tone}>{COLUMN[t.column].text()}</StateText>
+        <StateText tone={COLUMN[t.column].tone}>
+          {t.state ? STATE[t.state]() : COLUMN[t.column].text()}
+        </StateText>
       ) : (
         <span className="small mute">{m.roadmap_planned_task()}</span>
       )}
@@ -153,7 +159,16 @@ function Phases({ road }: Readonly<{ road: Roadmap }>) {
               </dl>
               {p.tools.length > 0 && (
                 <p className="small soft">
-                  {m.planprop_phase_tools()} {p.tools.join(' · ')}
+                  {m.roadmap_tools()}{' '}
+                  {p.tools
+                    .map((t) =>
+                      t.provider
+                        ? m.roadmap_tool_linked({ tool: t.name, provider: nameOf(t.provider) })
+                        : t.provider === null
+                          ? m.roadmap_tool_to_link({ tool: t.name })
+                          : t.name,
+                    )
+                    .join(' · ')}
                 </p>
               )}
             </div>
@@ -390,16 +405,16 @@ function Milestones({ road }: Readonly<{ road: Roadmap }>) {
   );
 }
 
-function PlanText({ projectId }: Readonly<{ projectId: string }>) {
-  const files = useApi<{ files: { kind: string; content: string | null }[] }>(
-    `/v1/projects/${projectId}/files`,
-  );
-  if (!files.result) return <p className="soft">{m.roadmap_loading()}</p>;
-  const plan = files.result.ok ? files.result.data.files.find((f) => f.kind === 'plan') : null;
-  return plan?.content ? (
+/** The plan as its file (136): the same plan as the other views, as Pono holds it. */
+function PlanText({ road }: Readonly<{ road: Roadmap }>) {
+  return road.file ? (
     <>
-      <p className="small soft">{m.roadmap_text_intro()}</p>
-      <pre className="road-yaml">{plan.content}</pre>
+      <p className="small soft">
+        {road.file.pending
+          ? m.roadmap_text_pending({ ref: `#${road.file.pending}` })
+          : m.roadmap_text_intro()}
+      </p>
+      <pre className="road-yaml">{road.file.yaml}</pre>
     </>
   ) : (
     <p className="soft">{m.roadmap_text_none()}</p>
@@ -462,13 +477,17 @@ export function Roadmap({ projectId }: Readonly<{ projectId: string }>) {
             ['text', m.roadmap_view_text()],
           ]}
         />
-        <span className="small soft">{m.roadmap_source()}</span>
+        <span className="small soft">
+          {road.file?.pending
+            ? m.roadmap_source_pending({ ref: `#${road.file.pending}` })
+            : m.roadmap_source()}
+        </span>
       </div>
       {view === 'phases' && <Phases road={road} />}
       {view === 'board' && <Board road={road} />}
       {view === 'calendar' && <Calendar road={road} projectId={projectId} />}
       {view === 'milestones' && <Milestones road={road} />}
-      {view === 'text' && <PlanText projectId={projectId} />}
+      {view === 'text' && <PlanText road={road} />}
     </section>
   );
 }

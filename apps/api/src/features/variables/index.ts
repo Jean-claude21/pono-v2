@@ -7,6 +7,8 @@ import type { Sealer } from '../../platform/secrets.js';
 import { record } from '../journal/index.js';
 import { secretsGuard, type ChangedFile } from '../releases/guards.js';
 
+export { provideVariable, sendToHosting, type ProvidedFrom } from './provide.js';
+
 export interface VariablesDeps {
   pool: Pool;
   sealer: Sealer;
@@ -22,6 +24,8 @@ export interface VariableView {
   set: boolean;
   requestedReason: string | null;
   setAt: string | null;
+  /** 136: who filled it — the person, or Pono (a generated secret, the project database address). */
+  origin: 'person' | 'generated' | 'database';
 }
 
 /** A project's development variables, by name: values are never read back (D-007). */
@@ -38,8 +42,9 @@ export async function listVariables(
       set: boolean;
       requested_reason: string | null;
       set_at: Date | null;
+      origin: VariableView['origin'];
     }>(
-      'SELECT name, sealed_value IS NOT NULL AS set, requested_reason, set_at FROM project_variables WHERE project_id = $1 ORDER BY name',
+      'SELECT name, sealed_value IS NOT NULL AS set, requested_reason, set_at, origin FROM project_variables WHERE project_id = $1 ORDER BY name',
       [projectId],
     );
     return rows.map((r) => ({
@@ -47,6 +52,7 @@ export async function listVariables(
       set: r.set,
       requestedReason: r.requested_reason,
       setAt: r.set_at?.toISOString() ?? null,
+      origin: r.origin,
     }));
   });
 }
@@ -68,7 +74,8 @@ export async function setVariable(
       `INSERT INTO project_variables (organization_id, project_id, name, sealed_value, set_by, set_at)
        VALUES ($1, $2, $3, $4, $5, now())
        ON CONFLICT (project_id, name) DO UPDATE
-         SET sealed_value = excluded.sealed_value, set_by = excluded.set_by, set_at = now()`,
+         SET sealed_value = excluded.sealed_value, set_by = excluded.set_by, set_at = now(),
+             origin = 'person', sealed_production = NULL`,
       [actor.organizationId, projectId, name, deps.sealer.seal(value), actor.personId],
     );
     await client.query(

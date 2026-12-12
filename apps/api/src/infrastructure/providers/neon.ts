@@ -7,7 +7,7 @@ const ID = 'neon';
 const API = 'https://console.neon.tech/api/v2';
 
 interface ProjectsAnswer {
-  projects: { id: string; name: string }[];
+  projects: { id: string; name: string; org_id?: string | null }[];
 }
 
 const headers = (token: string) => ({ authorization: `Bearer ${token}` });
@@ -43,7 +43,92 @@ export function neonDatabase(fetchImpl: Fetch): Database & Connectable {
       const match = (await projects(token, name)).find((p) => p.name.toLowerCase() === wanted);
       return match ? { ref: match.id } : null;
     },
+    async provision(token, name) {
+      const call = <T>(path: string, method = 'GET', body?: unknown) =>
+        fetchJson<T>(fetchImpl, {
+          provider: ID,
+          url: `${API}${path}`,
+          method,
+          headers: headers(token),
+          ...(body === undefined ? {} : { body }),
+        });
+      const wanted = name.toLowerCase();
+      const all = await projects(token);
+      let ref = all.find((p) => p.name.toLowerCase() === wanted)?.id ?? null;
+      if (!ref) {
+        // A key that belongs to organizations makes projects in one: the one holding most of the
+        // person's projects, else their first.
+        const orgs = await call<{ organizations?: { id: string }[] }>(
+          '/users/me/organizations',
+        ).catch(() => ({ organizations: [] }));
+        const count = new Map<string, number>();
+        for (const p of all) if (p.org_id) count.set(p.org_id, (count.get(p.org_id) ?? 0) + 1);
+        const org =
+          [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? orgs.organizations?.[0]?.id ?? null;
+        const made = await call<{ project: { id: string } }>('/projects', 'POST', {
+          project: {
+            name,
+            ...(org ? { org_id: org } : {}),
+            // The smallest size, asleep when unused (REGLES: never keep a base awake).
+            default_endpoint_settings: {
+              autoscaling_limit_min_cu: 0.25,
+              autoscaling_limit_max_cu: 0.25,
+            },
+          },
+        });
+        ref = made.project.id;
+      }
+      const branches = (await call<{ branches: NeonBranch[] }>(`/projects/${ref}/branches`))
+        .branches;
+      const main = branches.find((b) => b.default) ?? branches[0];
+      if (!main) throw new ProviderError(ID, 409, 'The database has no branch.');
+      let dev = branches.find((b) => b.name === 'dev');
+      if (!dev)
+        dev = (
+          await call<{ branch: NeonBranch }>(`/projects/${ref}/branches`, 'POST', {
+            branch: { name: 'dev', parent_id: main.id },
+            endpoints: [
+              {
+                type: 'read_write',
+                autoscaling_limit_min_cu: 0.25,
+                autoscaling_limit_max_cu: 0.25,
+              },
+            ],
+          })
+        ).branch;
+      const address = async (branch: NeonBranch) => {
+        // The branch's endpoint may still be starting just after it was made: a few tries.
+        for (let attempt = 0; ; attempt++) {
+          try {
+            const db = (
+              await call<{ databases: { name: string; owner_name: string }[] }>(
+                `/projects/${ref}/branches/${branch.id}/databases`,
+              )
+            ).databases[0];
+            if (!db) throw new ProviderError(ID, 409, 'The branch has no database.');
+            const q = new URLSearchParams({
+              branch_id: branch.id,
+              database_name: db.name,
+              role_name: db.owner_name,
+              pooled: 'true',
+            });
+            return (await call<{ uri: string }>(`/projects/${ref}/connection_uri?${q}`)).uri;
+          } catch (error) {
+            if (attempt >= 4 || !(error instanceof ProviderError) || (error.status ?? 0) < 409)
+              throw error;
+            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+          }
+        }
+      };
+      return { ref, production: await address(main), development: await address(dev) };
+    },
   };
+}
+
+interface NeonBranch {
+  id: string;
+  name: string;
+  default?: boolean;
 }
 
 /**
