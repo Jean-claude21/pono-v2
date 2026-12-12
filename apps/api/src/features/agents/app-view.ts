@@ -55,11 +55,11 @@ function render(d){if(!d||!d.steps)return;
  if(host){var u=(host.facts||{}).url;B.push({id:"hosting",x:C[3],y:R[1],n:host.service||"Hébergeur",k:"En ligne",t:host.tone,l:u?String(u).replace(/^https?:\\/\\//,""):"pas encore en ligne",g:!host.service})}
  var lp=d.loops||{count:0,open:0};
  B.push({id:"loops",x:C[3],y:R[2],n:"Boucles",k:String(lp.count),t:lp.open>0?"warning":"healthy",l:lp.count+" boucles · "+lp.open+" signaux ouverts"});
- var feed=[],stand=[];(d.tools||[]).forEach(function(t){(["visits","errors","payments"].indexOf(t.usage)>=0?feed:stand).push(t)});
- var fs=[[C[2],R[2]],[C[1],R[2]]],ss=[[C[2],R[1]],[C[0],R[2]]];
- feed.slice(0,fs.length).forEach(function(t,i){B.push({id:"f"+i,x:fs[i][0],y:fs[i][1],n:t.provider,k:USE[t.usage]||t.label||t.usage,t:t.linked?"healthy":"idle",l:t.linked?"relié":"pas relié",g:!t.linked});
-  L.push(["f"+i,"r","loops","l",t.linked?"nourrit":"pas relié",t.linked?"go":"off"])});
- stand.slice(0,ss.length).forEach(function(t,i){B.push({id:"s"+i,x:ss[i][0],y:ss[i][1],n:t.provider,k:USE[t.usage]||t.label||t.usage,t:t.linked?"healthy":"idle",l:t.linked?"relié":"pas relié",g:!t.linked})});
+ var feed=[],stand=[];(d.tools||[]).forEach(function(t){((t.feeds||[]).length?feed:stand).push(t)});
+ var ry=function(r){return 24+160*r},sp=[[C[2],ry(2)],[C[1],ry(2)],[C[0],ry(2)],[C[2],ry(1)]];
+ for(var r=3;sp.length<feed.length+stand.length;r++)sp.push([C[2],ry(r)],[C[1],ry(r)],[C[0],ry(r)]);
+ feed.concat(stand).forEach(function(t,i){var f=(t.feeds||[]).length>0;B.push({id:"t"+i,x:sp[i][0],y:sp[i][1],n:t.provider||t.usage,k:USE[t.usage]||t.label||t.usage,t:t.linked?"healthy":"idle",l:t.linked?"relié":"pas relié",g:!t.linked});
+  if(f)L.push(["t"+i,"r","loops","l",t.linked?"nourrit":"pas relié",t.linked?"go":"off"])});
  L.push(["agent","r","sandbox","l",ag?"code dans":"pas relié",ag?"go":"off"],["sandbox","r","code","l","pousse","go"],
   ["code","r","rule","l",wait&&num?"propose v"+num:"propose",wait?"hot":"go"],["rule","b","hosting","t","met en ligne",host&&host.service?"go":"off"],
   ["agent","b","ai","t","confie des tâches",by.ai&&by.ai.state!=="none"?"go":"off"],["hosting","b","loops","t","lu chaque heure","go"]);
@@ -74,7 +74,7 @@ function render(d){if(!d||!d.steps)return;
   '<line class="sep" x1="0" y1="34" x2="'+BW+'" y2="34"/><text class="n" x="10" y="23">'+esc(cut(b.n,16))+'</text>'+
   '<text class="k" x="'+(BW-10)+'" y="22" text-anchor="end">'+esc(cut(b.k,12))+'</text>'+
   '<rect class="dot" x="10" y="46" width="8" height="8"/><text class="l" x="26" y="54">'+esc(cut(b.l,24))+'</text></g>'});
- document.getElementById("svg").innerHTML=g}
+ var sv=document.getElementById("svg");sv.setAttribute("viewBox","0 0 1080 "+(Math.max.apply(null,B.map(function(b){return b.y+BH}))+30));sv.innerHTML=g}
 // MCP Apps: the host sends the tool's result after the handshake.
 var id=0;function send(m,p){window.parent.postMessage({jsonrpc:"2.0",id:++id,method:m,params:p},"*")}
 window.addEventListener("message",function(e){var m=e.data||{};

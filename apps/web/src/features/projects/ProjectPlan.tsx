@@ -6,6 +6,7 @@ import { ToolMark, toolName } from '@/features/shell/ToolMark';
 import { ReleaseCompare } from '@/features/home/ReleaseCompare';
 import { Icon, type IconName } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
+import { say, useMeasures, type Words } from '@/features/loops/words';
 
 type Tone = 'healthy' | 'active' | 'warning' | 'failing' | 'idle';
 type StepId = 'ai' | 'sandbox' | 'code' | 'rule' | 'hosting' | 'database';
@@ -30,12 +31,31 @@ export interface PlanView {
   canRollBack: boolean;
   verdict: Verdict;
   codingAgents: { agent: string; method: string | null }[];
-  tools: { usage: string; label: string | null; provider: string; linked: boolean }[];
-  loops: { count: number; levels: Record<string, number>; open: number };
+  /** 128: the tools in force and those the loops really read, each with the loops it feeds. */
+  tools: {
+    usage: string;
+    label: string | null;
+    provider: string | null;
+    linked: boolean;
+    feeds: { id: string; name: Words }[];
+  }[];
+  loops: {
+    count: number;
+    levels: Record<string, number>;
+    open: number;
+    list: { id: string; name: Words; level: string }[];
+  };
+  goals: {
+    measure: string;
+    target: number;
+    dueOn: string;
+    progress: number | null;
+    status: string;
+  }[];
 }
 
 /** Where the person goes from a block: a part of this page, or another page. */
-export type PlanPart = 'sandbox' | 'releases' | 'settings' | 'tasks';
+export type PlanPart = 'sandbox' | 'releases' | 'settings' | 'tasks' | 'visits';
 
 interface Block {
   id: string;
@@ -90,6 +110,13 @@ const VERDICT: Record<Verdict, () => string> = {
   not_online: m.path_verdict_not_online,
   not_checked: m.path_verdict_not_checked,
   all_good: m.path_verdict_all_good,
+};
+
+const LEVEL: Record<string, () => string> = {
+  observe: m.loops_level_observe,
+  propose: m.loops_level_propose,
+  act_window: m.loops_level_act_window,
+  act_alone: m.loops_level_act_alone,
 };
 
 const AGENT_NAME: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex' };
@@ -259,56 +286,61 @@ export function planBlocks(view: PlanView): { blocks: Block[]; links: Link[] } {
       actions: [{ text: m.plan_open_ais(), primary: ai.state === 'none', href: '/agents' }],
     });
 
-  // The project's other tools (110): those a loop reads stand beside the loops and feed them;
-  // the others sit below the code, each linked or not yet.
-  const LOOP_SOURCES = new Set(['visits', 'errors', 'payments']);
-  const feeding = view.tools.filter((t) => LOOP_SOURCES.has(t.usage));
-  const standing = view.tools.filter((t) => !LOOP_SOURCES.has(t.usage));
-  const feedSpots: [number, number][] = [
-    [COL[2]!, ROW[2]!],
-    [COL[2]!, ROW[3]!],
-    [COL[1]!, ROW[3]!],
+  // The project's other tools (128): those the loops read stand nearest the loops and feed them;
+  // the others follow. The canvas grows a row at a time when there are more.
+  const feeding = view.tools.filter((t) => t.feeds.length > 0);
+  const standing = view.tools.filter((t) => t.feeds.length === 0);
+  const rowY = (r: number) => ROW[r] ?? ROW[0]! + r * (ROW[1]! - ROW[0]!);
+  const spots: [number, number][] = [
+    [COL[2]!, rowY(2)],
+    [COL[2]!, rowY(3)],
+    [COL[1]!, rowY(2)],
+    [COL[1]!, rowY(3)],
+    [COL[0]!, rowY(2)],
+    [COL[0]!, rowY(3)],
+    [COL[2]!, rowY(1)],
   ];
-  const standSpots: [number, number][] = [
-    [COL[2]!, ROW[1]!],
-    [COL[1]!, ROW[2]!],
-    [COL[0]!, ROW[2]!],
-    [COL[0]!, ROW[3]!],
-  ];
-  const toolBlock = (t: PlanView['tools'][number], id: string, x: number, y: number): Block => ({
-    id,
-    x,
-    y,
-    mark: { tool: t.provider },
-    name: toolName(t.provider),
-    kind: USE[t.usage]?.() ?? t.label ?? t.usage,
-    tone: t.linked ? 'healthy' : 'idle',
-    line: t.linked ? m.plan_tool_linked() : m.plan_tool_not_linked(),
-    ghost: !t.linked,
-    facts: [t.linked ? m.plan_tool_linked_fact() : m.plan_tool_named_fact()],
-    actions: [
-      {
-        text: t.linked ? m.plan_open_tools() : m.plan_link_tool({ tool: toolName(t.provider) }),
-        primary: !t.linked,
-        href: t.linked ? '/connections' : '/connections#all-tools',
-      },
-    ],
-  });
-  feeding.slice(0, feedSpots.length).forEach((t, i) => {
-    const [x, y] = feedSpots[i]!;
-    blocks.push(toolBlock(t, `tool-f${i}`, x, y));
-    links.push({
-      from: `tool-f${i}`,
-      fromSide: 'r',
-      to: 'loops',
-      toSide: 'l',
-      text: t.linked ? m.plan_link_feeds() : m.plan_link_off(),
-      kind: t.linked ? 'go' : 'off',
-    });
-  });
-  standing.slice(0, standSpots.length).forEach((t, i) => {
-    const [x, y] = standSpots[i]!;
-    blocks.push(toolBlock(t, `tool-s${i}`, x, y));
+  for (let r = 4; spots.length < view.tools.length; r += 1)
+    spots.push([COL[2]!, rowY(r)], [COL[1]!, rowY(r)], [COL[0]!, rowY(r)]);
+  const feedNames = (t: PlanView['tools'][number]) => t.feeds.map((f) => say(f.name));
+  const toolBlock = (t: PlanView['tools'][number], id: string, x: number, y: number): Block => {
+    const name = t.provider ? toolName(t.provider) : label('kind', t.usage);
+    return {
+      id,
+      x,
+      y,
+      mark: t.provider ? { tool: t.provider } : { icon: 'plug' },
+      name,
+      kind: USE[t.usage]?.() ?? t.label ?? label('kind', t.usage),
+      tone: t.linked ? 'healthy' : 'idle',
+      line: t.linked ? m.plan_tool_linked() : m.plan_tool_not_linked(),
+      ghost: !t.linked,
+      facts: [
+        t.linked ? m.plan_tool_linked_fact() : m.plan_tool_named_fact(),
+        ...(t.feeds.length ? [m.plan_tool_feeds({ loops: feedNames(t).join(', ') })] : []),
+      ],
+      actions: [
+        {
+          text: t.linked ? m.plan_open_tools() : m.plan_link_tool({ tool: name }),
+          primary: !t.linked,
+          href: t.linked ? '/connections' : `/connections#kind-${t.usage}`,
+        },
+      ],
+    };
+  };
+  [...feeding, ...standing].forEach((t, i) => {
+    const [x, y] = spots[i]!;
+    const id = `tool-${i}`;
+    blocks.push(toolBlock(t, id, x, y));
+    if (t.feeds.length)
+      links.push({
+        from: id,
+        fromSide: 'r',
+        to: 'loops',
+        toSide: 'l',
+        text: t.linked ? m.plan_link_feeds() : m.plan_link_off(),
+        kind: t.linked ? 'go' : 'off',
+      });
   });
 
   blocks.push({
@@ -320,8 +352,25 @@ export function planBlocks(view: PlanView): { blocks: Block[]; links: Link[] } {
     kind: String(view.loops.count),
     tone: view.loops.open > 0 ? 'warning' : 'healthy',
     line: m.plan_loops_line({ count: String(view.loops.count), open: String(view.loops.open) }),
-    facts: [m.plan_loops_fact()],
-    actions: [{ text: m.plan_open_loops(), href: '/rules' }],
+    facts: [
+      m.plan_loops_fact(),
+      // 128: each loop by name, and the project's goals (126).
+      ...view.loops.list.map(
+        (l) => `${say(l.name)} · ${(LEVEL[l.level] ?? m.loops_level_observe)()}`,
+      ),
+      ...(view.goals.length
+        ? [
+            m.plan_goals_fact({
+              count: String(view.goals.length),
+              reached: String(view.goals.filter((g) => g.status === 'reached').length),
+            }),
+          ]
+        : []),
+    ],
+    actions: [
+      { text: m.plan_open_loops(), href: '/rules' },
+      ...(view.goals.length ? [{ text: m.plan_open_goals(), part: 'visits' as const }] : []),
+    ],
   });
 
   const has = (id: string) => blocks.some((b) => b.id === id);
@@ -463,6 +512,8 @@ export function ProjectPlan({
   status: ReactNode;
 }>) {
   const data = useApi<PlanView>(`/v1/projects/${projectId}/path`);
+  // 128: the declared tools' names and marks, and their kinds, for the blocks they bring.
+  useMeasures();
   const [view, setView] = useState<'plan' | 'list'>('plan');
   const [open, setOpen] = useState<string | null>(null);
   const [scale, setScale] = useState(1);

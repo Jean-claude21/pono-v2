@@ -12,6 +12,8 @@ import { modeInForce, verifyLive, type ReleaseMode } from '../releases/index.js'
 import { releaseServer, type ServersDeps } from '../servers/index.js';
 import { loopSettings, loopsOf, type LoopLevel } from '../loops/index.js';
 import { toolSlug, toolsFor } from '../tools/index.js';
+import { measuresOf, type Loop } from '../loops/definitions.js';
+import { measureOf } from '../measures/catalog.js';
 
 /**
  * The path of a project, as the person sees it (036, the validated schema): their AI, the project's
@@ -72,10 +74,20 @@ async function projectRow(deps: HandoverDeps, actor: Actor, id: string): Promise
 export interface PlanExtras {
   /** The coding agents signed in once for every project (100), first the one tasks use. */
   codingAgents: { agent: string; method: string | null }[];
-  /** The tools in force for this project, other than its hosting and database, each linked or not. */
-  tools: { usage: string; label: string | null; provider: string; linked: boolean }[];
+  /**
+   * The project's tools other than its hosting and database (128): those in force, and those its
+   * loops really read, each linked or not, with the loops it feeds. `provider` is null when a loop
+   * reads a kind of tool the person has not linked yet.
+   */
+  tools: PlanTool[];
   /** The account's loops that watch this project: how many, at which level, how many signals open. */
-  loops: { count: number; levels: Record<LoopLevel, number>; open: number };
+  loops: {
+    count: number;
+    levels: Record<LoopLevel, number>;
+    open: number;
+    /** 128: each loop by name, with its level. */
+    list: { id: string; name: { fr: string; en: string }; level: LoopLevel }[];
+  };
   /** 126: the project's goals, each with its progress and whether it keeps pace. */
   goals: {
     measure: string;
@@ -84,6 +96,76 @@ export interface PlanExtras {
     progress: number | null;
     status: string;
   }[];
+}
+
+export interface PlanTool {
+  usage: string;
+  label: string | null;
+  provider: string | null;
+  linked: boolean;
+  feeds: { id: string; name: { fr: string; en: string } }[];
+}
+
+/**
+ * Where each loop reads (128): for every measure it reads, the tool that brings it (a declared
+ * tool), else the person's linked tools of that kind, else the kind alone. Pono's own records
+ * need no tool.
+ */
+const PATH_KINDS = new Set(['pono', 'hosting', 'database']);
+
+export function loopReads(
+  loops: readonly Loop[],
+  linked: readonly { provider: string; kind: string }[],
+): { kind: string; provider: string | null; loop: Loop }[] {
+  const out: { kind: string; provider: string | null; loop: Loop }[] = [];
+  for (const loop of loops) {
+    const defs = measuresOf(loop.condition, loop.measure).flatMap((id) => {
+      const def = measureOf(id);
+      return def ? [def] : [];
+    });
+    const sources = defs.length
+      ? defs.map((d) => ({ kind: d.source, provider: d.provider ?? null }))
+      : [{ kind: loop.source, provider: null }];
+    for (const src of sources) {
+      // Pono's own records need no tool; the hosting and the base are steps of the path already.
+      if (PATH_KINDS.has(src.kind)) continue;
+      const providers = src.provider
+        ? [src.provider]
+        : linked.filter((c) => c.kind === src.kind).map((c) => c.provider);
+      if (providers.length === 0) out.push({ kind: src.kind, provider: null, loop });
+      for (const provider of providers) out.push({ kind: src.kind, provider, loop });
+    }
+  }
+  return out;
+}
+
+/** The plan's tools (128): those in force, then those the loops read, each with what it feeds. */
+export function planTools(
+  inForce: readonly Omit<PlanTool, 'feeds'>[],
+  reads: ReturnType<typeof loopReads>,
+  linkedSlugs: ReadonlySet<string>,
+): PlanTool[] {
+  const key = (provider: string | null, kind: string) =>
+    provider ? toolSlug(provider) : `kind:${kind}`;
+  const tools = new Map<string, PlanTool>();
+  for (const t of inForce) tools.set(key(t.provider, t.usage), { ...t, feeds: [] });
+  for (const r of reads) {
+    const k = key(r.provider, r.kind);
+    const tool =
+      tools.get(k) ??
+      tools
+        .set(k, {
+          usage: r.kind,
+          label: null,
+          provider: r.provider,
+          linked: r.provider !== null && linkedSlugs.has(toolSlug(r.provider)),
+          feeds: [],
+        })
+        .get(k)!;
+    if (!tool.feeds.some((f) => f.id === r.loop.id))
+      tool.feeds.push({ id: r.loop.id, name: r.loop.name });
+  }
+  return [...tools.values()];
 }
 
 /** The six steps of the path, with their state now (one read of the database, one of the hosting). */
@@ -167,7 +249,7 @@ export async function projectPath(
         ).rows.map((o) => o.name),
       ].map(toolSlug),
     );
-    const tools = (await toolsFor(client, projectId))
+    const inForce = (await toolsFor(client, projectId))
       .filter((t) => t.usage !== 'deploys' && t.usage !== 'database')
       .map((t) => ({
         usage: t.usage,
@@ -175,6 +257,11 @@ export async function projectPath(
         provider: t.provider,
         linked: t.source === 'connection' || linkedSlugs.has(toolSlug(t.provider)),
       }));
+    const linkedTools = (
+      await client.query<{ provider: string; kind: string }>(
+        "SELECT provider, kind FROM connections WHERE status = 'active'",
+      )
+    ).rows;
     const settings = await loopSettings(client);
     const levels: Record<LoopLevel, number> = {
       observe: 0,
@@ -187,6 +274,8 @@ export async function projectPath(
       (l) => !l.projects || l.projects.includes(projectId),
     );
     for (const l of watching) levels[settings.get(l.id)?.level ?? 'observe'] += 1;
+    // 128: the plan's tools come from what is in force and from what the loops really read.
+    const tools = planTools(inForce, loopReads(watching, linkedTools), linkedSlugs);
     const open = (
       await client.query<{ n: number }>(
         'SELECT count(*)::int AS n FROM signals WHERE resolved_at IS NULL AND project_id = $1',
@@ -202,7 +291,16 @@ export async function projectPath(
       databaseConnected,
       codingAgents,
       tools,
-      loops: { count: watching.length, levels, open },
+      loops: {
+        count: watching.length,
+        levels,
+        open,
+        list: watching.map((l) => ({
+          id: l.id,
+          name: l.name,
+          level: settings.get(l.id)?.level ?? 'observe',
+        })),
+      },
       goals: (await goalsOf(client, deps.now(), projectId)).map((g) => ({
         measure: g.measure,
         target: g.target,
