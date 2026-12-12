@@ -344,6 +344,9 @@ export interface World {
   tool?: (url: string, init?: RequestInit) => Promise<Response>;
   deployments: Map<string, Deployment[]>;
   databases: Map<string, string>;
+  /** 136: databases Pono made at the database tool, by name; and the variables a site holds. */
+  provisioned: string[];
+  siteVariables: Map<string, { name: string; production: string; development: string }[]>;
   links: Map<string, 'up' | 'down'>;
   /** Credentials the adapters were called with: never anything else than the sealed one, opened. */
   seen: string[];
@@ -413,6 +416,8 @@ export function world(): World {
     sites: new Map(),
     deployments: new Map(),
     databases: new Map(),
+    provisioned: [],
+    siteVariables: new Map(),
     links: new Map(),
     seen: [],
     keys: [],
@@ -661,6 +666,11 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async buildBranch(_credential, ref, branch) {
       w.branchBuilds.push(`${ref}@${branch}`);
     },
+    async setVariables(_credential, ref, variables) {
+      const held = new Map((w.siteVariables.get(ref) ?? []).map((v) => [v.name, v]));
+      for (const v of variables) held.set(v.name, v);
+      w.siteVariables.set(ref, [...held.values()]);
+    },
     async startBuild(_credential, ref) {
       w.deployments.set(ref, [
         {
@@ -679,6 +689,16 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async findProject(_credential, name) {
       const ref = w.databases.get(name);
       return ref ? { ref } : null;
+    },
+    async provision(_credential, name) {
+      const ref = w.databases.get(name) ?? `db-${name}`;
+      if (!w.databases.has(name)) w.provisioned.push(name);
+      w.databases.set(name, ref);
+      return {
+        ref,
+        production: `postgres://owner:prod-secret@main.${name}.db.test/app`,
+        development: `postgres://owner:dev-secret@dev.${name}.db.test/app`,
+      };
     },
   };
   const links: LinkChecker = { check: async (url) => w.links.get(url) ?? 'up' };

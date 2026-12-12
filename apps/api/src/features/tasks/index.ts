@@ -345,6 +345,37 @@ export async function transition(
   return { from: row.state, to, attempts: row.attempts };
 }
 
+/**
+ * 136: the tasks the assistant's pushed work advances start (« En cours »), as when the routine takes
+ * one. A task already further along stays where it is; a number the project does not have is said.
+ */
+export async function startTasks(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  numbers: number[],
+): Promise<{ number: number; state: TaskState | null }[]> {
+  const known = new Set((await listTasks(deps, actor, projectId)).map((t) => t.number));
+  const out: { number: number; state: TaskState | null }[] = [];
+  for (const number of [...new Set(numbers)]) {
+    if (!known.has(number)) {
+      out.push({ number, state: null });
+      continue;
+    }
+    const state = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      const now = await client.query<{ state: TaskState }>(
+        'SELECT state FROM task_runs WHERE project_id = $1 AND number = $2',
+        [projectId, number],
+      );
+      const from = now.rows[0]?.state ?? 'ready';
+      if (from !== 'ready' && from !== 'scheduled' && from !== 'returned') return from;
+      return (await transition(client, actor, projectId, number, 'start')).to;
+    });
+    out.push({ number, state });
+  }
+  return out;
+}
+
 /** A project's open tasks, in the order the routine takes them. */
 export async function listTasks(
   deps: ProjectsDeps,

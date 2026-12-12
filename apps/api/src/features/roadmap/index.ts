@@ -3,9 +3,10 @@ import { systemActor, type Actor, type AppEnv } from '../../platform/context.js'
 import { withOrganization } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { hashToken, newToken } from '../../platform/secrets.js';
-import { projectFiles, type ManifestDeps, type Plan } from '../manifest/index.js';
-import { runningPlan, type ProposedPlan } from '../plan-build/index.js';
+import { projectFiles, writePlan, type ManifestDeps, type Plan } from '../manifest/index.js';
+import { asPlanFile, runningPlan, type ProposedPlan } from '../plan-build/index.js';
 import { listTasks, type TaskView } from '../tasks/index.js';
+import { knownUseName, toolsFor, USE_ALIASES, USES } from '../tools/index.js';
 
 /**
  * A project's roadmap (134, D-139): one source, the plan (.pono/plan.yaml, as agreed in the chat),
@@ -34,9 +35,20 @@ export interface RoadmapTask {
   title: string;
   number: number | null;
   column: Column | null;
+  /** The task's own state, as the Tasks page names it (136); null when closed or not started. */
+  state: TaskView['state'] | null;
   notBefore: string | null;
   due: string | null;
   after: string[];
+}
+
+/**
+ * A tool a phase names (136): its name as the plan says it and, when Pono recognises the use, the
+ * tool in force for it on the project (null: nothing linked). Absent for a name Pono does not know.
+ */
+export interface RoadmapTool {
+  name: string;
+  provider?: string | null;
 }
 
 export interface RoadmapPhase {
@@ -45,7 +57,7 @@ export interface RoadmapPhase {
   outcome: string | null;
   features: string[];
   exit: string[];
-  tools: string[];
+  tools: RoadmapTool[];
   milestone: string | null;
   state: 'done' | 'running' | 'planned';
   tasks: RoadmapTask[];
@@ -63,6 +75,11 @@ export interface Roadmap {
   phases: RoadmapPhase[];
   /** The task waiting for the person, first: the roadmap's status line. */
   waiting: { number: number; title: string } | null;
+  /**
+   * The plan as a file (136, D-141): .pono/plan.yaml as Pono holds it, the very plan the other views
+   * read. `pending` is the pull request that brings it into the repository, while it is not merged.
+   */
+  file: { yaml: string; pending: number | null } | null;
 }
 
 type AnyPhase = ProposedPlan['phases'][number] | Plan['phases'][number];
@@ -87,6 +104,7 @@ export function readRoadmap(
       next: null,
       phases: [],
       waiting: null,
+      file: null,
     };
   const byNumber = new Map((open ?? []).map((t) => [t.number, t]));
   const phases: RoadmapPhase[] = plan.phases.map((ph) => {
@@ -101,6 +119,7 @@ export function readRoadmap(
         title: t.title,
         number,
         column,
+        state: live?.state ?? null,
         notBefore: live?.plan?.notBefore ?? t.not_before ?? null,
         due: live?.plan?.due ?? live?.due ?? t.due ?? null,
         after: t.after ?? [],
@@ -114,7 +133,7 @@ export function readRoadmap(
       outcome: ph.outcome ?? null,
       features: ph.features ?? [],
       exit: ph.exit ?? [],
-      tools: ph.tools ?? [],
+      tools: (ph.tools ?? []).map((name) => ({ name })),
       milestone: ph.milestone ?? null,
       state: done ? 'done' : started.length > 0 || ph.id === plan.current ? 'running' : 'planned',
       tasks,
@@ -139,8 +158,49 @@ export function readRoadmap(
     next,
     phases,
     waiting: decide ? { number: decide.number!, title: decide.title } : null,
+    file: null,
   };
 }
+
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, ' ')
+    .trim();
+
+/**
+ * Each phase tool with the tool in force for its use (136, pure): a name that is a use Pono knows
+ * (in French or English) or a linked provider's name. Any other name stays as written.
+ */
+export function linkTools(
+  phases: RoadmapPhase[],
+  inForce: { usage: string; provider: string }[],
+): RoadmapPhase[] {
+  const useOf = new Map<string, string>();
+  for (const use of USES) {
+    const names = knownUseName(use);
+    if (names)
+      for (const n of [names.fr, names.en, use, ...(USE_ALIASES[use] ?? [])])
+        useOf.set(fold(n), use);
+  }
+  const byUse = new Map(inForce.map((t) => [t.usage, t.provider]));
+  const providers = new Set(inForce.map((t) => fold(t.provider)));
+  return phases.map((ph) => ({
+    ...ph,
+    tools: ph.tools.map(({ name }) => {
+      const key = fold(name);
+      if (providers.has(key)) return { name, provider: name };
+      const use = useOf.get(key);
+      return use ? { name, provider: byUse.get(use) ?? null } : { name };
+    }),
+  }));
+}
+
+/** The phase and task ids of a plan, in order: what tells two plans apart for the roadmap. */
+const shape = (plan: Plan | null) =>
+  JSON.stringify(plan?.phases.map((p) => [p.id, (p.tasks ?? []).map((t) => t.id)]) ?? null);
 
 export async function projectRoadmap(
   deps: ManifestDeps,
@@ -149,12 +209,35 @@ export async function projectRoadmap(
 ): Promise<Roadmap> {
   const open = await listTasks(deps, actor, projectId).catch(() => null);
   const running = await runningPlan(deps, actor, projectId);
-  if (running)
-    return readRoadmap({ ...running.plan, current: running.current }, running.tasks, open, 'plan');
-  // No plan agreed in the chat: the repository's own .pono/plan.yaml, if it holds one.
   const files = await projectFiles(deps, actor, projectId).catch(() => null);
-  const file = files?.files.find((f) => f.kind === 'plan')?.plan ?? null;
-  return readRoadmap(file, {}, open, file ? 'file' : 'none');
+  const inRepository = files?.files.find((f) => f.kind === 'plan')?.plan ?? null;
+  const inForce = await withOrganization(deps.pool, actor.organizationId, (client) =>
+    toolsFor(client, projectId),
+  ).catch(() => []);
+  if (running) {
+    const road = readRoadmap(
+      { ...running.plan, current: running.current },
+      running.tasks,
+      open,
+      'plan',
+    );
+    const held = asPlanFile(running.plan, running.tasks, running.current);
+    // The file shows the plan Pono holds; while the repository still has another, the pull request
+    // that brings this one is said (136: the text view never contradicts the other views).
+    const pending = shape(inRepository) === shape(held) ? null : running.pullRequest;
+    return {
+      ...road,
+      phases: linkTools(road.phases, inForce),
+      file: { yaml: writePlan(held), pending },
+    };
+  }
+  // No plan agreed in the chat: the repository's own .pono/plan.yaml, if it holds one.
+  const road = readRoadmap(inRepository, {}, open, inRepository ? 'file' : 'none');
+  return {
+    ...road,
+    phases: linkTools(road.phases, inForce),
+    file: inRepository ? { yaml: writePlan(inRepository), pending: null } : null,
+  };
 }
 
 /* The calendar (134): an address to subscribe to, read on demand by the person's calendar. */

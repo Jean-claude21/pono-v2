@@ -225,6 +225,8 @@ const tables: Record<string, Record<string, () => string>> = {
     'variable.set': m.action_variable_set,
     'variable.removed': m.action_variable_removed,
     'variable.requested': m.action_variable_requested,
+    'variable.provided': m.action_variable_provided,
+    'variable.sent_to_hosting': m.action_variable_sent_to_hosting,
     'release.auto_rolled_back': m.action_release_auto_rolled_back,
     'analytics.linked': m.action_analytics_linked,
     'catalog.skill_saved': m.action_catalog_skill_saved,

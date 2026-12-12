@@ -75,7 +75,7 @@ export function ProjectSwitch({
       <Menu>
         <MenuTrigger className="proj-env" title={m.env_title()}>
           <Icon name="code" />
-          <span>{m.env_production()}</span>
+          <span>{current.productionUrl ? m.env_production() : m.env_dev()}</span>
           <Icon name="expand" />
         </MenuTrigger>
         <MenuContent className="switch-menu">

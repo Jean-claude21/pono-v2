@@ -190,7 +190,11 @@ export function PlanByUse({
   );
 }
 
-/** The project's build (130): its last validated plan, read by use. Nothing when there is none. */
+/**
+ * The project's build (130): its last validated plan, read by use. Nothing when there is none.
+ * 136: above the task list, its detail is folded (the roadmap shows the same phases): one line of
+ * progress, the detail on demand.
+ */
 export function BuildCard({ projectId }: Readonly<{ projectId: string }>) {
   const data = useApi<{ build: PlanProposal | null }>(`/v1/projects/${projectId}/build`);
   const build = data.result?.ok ? data.result.data.build : null;
@@ -215,11 +219,20 @@ export function BuildCard({ projectId }: Readonly<{ projectId: string }>) {
           })}
         </p>
       )}
-      {build.phases.length > 1 && <PlanPhases phases={build.phases} />}
-      <PlanByUse plan={build} />
-      <a className="link small" href={`/plans/${build.id}`}>
-        {m.build_open()}
-      </a>
+      <details className="build-more">
+        <summary className="small">{m.build_show_detail()}</summary>
+        {build.phases.length > 1 && <PlanPhases phases={build.phases} />}
+        <PlanByUse plan={build} />
+      </details>
+      <p className="small">
+        <a className="link" href={`/projects/${projectId}#roadmap`}>
+          {m.build_roadmap()}
+        </a>
+        {' · '}
+        <a className="link" href={`/plans/${build.id}`}>
+          {m.build_open()}
+        </a>
+      </p>
     </section>
   );
 }

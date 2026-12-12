@@ -356,6 +356,33 @@ export async function previewLink(
 }
 
 /**
+ * 136: the preview of a sleeping sandbox wakes it instead of answering an error. One step per call,
+ * so the page that waits can say where it is: the sandbox wakes, then its dev server starts, then the
+ * preview opens. The person never sees a raw error for a sandbox that only slept.
+ */
+export async function wakePreview(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ ready: boolean; step: 'waking' | 'starting' | 'ready' }> {
+  try {
+    await target(deps, actor, projectId);
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code !== 'dev.server_asleep') throw error;
+    await wakeServer(deps, actor, String(error.detail!.serverId));
+    return { ready: false, step: 'waking' };
+  }
+  const status = await devStatus(deps, actor, projectId, 0).catch(() => null);
+  const moving = status && ['installing', 'starting', 'running'].includes(status.phase);
+  if (!moving) {
+    await startDev(deps, actor, projectId);
+    return { ready: false, step: 'starting' };
+  }
+  const ready = status.phase === 'running' && status.alive && status.http > 0;
+  return { ready, step: ready ? 'ready' : 'starting' };
+}
+
+/**
  * A shared preview link at Pono's own address (035): `<console>/s/<sealed>`. The person or their
  * client sees Pono's domain, never the server provider's; opening it mints the provider's link for
  * the time left, then sends the browser there. Sealed (AES-GCM): it cannot be forged or extended.
@@ -863,9 +890,21 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
       return c.json(await pushChanges(deps, c.var.actor, c.req.param('id'), body.data.message));
     })
     .get('/projects/:id/preview', async (c) => {
-      const link = await previewLink(deps, c.var.actor, c.req.param('id'));
-      return c.redirect(link.url);
+      const id = c.req.param('id');
+      const link = await previewLink(deps, c.var.actor, id).catch((error: unknown) => {
+        // 136: a sandbox asleep, or a dev server not started: the console's waiting page wakes it.
+        if (
+          error instanceof AppError &&
+          (error.code === 'dev.server_asleep' || error.code === 'dev.no_preview')
+        )
+          return null;
+        throw error;
+      });
+      return c.redirect(link ? link.url : `/projects/${id}/waking`);
     })
+    .post('/projects/:id/preview/wake', async (c) =>
+      c.json(await wakePreview(deps, c.var.actor, c.req.param('id'))),
+    )
     .get('/projects/:id/agent', async (c) =>
       c.json({ accounts: await agentAccounts(deps, c.var.actor, c.req.param('id')) }),
     )
