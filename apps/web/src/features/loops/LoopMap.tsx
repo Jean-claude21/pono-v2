@@ -9,7 +9,7 @@ import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Segments } from '@/ui/kit';
 import { NewLoop } from './NewLoop';
-import { pathCondition, say, useMeasures, type LoopPathView, type Words } from './words';
+import { callThen, pathCondition, say, useMeasures, type LoopPathView, type Words } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
 /** Where a loop reads: a kind of tool, or `pono` (its own records); open since 121. */
@@ -44,7 +44,8 @@ export interface LoopView {
     min: number;
     max: number;
   } | null;
-  action: 'task' | 'rollback';
+  action: 'task' | 'rollback' | 'call';
+  call: { server: string; tool: string } | null;
   reversible: boolean;
   open: number;
   providers: string[];
@@ -630,7 +631,12 @@ function LoopSheet({
       tone: lit ? 'active' : 'healthy',
     },
     {
-      name: loop.action === 'rollback' ? m.loopmap_action_rollback() : m.loopmap_action_task(),
+      name:
+        loop.action === 'rollback'
+          ? m.loopmap_action_rollback()
+          : loop.call
+            ? m.loopmap_action_call({ tool: loop.call.tool })
+            : m.loopmap_action_task(),
       kind: m.loopmap_kind_action(),
       line: loop.level === 'observe' ? m.loopmap_action_observe() : LEVEL[loop.level](),
       on: lit && loop.level !== 'observe',
@@ -679,7 +685,10 @@ function LoopSheet({
             <em>{tool}</em> {m.loopmap_says()} {says(loop, n)}
           </dd>
           <dt>{m.loopmap_then()}</dt>
-          <dd>{(loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}</dd>
+          <dd>
+            {(loop.call ? callThen(loop.level, loop.call) : null) ??
+              (loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}
+          </dd>
           <dt>{m.loopmap_how_far()}</dt>
           <dd>
             <Segments<Level>

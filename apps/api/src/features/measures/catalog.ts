@@ -138,6 +138,8 @@ export const measureOf = (id: string): MeasureDef | undefined =>
 export const ACTIONS = {
   task: { reversible: false },
   rollback: { reversible: true },
+  // 125: a tool of one of the person's MCP servers; its server's right (read, propose, act) still applies.
+  call: { reversible: false },
 } as const;
 export type LoopAction = keyof typeof ACTIONS;
 

@@ -247,6 +247,40 @@ async function serverRow(client: Client, by: { id?: string; name?: string }): Pr
   return row;
 }
 
+/** What the gateway needs, from another feature's dependencies (125: the loops call tools). */
+export const gatewayDepsOf = (deps: {
+  pool: Pool;
+  sealer: Sealer;
+  publicUrl?: string | undefined;
+  now: () => Date;
+  outsideFetch?: FetchLike | undefined;
+}): GatewayDeps => ({
+  pool: deps.pool,
+  sealer: deps.sealer,
+  publicUrl: deps.publicUrl ?? '',
+  now: deps.now,
+  ...(deps.outsideFetch ? { outsideFetch: deps.outsideFetch } : {}),
+});
+
+/** The tools of one active server, by its name (125: a loop checks the tool it will call). */
+export async function toolsOfServer(
+  deps: GatewayDeps,
+  actor: Actor,
+  serverName: string,
+): Promise<{ access: Access; tools: OutsideTool[] }> {
+  const { row, credential } = await withOrganization(
+    deps.pool,
+    actor.organizationId,
+    async (client) => {
+      const row = await serverRow(client, { name: serverName });
+      if (row.status !== 'active')
+        throw new AppError('outside.not_ready', 409, 'This server is not connected yet.');
+      return { row, credential: await credentialOf(deps, client, row) };
+    },
+  );
+  return { access: row.access, tools: await listOutsideTools(row.url, credential, fetchOf(deps)) };
+}
+
 export async function setAccess(deps: GatewayDeps, actor: Actor, id: string, access: Access) {
   consoleOnly(actor);
   return withOrganization(deps.pool, actor.organizationId, async (client) => {

@@ -80,6 +80,8 @@ export function phrase(i: TodoItem): string {
     case 'outside_proposal':
       return `${p} : un appel à ${String(d.server ?? 'un outil')} attend ton accord`;
     case 'loop_proposal':
+      if (d.action === 'call')
+        return `${p} : ${String(d.title ?? '')} (appeler « ${String(d.callTool ?? '')} »)`;
       return d.action === 'rollback'
         ? `${p} : la mise en ligne n° ${String(d.release ?? '')} a cassé la production`
         : `${p} : ${String(d.title ?? '')}`;
@@ -606,6 +608,8 @@ export interface LoopCardInput {
   source?: string;
   trigger: string;
   action: string;
+  /** 125: the tool it calls. */
+  call?: { server: string; tool: string } | null;
   level: string;
   providers: string[];
   history: { at: string; project: string | null; title: string; resolved: boolean }[];
@@ -618,6 +622,12 @@ const watches = (l: LoopCardInput) => l.providers.length > 0 || l.source === 'po
 /** The loop's « then », by level: what Pono does when it fires. */
 function loopThen(l: LoopCardInput): string {
   const rollback = l.action === 'rollback';
+  if (l.action === 'call' && l.call) {
+    const what = `« ${l.call.tool} » sur ${l.call.server}`;
+    if (l.level === 'propose') return `propose d’appeler ${what}, dans À décider`;
+    if (l.level === 'act_window')
+      return `appelle ${what} ; le droit de ce serveur décide (proposer attend ton accord)`;
+  }
   switch (l.level) {
     case 'propose':
       return rollback
@@ -664,9 +674,25 @@ export function pathProposalCard(
     rhythm: string;
     projects?: string[] | null | undefined;
     level?: string | undefined;
+    action?: string | undefined;
+    call?: { server: string; tool: string } | undefined;
   } | null,
   projects: number,
 ): Card {
+  // 125: the tool to call is missing, or its server lets Pono only read.
+  const CALL_NO: Record<string, string> = {
+    call_server: 'Ce serveur MCP n’est pas relié à Pono : ajoute-le dans Outils, puis redemande.',
+    call_tool: 'Ce serveur n’a pas cet outil : choisis un outil qu’il propose.',
+    call_refused:
+      'Ce serveur ne laisse que lire : cet outil change quelque chose. Donne-lui le droit de proposer ou d’agir dans Outils.',
+  };
+  if (f.verdict === 'no' && CALL_NO[f.reason])
+    return {
+      title: 'Pono ne peut pas appeler cet outil',
+      lead: CALL_NO[f.reason]!,
+      tone: 'idle',
+      sections: [],
+    };
   if (f.verdict === 'no')
     return {
       title: 'Pono ne sait pas lire ça',
@@ -697,7 +723,8 @@ export function pathProposalCard(
       projects: input!.projects ?? null,
     },
     trigger: input!.rhythm,
-    action: 'task',
+    action: input!.action ?? 'task',
+    call: input!.call ?? null,
     level: input!.level ?? 'propose',
     providers: f.measure.providers,
     history: [],
@@ -822,7 +849,12 @@ export function loopsCard(
             tone: lit(!!last),
           },
           {
-            text: one.action === 'rollback' ? 'Action : retour arrière' : 'Action : une tâche',
+            text:
+              one.action === 'rollback'
+                ? 'Action : retour arrière'
+                : one.action === 'call' && one.call
+                  ? `Action : appeler « ${one.call.tool} » (${one.call.server})`
+                  : 'Action : une tâche',
             sub: loopThen(one),
             tone: lit(!!last && one.level !== 'observe'),
           },

@@ -275,6 +275,8 @@ export async function todo(
           loopName: x.loopName.fr,
           loopNameEn: x.loopName.en,
           action: x.action,
+          callServer: x.call?.server ?? null,
+          callTool: x.call?.tool ?? null,
           release: x.release,
           title: x.title,
           said: x.said?.fr ?? null,

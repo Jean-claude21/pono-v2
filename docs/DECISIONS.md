@@ -2389,3 +2389,16 @@ dans la console et dans le chat.
   de Pono.
 - **Deux boucles de Pono** lisent ces mesures : « Site lent » (sous 50 sur 100) et « Accessibilité
   faible » (sous 90), en observation par défaut, seuil réglable.
+
+## D-130 — Des actions ouvertes (125)
+
+**Tranché le 2026-12-12.** Complète D-128 et D-129 sans rien retirer.
+
+- **Une boucle peut appeler un outil** d'un des serveurs MCP que la personne a reliés (078), en plus
+  de faire une tâche ou de revenir en arrière. L'appel (serveur, outil, arguments) vit avec la
+  boucle ; les arguments peuvent écrire `{project}`, `{site}` et `{title}`.
+- **Les règles ne font que se resserrer** : l'outil est vérifié avant d'enregistrer ; le droit du
+  serveur (lire, proposer, agir) s'applique encore à l'appel ; un appel n'est pas réversible, donc
+  « agir dans un créneau » au plus ; un signal n'est appelé qu'une fois, et l'appel est journalisé.
+- **Un geste commun** (`act`) répond à toute boucle par sa propre action ; les gestes d'avant
+  restent.

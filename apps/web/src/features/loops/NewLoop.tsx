@@ -6,7 +6,15 @@ import { label } from '@/lib/labels';
 import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
 import { Segments } from '@/ui/kit';
-import { conditionWords, measureName, useMeasures, type Condition, type Op } from './words';
+import { CallPicker, type LoopCall } from './CallPicker';
+import {
+  callThen,
+  conditionWords,
+  measureName,
+  useMeasures,
+  type Condition,
+  type Op,
+} from './words';
 
 type Level = 'observe' | 'propose' | 'act_window';
 type Rhythm = 'hourly' | 'daily' | 'weekly';
@@ -62,6 +70,7 @@ type Asked = Partial<{
   level: Level;
   projects: string[];
   criteria: string;
+  call: LoopCall;
 }>;
 
 const pick = <T extends string>(v: string | null, all: readonly T[]): T | undefined =>
@@ -72,6 +81,18 @@ function parseWhen(raw: string | null): Condition | undefined {
   try {
     const c = JSON.parse(raw) as Condition;
     return c && typeof c === 'object' && 'kind' in c ? c : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseCall(raw: string | null): LoopCall | undefined {
+  if (!raw) return undefined;
+  try {
+    const c = JSON.parse(raw) as Partial<LoopCall>;
+    return typeof c.server === 'string' && typeof c.tool === 'string'
+      ? { server: c.server, tool: c.tool, arguments: c.arguments ?? {} }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -103,6 +124,8 @@ function fromLink(): Asked | null {
   if (level) out.level = level;
   if (projects) out.projects = projects.split(',');
   if (criteria.length) out.criteria = criteria.join('\n');
+  const call = parseCall(q.get('call'));
+  if (call) out.call = call;
   return out;
 }
 
@@ -148,6 +171,9 @@ export function NewLoop({
   const [some, setSome] = useState<string[] | null>(asked?.projects ?? null);
   const [criteria, setCriteria] = useState(asked?.criteria ?? '');
   const [busy, setBusy] = useState(false);
+  // 125: what Pono does when it fires: a task, or a tool of one of the person's MCP servers.
+  const [action, setAction] = useState<'task' | 'call'>(asked?.call ? 'call' : 'task');
+  const [call, setCall] = useState<LoopCall | null>(asked?.call ?? null);
 
   const owned = list.result?.ok ? list.result.data.projects : [];
   const own = kind === 'event' ? (events.find((e) => e.signal === signal)?.measure ?? '') : measure;
@@ -174,7 +200,14 @@ export function NewLoop({
     !!condition &&
     !unreadable &&
     name.trim().length > 0 &&
+    (action === 'task' || !!call) &&
     (some === null || some.length > 0);
+  const then =
+    action === 'call'
+      ? call
+        ? (callThen(level, call) ?? THEN[level]())
+        : m.loop_new_pick_tool()
+      : THEN[level]();
   const sentence =
     chosen && condition
       ? conditionWords(condition, chosen.id, Number(days) || 1, chosen.windowed)
@@ -193,6 +226,8 @@ export function NewLoop({
         windowDays: Math.min(90, Math.max(1, Number(days) || 7)),
         rhythm: kind === 'event' ? 'hourly' : rhythm,
         level,
+        action,
+        ...(action === 'call' && call ? { call } : {}),
         ...(some ? { projects: some } : {}),
         criteria: criteria
           .split('\n')
@@ -379,8 +414,21 @@ export function NewLoop({
               </p>
             )}
           </dd>
+          <dt>{m.loop_new_action()}</dt>
+          <dd>
+            <Segments<'task' | 'call'>
+              value={action}
+              onChange={setAction}
+              label={m.loop_new_action()}
+              items={[
+                { value: 'task', label: m.loop_new_action_task() },
+                { value: 'call', label: m.loop_new_action_call() },
+              ]}
+            />
+            {action === 'call' && <CallPicker value={call} onChange={setCall} />}
+          </dd>
           <dt>{m.loopmap_then()}</dt>
-          <dd>{THEN[level]()}</dd>
+          <dd>{then}</dd>
           <dt>{m.loopmap_how_far()}</dt>
           <dd>
             <Segments<Level>
@@ -469,14 +517,14 @@ export function NewLoop({
             </a>
           </p>
         )}
-        {sentence && !unreadable && (
+        {sentence && !unreadable && (action === 'task' || call) && (
           <p className="loop-new-read">
             <span className="tiny mute">{m.loop_new_reads()}</span>
             {m.loop_path_when({
               condition: sentence,
               rhythm: READ[kind === 'event' ? 'event' : rhythm](),
             })}
-            , {THEN[level]()}
+            , {then}
           </p>
         )}
         <div className="loop-new-actions">
