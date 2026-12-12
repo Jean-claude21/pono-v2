@@ -596,14 +596,14 @@ const OP_FR: Record<string, string> = {
 function loopFr(l: LoopCardInput): { name: string; when: string; test: string } {
   if (l.custom) {
     const m = measureOf(l.custom.measure)?.name.fr ?? l.custom.measure;
-    const cond = `${m.toLowerCase()} ${OP_FR[l.custom.op] ?? l.custom.op} ${l.custom.value}`;
+    const cond = `« ${m} » ${OP_FR[l.custom.op] ?? l.custom.op} ${l.custom.value}`;
     const over = measureOf(l.custom.measure)?.windowed
       ? ` sur ${l.custom.windowDays} jour${l.custom.windowDays > 1 ? 's' : ''}`
       : '';
     return {
       name: l.name ?? m,
       when: `${cond}${over}`,
-      test: `${cond[0]!.toUpperCase()}${cond.slice(1)} ?`,
+      test: `${cond}${over} ?`,
     };
   }
   return LOOP_FR[l.id] ?? { name: l.id, when: l.id, test: '' };
@@ -661,6 +661,114 @@ function loopThen(l: LoopCardInput): string {
     default:
       return 'le note : tu le vois dans les signaux et tes chats';
   }
+}
+
+const SOURCE_FR: Record<string, string> = {
+  hosting: 'ton hébergeur',
+  code_host: 'ton hébergeur de code',
+  analytics: 'ton outil de statistiques',
+  errors: 'ton outil de suivi des erreurs',
+  sales: 'ton outil de paiement',
+  pono: 'Pono',
+};
+
+/**
+ * A loop drawn from the person's words, checked by Pono (122): yes with its sentence and the link to
+ * validate it in Pono; a tool to connect first; or no, with the closest measures Pono can read.
+ */
+export function pathProposalCard(
+  f:
+    | {
+        verdict: 'yes' | 'missing_tool';
+        measure: { id: string; source: string; providers: string[] };
+        link: string;
+        connect?: string | undefined;
+      }
+    | { verdict: 'no'; reason: string; closest: { id: string; name: { fr: string } }[] },
+  input: {
+    name: string;
+    measure: string;
+    op: string;
+    value: number;
+    windowDays: number;
+    rhythm: string;
+    projects?: string[] | null | undefined;
+    level?: string | undefined;
+  } | null,
+  projects: number,
+): Card {
+  if (f.verdict === 'no')
+    return {
+      title: 'Pono ne sait pas lire ça',
+      lead:
+        f.reason === 'invalid'
+          ? 'La boucle est incomplète : il faut une mesure, une condition et une valeur.'
+          : 'Aucune mesure de Pono ne correspond. Voici les plus proches qu’il sait lire.',
+      tone: 'idle',
+      sections: [
+        {
+          title: 'Mesures lisibles',
+          items: f.closest.slice(0, 6).map((m) => ({ text: m.name.fr, sub: m.id })),
+          empty: 'Relie un outil pour que Pono lise ses chiffres.',
+        },
+      ],
+    };
+  const one: LoopCardInput = {
+    id: 'new',
+    name: input!.name,
+    source: f.measure.source,
+    custom: {
+      measure: input!.measure,
+      op: input!.op,
+      value: input!.value,
+      windowDays: input!.windowDays,
+      projects: input!.projects ?? null,
+    },
+    trigger: input!.rhythm,
+    action: 'task',
+    level: input!.level ?? 'propose',
+    providers: f.measure.providers,
+    history: [],
+    month: { fired: 0, projects: 0 },
+  };
+  const fr = loopFr(one);
+  const scope = one.custom!.projects
+    ? `${one.custom!.projects.length} projet${one.custom!.projects.length > 1 ? 's' : ''}`
+    : `tous les projets (${projects})`;
+  const lines: CardItem[] = [
+    { text: `Quand ${fr.when}`, sub: RHYTHM_FR[one.trigger] ?? one.trigger },
+    { text: `Alors Pono ${loopThen(one)}` },
+    { text: `Jusqu’où : ${LEVEL_FR[one.level] ?? one.level}` },
+    { text: `Sur : ${scope}` },
+  ];
+  if (f.verdict === 'missing_tool')
+    return {
+      title: `Boucle possible : ${fr.name}`,
+      lead: `Pono saura la lire dès que ${SOURCE_FR[f.measure.source] ?? f.measure.source} sera relié. Relie-le, puis valide la boucle dans Pono.`,
+      tone: 'warning',
+      sections: [
+        { title: 'La boucle', items: lines },
+        {
+          title: 'Avant',
+          items: [
+            {
+              text: 'Relier l’outil',
+              sub: 'MCP officiel d’abord, sinon une clé',
+              href: f.connect ?? '/connections',
+              tone: 'warning',
+            },
+          ],
+        },
+      ],
+      open: { label: 'Vérifier et valider dans Pono', href: f.link },
+    };
+  return {
+    title: `Boucle proposée : ${fr.name}`,
+    lead: 'Pono sait la lire. Rien n’est enregistré : vérifie-la dans Pono, corrige un mot si besoin, puis valide.',
+    tone: 'active',
+    sections: [{ title: 'La boucle', items: lines }],
+    open: { label: 'Vérifier et valider dans Pono', href: f.link },
+  };
 }
 
 /**
