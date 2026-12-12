@@ -2560,3 +2560,16 @@ main contre la décision de généricité ; garde tout ce qu'elles montrent.
   reprise le montrent, et le disent.
 - **Le travail du chat fait avancer le plan** : un envoi nomme les tâches qu'il avance.
 - **Un aperçu endormi se réveille** au lieu de rendre une erreur.
+
+## D-142 — Ce que le test complet relancé a corrigé (137)
+
+**Tranché le 2026-12-13**, après le test relancé sur les mêmes critères, jusqu'à la production.
+
+- **Les valeurs de développement suivent le sandbox** : écrites à chaque démarrage dans un fichier privé
+  hors du dépôt, jamais seulement à la création.
+- **Les migrations passent par le build de l'hébergeur**, avec la base de chaque contexte : jamais à la
+  main, jamais depuis le sandbox vers la production.
+- **Un projet lancé par Pono envoie ses événements dès le premier jour** (CI, déploiements), quand Pono
+  a une adresse publique.
+- **Les fournisseurs réels ont leurs limites** : une réponse « occupé » se réessaie ; un refus de
+  l'hébergeur est dit à l'assistant, jamais perdu dans un journal.

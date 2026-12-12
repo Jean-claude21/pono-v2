@@ -15,7 +15,7 @@ metadata:
   proposal, with the reason.
 - Every new table carries its owner's boundary and its access policy in the same migration.
 - Migrations reach every database through the hosting's build, never by hand: the build command
-  applies them first (`"build": "node scripts/migrate.mjs && vite build"`), with the build's own
+  applies them first (the migration script, then the usual build), with the build's own
   `DATABASE_URL` (production for the production build, development for previews). Applying them in
   the sandbox only reaches the development database; production would answer without its tables.
 - A migration runs again without harm (`CREATE TABLE IF NOT EXISTS`, a table of applied files).

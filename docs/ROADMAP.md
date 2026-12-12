@@ -312,3 +312,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 134  | La feuille de route d'un projet : phases, tableau, calendrier, jalons, texte ; agenda privé    | fait (D-139) |
 | 135  | Test réel du chat (assistant relié à Pono, personne simulée) et ses corrections                | fait (D-140) |
 | 136  | Test complet sur critères : Pono remplit les valeurs, plan tenu, aperçu réveillé               | fait (D-141) |
+| 137  | Test relancé jusqu'à la production : valeurs, base, build, crochet CI, versions                | fait (D-142) |
