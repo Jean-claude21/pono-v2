@@ -30,14 +30,17 @@ export interface IdentityDeps {
 }
 
 /** Resolves the session cookie to an actor, or answers 401 `auth.required`. */
-export function requireSession(deps: Pick<IdentityDeps, 'pool'>): MiddlewareHandler<AppEnv> {
+export function requireSession(
+  deps: Pick<IdentityDeps, 'pool'> & { now?: () => Date },
+): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const token = getCookie(c, SESSION_COOKIE);
     if (!token) throw new AppError('auth.required', 401, 'Sign in first.');
     const hash = hashToken(token);
     const { rows } = await deps.pool.query<{ id: string; login: string; name: string | null }>(
-      'SELECT id, login, name FROM person_by_session($1)',
-      [hash],
+      // One clock for a session: the one that opened it (deps.now).
+      'SELECT id, login, name FROM person_by_session($1, $2)',
+      [hash, (deps.now ?? (() => new Date()))()],
     );
     const person = rows[0];
     if (!person) throw new AppError('auth.required', 401, 'Sign in first.');
