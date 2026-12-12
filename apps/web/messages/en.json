@@ -2593,5 +2593,18 @@
   "error_plan_closed": "This plan is no longer a proposal: it was validated or let go.",
   "error_plan_empty": "Keep at least one task.",
   "error_plan_uses_uncovered": "A use of the brief has no task.",
-  "error_plan_unknown_use": "A task serves a use the brief does not name."
+  "error_plan_unknown_use": "A task serves a use the brief does not name.",
+  "briefloops_title": "What Pono will watch",
+  "briefloops_intro": "The loops that matter for this project, read from the brief. A loop on « Observe » notes without asking you anything; on « Propose », it brings you a task to decide when it sees something.",
+  "briefloops_when": "When {says}",
+  "briefloops_reads": "Reads {tools}",
+  "briefloops_reads_pono": "Reads Pono's own records",
+  "briefloops_link_tool": "Tool not linked: link it",
+  "briefloops_why_always": "for every project",
+  "briefloops_turn_on": "Switch to Propose",
+  "briefloops_uncovered": "No loop watches yet: {needs}.",
+  "briefloops_account_wide": "A loop's level holds for all your projects.",
+  "briefloops_all": "All loops",
+  "briefloops_own_measures": "Pono does not read your app's own figures yet (late orders at a dry cleaner, for instance): a loop watches linked tools and Pono's own records.",
+  "briefloops_level": "Level: {level}"
 }

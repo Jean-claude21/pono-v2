@@ -306,3 +306,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 128  | Le Plan déduit des outils réels : outils lus par les boucles, boucles nommées, objectifs | fait (D-133) |
 | 129  | Cadrer une idée : cinq questions, une fiche validée par la personne, puis le lancement   | fait (D-134) |
 | 130  | Plan proposé par usage de la fiche, validé par la personne, puis construction suivie     | fait (D-135) |
+| 131  | Boucles proposées avec le projet, lues dans la fiche ; besoins non suivis dits           | fait (D-136) |

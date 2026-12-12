@@ -2472,3 +2472,15 @@ dans la console et dans le chat.
   sur `.pono/plan.yaml` avec les numéros d'issue.
 - **La construction se lit par usage** dans l'onglet Tâches : une issue fermée compte comme faite.
 - **Aucun outil MCP de plus** (plafond de 64, D-124).
+
+## D-136 — Les boucles se proposent avec le projet (131)
+
+**Tranché le 2026-12-12.** Complète D-134 (la fiche) et D-128 sans rien retirer.
+
+- **Les boucles d'un projet se lisent dans sa fiche** : toujours erreurs, site en panne,
+  déploiement en échec, CI cassée et après la mise en ligne ; les paiements ajoutent les boucles de
+  ventes, les visites celles des visites. Pono ne choisit rien par une IA.
+- **Un besoin sans boucle est dit** (emails, comptes aujourd'hui), jamais caché.
+- **Activer reste le geste de la page Boucles** : le niveau vaut pour tous les projets, et la fiche
+  le dit. Aucune table, aucun outil MCP de plus ; `launch_project` répond les boucles proposées.
+- **Les chiffres propres à l'app ne sont pas lus** : c'est écrit sur la fiche.

@@ -2593,5 +2593,18 @@
   "error_plan_closed": "Ce plan n’est plus une proposition : il a été validé ou laissé.",
   "error_plan_empty": "Garde au moins une tâche.",
   "error_plan_uses_uncovered": "Un usage de la fiche n’a aucune tâche.",
-  "error_plan_unknown_use": "Une tâche sert un usage que la fiche ne nomme pas."
+  "error_plan_unknown_use": "Une tâche sert un usage que la fiche ne nomme pas.",
+  "briefloops_title": "Ce que Pono suivra",
+  "briefloops_intro": "Les boucles qui comptent pour ce projet, lues dans la fiche. Une boucle sur « Observer » note sans rien te demander ; sur « Proposer », elle t'apporte une tâche à décider quand elle voit quelque chose.",
+  "briefloops_when": "Quand {says}",
+  "briefloops_reads": "Lit {tools}",
+  "briefloops_reads_pono": "Lit les relevés de Pono",
+  "briefloops_link_tool": "Outil pas relié : le relier",
+  "briefloops_why_always": "pour tous les projets",
+  "briefloops_turn_on": "Passer à Proposer",
+  "briefloops_uncovered": "Aucune boucle ne suit encore : {needs}.",
+  "briefloops_account_wide": "Le niveau d'une boucle vaut pour tous tes projets.",
+  "briefloops_all": "Toutes les boucles",
+  "briefloops_own_measures": "Pono ne lit pas encore les chiffres de ton app elle-même (par exemple les commandes en retard d'un pressing) : une boucle suit les outils reliés et les relevés de Pono.",
+  "briefloops_level": "Niveau : {level}"
 }

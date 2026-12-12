@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { BriefLoops } from '@/features/loops/BriefLoops';
 import { Shell } from '@/features/shell/Shell';
 import { PageHead, Loading } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
@@ -321,6 +322,7 @@ function BriefPage() {
               </Button>
             </div>
           )}
+          {b.status !== 'dropped' && <BriefLoops key={b.needs.join()} briefId={b.id} />}
         </>
       )}
     </div>
