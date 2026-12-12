@@ -2444,3 +2444,17 @@ dans la console et dans le chat.
   qui le lisent, et son panneau les nomme. L'hébergement et la base restent des étapes du chemin.
 - **Le bloc Boucles nomme chaque boucle avec son niveau**, et les objectifs du projet (126). La
   surface grandit d'une rangée quand il y a plus d'outils. La carte du chat suit la même règle.
+
+## D-134 — Cadrer une idée avant de lancer (129)
+
+**Tranché le 2026-12-12.** Complète D-049 (la fiche `PRODUCT.md`) et D-119 sans rien retirer.
+
+- **Cinq questions au plus, les mêmes pour tous les projets** : pour qui, ce qu'on doit pouvoir y
+  faire, à quoi on voit que c'est réussi, le ton, ce qu'il faut éviter. Le chat ne pose que celles
+  auxquelles l'idée ne répond pas, et en déduit les services nécessaires (paiements, emails,
+  visites, comptes, erreurs). Pono ne choisit rien par une IA.
+- **La fiche reste une ébauche jusqu'à la validation de la personne**, dans la console : elle coche
+  les usages, corrige, valide ou laisse. Le chat ne valide jamais.
+- **Un projet se lance depuis une fiche validée** (`briefId`), qui devient `PRODUCT.md` ; une fiche
+  pour un projet existant devient une PR sur `PRODUCT.md`. Une ébauche attend dans À décider.
+- **Aucun outil MCP de plus** (plafond de 64, D-124) : `launch_project` reçoit `frame`.

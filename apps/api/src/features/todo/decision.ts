@@ -625,7 +625,12 @@ export function decisionOf(item: TodoItem): Decision {
         ),
         notes: [{ label: w('Usages', 'Uses'), text: s(d.uses) }],
         gestures: [
-          { id: 'open', label: w('Relire la fiche', 'Read the brief'), primary: true, href: item.href },
+          {
+            id: 'open',
+            label: w('Relire la fiche', 'Read the brief'),
+            primary: true,
+            href: item.href,
+          },
           {
             id: 'drop',
             label: w('Laisser', 'Let go'),

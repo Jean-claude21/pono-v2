@@ -409,7 +409,8 @@ export async function todo(
 
 export function todoId(item: TodoItem): string {
   const d = item.detail;
-  const what = d.brief ?? d.proposal ?? d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? d.alert ?? '';
+  const what =
+    d.brief ?? d.proposal ?? d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? d.alert ?? '';
   return `${item.kind}:${item.projectId ?? ''}:${String(what)}`;
 }
 

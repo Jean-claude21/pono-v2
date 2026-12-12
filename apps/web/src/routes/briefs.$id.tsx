@@ -89,7 +89,11 @@ function Correct({
     toast(m.brief_saved());
     onSaved();
   };
-  const area = (key: 'idea' | 'who' | 'uses' | 'criteria' | 'avoid', title: string, hint?: string) => (
+  const area = (
+    key: 'idea' | 'who' | 'uses' | 'criteria' | 'avoid',
+    title: string,
+    hint?: string,
+  ) => (
     <div className="field">
       <label htmlFor={`brief-${key}`}>{title}</label>
       <textarea
@@ -133,7 +137,11 @@ function Correct({
       </fieldset>
       <div className="field">
         <label htmlFor="brief-tone">{m.brief_tone()}</label>
-        <input id="brief-tone" value={f.tone} onChange={(e) => setF({ ...f, tone: e.target.value })} />
+        <input
+          id="brief-tone"
+          value={f.tone}
+          onChange={(e) => setF({ ...f, tone: e.target.value })}
+        />
       </div>
       {area('avoid', m.brief_avoid())}
       <div className="row">
@@ -207,7 +215,6 @@ function BriefPage() {
       {b.status === 'validated' && (
         <div className="ui-verdict" data-state="healthy" role="status">
           <div>
-            <b>{m.brief_title_done()}</b>
             {done?.pullRequest ? (
               <p className="small">
                 {m.brief_done_pr()}{' '}
@@ -299,7 +306,11 @@ function BriefPage() {
           </Part>
           {draft && (
             <div className="row brief-actions">
-              <Button variant="primary" onClick={() => void validate()} disabled={busy || kept.length === 0}>
+              <Button
+                variant="primary"
+                onClick={() => void validate()}
+                disabled={busy || kept.length === 0}
+              >
                 {m.brief_validate()}
               </Button>
               <Button onClick={() => setEditing(true)} disabled={busy}>

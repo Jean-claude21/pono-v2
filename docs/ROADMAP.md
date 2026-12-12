@@ -304,3 +304,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 126  | Des objectifs chiffrés : une cible d'ici une date, sur toute mesure, lue chaque jour     | fait (D-131) |
 | 127  | Un seul format pour À décider : un bloc par décision, lu par la console et le chat       | fait (D-132) |
 | 128  | Le Plan déduit des outils réels : outils lus par les boucles, boucles nommées, objectifs | fait (D-133) |
+| 129  | Cadrer une idée : cinq questions, une fiche validée par la personne, puis le lancement   | fait (D-134) |

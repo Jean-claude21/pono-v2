@@ -1936,7 +1936,9 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             needs: z
               .array(z.enum(NEEDS))
               .optional()
-              .describe('Services the answers call for: payments, emails, visits, accounts, errors.'),
+              .describe(
+                'Services the answers call for: payments, emails, visits, accounts, errors.',
+              ),
             tone: z.string().optional(),
             avoid: z.string().optional(),
             lang: z.enum(['fr', 'en']).optional().describe('The person’s language.'),

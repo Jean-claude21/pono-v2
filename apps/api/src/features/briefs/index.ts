@@ -162,7 +162,10 @@ const HEADINGS: Record<'fr' | 'en', Record<string, string>> = {
 };
 
 /** The brief as PRODUCT.md: the file the agents and the design skills read (title null: the launch adds it). */
-export function briefMarkdown(b: Pick<BriefView, 'idea' | 'who' | 'uses' | 'criteria' | 'needs' | 'tone' | 'avoid' | 'lang'>, title: string | null): string {
+export function briefMarkdown(
+  b: Pick<BriefView, 'idea' | 'who' | 'uses' | 'criteria' | 'needs' | 'tone' | 'avoid' | 'lang'>,
+  title: string | null,
+): string {
   const h = HEADINGS[b.lang];
   const list = (xs: string[]) => xs.map((x) => `- ${x}`).join('\n');
   return [
@@ -179,7 +182,9 @@ export function briefMarkdown(b: Pick<BriefView, 'idea' | 'who' | 'uses' | 'crit
     '',
     b.uses.map((u, i) => `${i + 1}. ${u}`).join('\n'),
     ...(b.criteria.length ? ['', `## ${h.criteria}`, '', list(b.criteria)] : []),
-    ...(b.needs.length ? ['', `## ${h.needs}`, '', list(b.needs.map((n) => NEED_WORDS[n][b.lang]))] : []),
+    ...(b.needs.length
+      ? ['', `## ${h.needs}`, '', list(b.needs.map((n) => NEED_WORDS[n][b.lang]))]
+      : []),
     ...(b.tone ? ['', `## ${h.tone}`, '', b.tone] : []),
     ...(b.avoid ? ['', `## ${h.avoid}`, '', b.avoid] : []),
     '',
@@ -243,11 +248,16 @@ export async function draftBriefs(client: Client): Promise<BriefView[]> {
 
 const personOnly = (actor: Actor) => {
   if (actor.channel !== 'console')
-    throw new AppError('brief.person_only', 403, 'Only the person validates or corrects a brief, in the console.');
+    throw new AppError(
+      'brief.person_only',
+      403,
+      'Only the person validates or corrects a brief, in the console.',
+    );
 };
 
 const draftOnly = (b: BriefRow) => {
-  if (b.status !== 'draft') throw new AppError('brief.closed', 409, 'This brief is no longer a draft.');
+  if (b.status !== 'draft')
+    throw new AppError('brief.closed', 409, 'This brief is no longer a draft.');
 };
 
 /** The person's corrections, before validating. */
@@ -299,7 +309,10 @@ export async function validateBrief(
   const b = await withOrganization(deps.pool, actor.organizationId, async (client) => {
     const r = await row(client, id);
     draftOnly(r);
-    await client.query("UPDATE briefs SET status = 'validated', validated_at = now() WHERE id = $1", [id]);
+    await client.query(
+      "UPDATE briefs SET status = 'validated', validated_at = now() WHERE id = $1",
+      [id],
+    );
     await record(client, {
       organizationId: actor.organizationId,
       projectId: r.project_id,
@@ -366,7 +379,10 @@ export async function attachBrief(
   projectId: string,
 ): Promise<void> {
   await withOrganization(deps.pool, actor.organizationId, (c) =>
-    c.query('UPDATE briefs SET project_id = $2 WHERE id = $1 AND project_id IS NULL', [id, projectId]),
+    c.query('UPDATE briefs SET project_id = $2 WHERE id = $1 AND project_id IS NULL', [
+      id,
+      projectId,
+    ]),
   );
 }
 
@@ -375,7 +391,12 @@ export function briefRoutes(deps: ManifestDeps): Hono<AppEnv> {
     .get('/briefs/:id', async (c) => c.json(await getBrief(deps, c.var.actor, c.req.param('id'))))
     .patch('/briefs/:id', async (c) =>
       c.json(
-        await correctBrief(deps, c.var.actor, c.req.param('id'), await c.req.json().catch(() => null)),
+        await correctBrief(
+          deps,
+          c.var.actor,
+          c.req.param('id'),
+          await c.req.json().catch(() => null),
+        ),
       ),
     )
     .post('/briefs/:id/validate', async (c) =>

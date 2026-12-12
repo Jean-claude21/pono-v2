@@ -44,7 +44,6 @@ async function workshop() {
   const created = await (
     await call(t, cookie, '/v1/agents', { method: 'POST', body: { name: 'Claude', scope: 'act' } })
   ).json();
-  if (!created.token) console.log('AGENT', JSON.stringify(created));
   return { cookie, client: await agent(created.token as string) };
 }
 
@@ -96,8 +95,12 @@ describe('framing an idea (129)', () => {
     const ok = await call(t, cookie, `/v1/briefs/${framed.briefId}/validate`, { method: 'POST' });
     expect((await ok.json()).status).toBe('validated');
     expect(
-      (await call(t, cookie, `/v1/briefs/${framed.briefId}`, { method: 'PATCH', body: { who: 'x' } }))
-        .status,
+      (
+        await call(t, cookie, `/v1/briefs/${framed.briefId}`, {
+          method: 'PATCH',
+          body: { who: 'x' },
+        })
+      ).status,
     ).toBe(409);
   });
 
@@ -143,7 +146,8 @@ describe('framing an idea (129)', () => {
       await call(t, cookie, '/v1/agents', { method: 'POST', body: { name: 'Codex', scope: 'act' } })
     ).json();
     const mine = await agent(created.token as string);
-    const framed = (await tool(mine, 'launch_project', { frame: { ...FRAME, projectId: id } })).body;
+    const framed = (await tool(mine, 'launch_project', { frame: { ...FRAME, projectId: id } }))
+      .body;
     const done = await (
       await call(t, cookie, `/v1/briefs/${framed.briefId}/validate`, { method: 'POST' })
     ).json();
