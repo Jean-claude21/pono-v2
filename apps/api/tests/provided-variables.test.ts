@@ -279,12 +279,12 @@ describe('a value set after the server was made reaches the app (136)', () => {
     sh(
       envFileCommand([
         ['DATABASE_URL', "postgres://u:p's@db.test/app?ssl=1"],
-        ['BETTER_AUTH_SECRET', 'a b $HOME \`x\`'],
+        ['BETTER_AUTH_SECRET', 'a b $HOME `x`'],
         ['bad name', 'ignored'],
       ]),
     );
     expect(sh(`${LOAD_ENV}; printf %s "$DATABASE_URL|$BETTER_AUTH_SECRET"`)).toBe(
-      "postgres://u:p's@db.test/app?ssl=1|a b $HOME \`x\`",
+      "postgres://u:p's@db.test/app?ssl=1|a b $HOME `x`",
     );
     if (process.platform !== 'win32')
       expect(statSync(join(home, '.pono-env')).mode & 0o077).toBe(0);
