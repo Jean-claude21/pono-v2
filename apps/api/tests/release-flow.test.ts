@@ -166,6 +166,9 @@ describe('production after a release (034)', () => {
     ]);
     const view = await (await call(t, p.cookie, `/v1/projects/${p.id}/releases`)).json();
     expect(view.releases[0].live).toBe('live');
+    // 137: the project's versions show it at once, not at the next hourly reading.
+    const versions = await (await call(t, p.cookie, `/v1/projects/${p.id}/versions`)).json();
+    expect(versions.versions.find((v: { live: boolean }) => v.live)?.id).toBe('prod-14');
   });
 
   it('offers a rollback only when an earlier version exists, and says which came back', async () => {
