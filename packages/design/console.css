@@ -2609,3 +2609,19 @@ select.rule-number { width: auto; text-align: left; }
 .brief-needs legend { font-size: 13px; font-weight: 500; color: var(--ink-soft); margin-bottom: 6px; padding: 0; }
 .brief-needs label { display: inline-flex; gap: 8px; align-items: center; }
 .brief-needs input { accent-color: var(--accent); }
+
+/* 130: plan read by use, and its build card. */
+.plan-uses { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
+.plan-use { display: grid; gap: 8px; }
+.plan-use-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.plan-use-head h2, .plan-use-head h3 { font-size: 17px; font-weight: 600; margin: 0; }
+.plan-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.plan-tasks > li { display: grid; gap: 4px; padding-left: 2px; }
+.plan-task-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.plan-task-head label { display: inline-flex; align-items: baseline; gap: 10px; }
+.plan-task-head input { accent-color: var(--accent); }
+.plan-task-title { font-weight: 500; }
+.plan-criteria { margin: 0 0 0 26px; padding-left: 16px; display: grid; gap: 2px; }
+.plan-hint { margin: 0 0 14px; }
+.build-card { display: grid; gap: 14px; margin-bottom: 18px; }
+

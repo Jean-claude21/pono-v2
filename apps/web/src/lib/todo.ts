@@ -28,7 +28,8 @@ export interface TodoItem {
     | 'business_proposal'
     | 'note_proposal'
     | 'quota_warning'
-    | 'brief_to_validate';
+    | 'brief_to_validate'
+    | 'plan_to_validate';
   projectId: string | null;
   projectName: string | null;
   detail: Record<string, string | number | null>;

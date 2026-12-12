@@ -24,6 +24,7 @@ import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@/ui/parts';
 import { ADD_EVENT, Shell } from '@/features/shell/Shell';
 import { ProjectVersions } from '@/features/projects/ProjectVersions';
 import { Icon, PageHead, StateDot, Loading } from '@/features/shell/ui';
+import { BuildCard } from '@/features/plans/PlanByUse';
 import { api, useApi, type DeploymentView, type JournalLine, type ProjectView } from '@/lib/api';
 import { ago, label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -260,7 +261,12 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
           <SignalsCard projectId={id} />
         </TabsPanel>
         <TabsPanel value="tasks" className="tab-panel">
-          {tab === 'tasks' && <TaskViews projectId={id} />}
+          {tab === 'tasks' && (
+            <>
+              <BuildCard projectId={id} />
+              <TaskViews projectId={id} />
+            </>
+          )}
         </TabsPanel>
         <TabsPanel value="releases" className="tab-panel">
           {tab === 'releases' && <Releases projectId={id} />}

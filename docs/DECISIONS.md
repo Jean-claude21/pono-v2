@@ -2458,3 +2458,17 @@ dans la console et dans le chat.
 - **Un projet se lance depuis une fiche validée** (`briefId`), qui devient `PRODUCT.md` ; une fiche
   pour un projet existant devient une PR sur `PRODUCT.md`. Une ébauche attend dans À décider.
 - **Aucun outil MCP de plus** (plafond de 64, D-124) : `launch_project` reçoit `frame`.
+
+## D-135 — Un plan relu, rattaché à la fiche, puis suivi par usage (130)
+
+**Tranché le 2026-12-12.** Complète D-134 (la fiche) et les tâches-issues sans rien retirer.
+
+- **Le plan est proposé par l'IA de la personne** (`add_task` avec `plan`) : des phases, des
+  tâches, chacune avec un usage de la fiche et au moins un critère. Un usage de la fiche sans tâche,
+  ou une tâche pour un usage inconnu, est refusé.
+- **La personne relit le plan par usage dans la console**, décoche ce qui attendra, valide ou
+  laisse. Le chat ne valide jamais.
+- **À la validation**, une issue par tâche gardée, dans l'ordre, avec ses dépendances, puis une PR
+  sur `.pono/plan.yaml` avec les numéros d'issue.
+- **La construction se lit par usage** dans l'onglet Tâches : une issue fermée compte comme faite.
+- **Aucun outil MCP de plus** (plafond de 64, D-124).
