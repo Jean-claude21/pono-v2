@@ -2402,3 +2402,18 @@ dans la console et dans le chat.
   « agir dans un créneau » au plus ; un signal n'est appelé qu'une fois, et l'appel est journalisé.
 - **Un geste commun** (`act`) répond à toute boucle par sa propre action ; les gestes d'avant
   restent.
+
+## D-131 — Des objectifs chiffrés (126)
+
+**Tranché le 2026-12-12.** Complète D-129 sans rien retirer.
+
+- **Un objectif** est un chiffre à atteindre d'ici une date, sur une mesure du catalogue (123, 124) :
+  au moins ou au plus, une cible, une fenêtre si la mesure en a une, une date de fin. Aucune liste
+  d'objectifs dans le code : toute mesure que Pono sait lire peut en porter un.
+- **Pono le lit une fois par jour**, au passage horaire, avec les mêmes lectures que les boucles. Le
+  point de départ est lu à la création ; le jour où la cible est tenue est écrit et journalisé
+  (`goal.reached`).
+- **Cinq états** : pas encore lu, dans les temps, en retard (le temps passé dépasse le chemin fait
+  de plus d'un quart), atteint, manqué.
+- **Seule la personne fixe un objectif** : le chat peut en parler, pas l'enregistrer. Le plan remis
+  aux assistants les porte.

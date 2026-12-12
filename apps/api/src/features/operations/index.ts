@@ -10,6 +10,7 @@ import { reportError } from '../../platform/monitor.js';
 import { nightlyBackup, type BackupStore } from './backup.js';
 import { loopCycle } from '../loops/index.js';
 import { runLoops } from '../measures/index.js';
+import { readGoals } from '../goals/index.js';
 import { windowCycle } from '../windows/index.js';
 import { launchCycle } from '../jobs/index.js';
 import { dependencySignals } from '../tasks/index.js';
@@ -182,6 +183,8 @@ export async function runCycle(deps: OperationsDeps, only?: string[]): Promise<C
       // 123: every loop that reads (visits, the week's sales, the person's own) reads its measures
       // at its rhythm, and raises or closes its signal.
       await runLoops(deps, id).catch(() => report.failures++);
+      // 126: each goal is read once a day, with the same readers as the loops.
+      await readGoals(deps, id).catch(() => report.failures++);
       // The loop engine (081): signals past their threshold become tasks, before the launch.
       await loopCycle(deps, id).catch(() => report.failures++);
       // Pono launches the work (072), inside an open window only.
