@@ -275,7 +275,7 @@ export function stagedCommand(repository: string): string {
     'git add -A',
     `node -e ${q(
       "const {execSync}=require('child_process');const fs=require('fs');" +
-        "const names=execSync('git diff --cached --name-only --diff-filter=ACMR',{encoding:'utf8'}).split('\\n').filter(Boolean);" +
+        "const names=execSync('git diff --cached --name-only --diff-filter=ACMRD',{encoding:'utf8'}).split('\\n').filter(Boolean);" +
         "for(const path of names){let content='';try{const b=fs.readFileSync(path);content=b.includes(0)?'':b.subarray(0,300000).toString('utf8')}catch{}console.log(JSON.stringify({path,content}))}",
     )}`,
   ].join(' && ');
