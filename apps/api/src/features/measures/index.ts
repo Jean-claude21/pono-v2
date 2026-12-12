@@ -5,6 +5,8 @@ import { withOrganization, type Client } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { siteMetrics } from '../analytics/index.js';
 import { salesCount, type BusinessDeps } from '../business/index.js';
+import { activeCredentials } from '../connections/index.js';
+import { declaredTools, readDeclared } from './tools.js';
 import { record } from '../journal/index.js';
 import {
   catalogLoops,
@@ -27,7 +29,7 @@ import { capabilitiesOf } from '../capabilities/index.js';
 import { raiseSignal, resolveSignal, type SignalKind } from '../signals/index.js';
 import {
   fires,
-  MEASURES,
+  allMeasures,
   measureOf,
   OPS,
   RHYTHM_MS,
@@ -113,9 +115,34 @@ export async function readMeasure(
   measure: MeasureDef,
   projectId: string,
   windowDays: number,
+  memo?: Map<string, Promise<unknown>>,
 ): Promise<number | null> {
   const to = deps.now();
   const from = new Date(to.getTime() - windowDays * 86_400_000);
+  // A declared tool's measure (124): the person's own key, the project's production address.
+  if (measure.read && measure.provider) {
+    if (!deps.toolFetch) return null;
+    const found = await withOrganization(deps.pool, organizationId, async (client) => ({
+      credential: (await activeCredentials(client, deps.sealer, measure.source as never)).find(
+        (c) => c.provider === measure.provider,
+      )?.credential,
+      site: (
+        await client.query<{ production_url: string | null }>(
+          'SELECT production_url FROM projects WHERE id = $1',
+          [projectId],
+        )
+      ).rows[0]?.production_url,
+    }));
+    if (!found.credential || !found.site) return null;
+    const fields = JSON.parse(found.credential) as Record<string, string>;
+    return readDeclared(
+      measure.provider,
+      measure.read,
+      { ...fields, site: found.site },
+      deps.toolFetch,
+      memo,
+    );
+  }
   if (measure.id === 'sales.count')
     return salesCount(deps, organizationId, projectId, { from, to });
   if (measure.id === 'visits.count') {
@@ -156,6 +183,8 @@ export interface MeasureView {
   available: boolean;
   /** The account's tools it would read from (provider ids). */
   providers: string[];
+  /** The one tool that brings it, for a declared tool's measure (124). */
+  tool: string | null;
 }
 
 /** The catalogue as this account sees it: what each measure needs, and whether it is there. */
@@ -170,8 +199,10 @@ export async function listMeasures(deps: BusinessDeps, actor: Actor): Promise<Me
         )
       ).rows,
   );
-  return MEASURES.map((m) => {
-    const providers = linked.filter((c) => c.kind === m.source).map((c) => c.provider);
+  return allMeasures().map((m) => {
+    const providers = linked
+      .filter((c) => c.kind === m.source && (!m.provider || c.provider === m.provider))
+      .map((c) => c.provider);
     return {
       id: m.id,
       name: m.name,
@@ -181,6 +212,7 @@ export async function listMeasures(deps: BusinessDeps, actor: Actor): Promise<Me
       windowed: m.windowed,
       available: m.source === 'pono' || providers.length > 0,
       providers,
+      tool: m.provider ?? null,
     };
   });
 }
@@ -541,6 +573,8 @@ export async function runLoops(
   let fired = 0;
   // One read per measure, project and window in a pass, however many loops share it.
   const cache = new Map<string, Promise<number | null>>();
+  // One call per tool request in a pass: an audit that gives two scores runs once.
+  const memo = new Map<string, Promise<unknown>>();
   for (const loop of loops) {
     if (!due(loop, lastRun.get(loop.id) ?? null, now)) continue;
     const condition = conditionNow(loop, settings.get(loop.id));
@@ -554,7 +588,7 @@ export async function runLoops(
         if (!cache.has(key))
           cache.set(
             key,
-            readMeasure(deps, organizationId, def, project.id, days).catch(() => null),
+            readMeasure(deps, organizationId, def, project.id, days, memo).catch(() => null),
           );
         return cache.get(key)!;
       };
@@ -614,6 +648,14 @@ export function measureRoutes(deps: BusinessDeps): Hono<AppEnv> {
         events: catalogLoops().flatMap((l) =>
           l.condition.kind === 'event' ? [{ signal: l.condition.signal, measure: l.measure }] : [],
         ),
+        // 124: the tools declared as files, so the console names and draws them without knowing them.
+        tools: declaredTools().map((t) => ({
+          id: t.id,
+          name: t.name,
+          mark: t.mark ?? null,
+          kind: t.kind,
+          kindName: t.kind_name,
+        })),
       }),
     )
     .post('/loops/paths', async (c) =>

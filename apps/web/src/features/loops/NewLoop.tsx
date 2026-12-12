@@ -3,24 +3,14 @@ import { Icon } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
+import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
 import { Segments } from '@/ui/kit';
-import { conditionWords, measureName, type Condition, type Op } from './words';
+import { conditionWords, measureName, useMeasures, type Condition, type Op } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window';
 type Rhythm = 'hourly' | 'daily' | 'weekly';
 type Kind = Condition['kind'];
-
-interface Measure {
-  id: string;
-  source: string;
-  windowed: boolean;
-  available: boolean;
-}
-interface SourceEvent {
-  signal: string;
-  measure: string;
-}
 
 const OPS: Op[] = ['eq', 'lt', 'lte', 'gt', 'gte'];
 const OP: Record<Op, () => string> = {
@@ -135,7 +125,7 @@ export function NewLoop({
   onCreated,
 }: Readonly<{ projects: number; onClose: () => void; onCreated: (id: string) => void }>) {
   const toast = useToast();
-  const catalogue = useApi<{ measures: Measure[]; events: SourceEvent[] }>('/v1/measures');
+  const { measures: all, events } = useMeasures();
   const list = useApi<{ projects: { id: string; name: string }[] }>('/v1/projects');
   const [asked] = useState(fromLink);
   const when = asked?.when;
@@ -159,8 +149,6 @@ export function NewLoop({
   const [criteria, setCriteria] = useState(asked?.criteria ?? '');
   const [busy, setBusy] = useState(false);
 
-  const all = catalogue.result?.ok ? catalogue.result.data.measures : [];
-  const events = catalogue.result?.ok ? catalogue.result.data.events : [];
   const owned = list.result?.ok ? list.result.data.projects : [];
   const own = kind === 'event' ? (events.find((e) => e.signal === signal)?.measure ?? '') : measure;
   const chosen = all.find((x) => x.id === own) ?? null;
@@ -471,7 +459,9 @@ export function NewLoop({
             <span>
               {m.loop_new_unreadable({
                 measure: measureName(unreadable.id),
-                tool: NEEDS[unreadable.source]?.() ?? unreadable.source,
+                tool: unreadable.tool
+                  ? nameOf(unreadable.tool)
+                  : (NEEDS[unreadable.source]?.() ?? label('kind', unreadable.source)),
               })}
             </span>
             <a className="btn btn-ghost btn-sm" href="/connections">

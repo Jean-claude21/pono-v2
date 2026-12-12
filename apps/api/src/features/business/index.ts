@@ -25,6 +25,8 @@ export type { SalesPeriod, SalesReader } from './ports.js';
 
 export interface BusinessDeps extends ProjectsDeps, Partial<Pick<MetricsDeps, 'analytics'>> {
   sales?: SalesReader[];
+  /** How Pono calls the tools declared as files (124); none, and their measures are not read. */
+  toolFetch?: typeof fetch;
 }
 
 export type SalesView =

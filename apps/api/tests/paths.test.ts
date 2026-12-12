@@ -150,9 +150,9 @@ describe('writing a loop (121)', () => {
     expect((await alone.json()).error.code).toBe('loops.not_reversible');
     const journal = JSON.stringify(await (await call(t, p.cookie, '/v1/journal')).json());
     expect(journal).toContain('loop.path_created');
-    // 110: the plan counts the loops that watch this project.
+    // 110: the plan counts the loops that watch this project (13 of Pono's since 124, and this one).
     const path = await (await call(t, p.cookie, `/v1/projects/${p.id}/path`)).json();
-    expect(path.loops).toMatchObject({ count: 12 });
+    expect(path.loops).toMatchObject({ count: 14 });
   });
 });
 

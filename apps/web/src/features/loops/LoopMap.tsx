@@ -9,7 +9,7 @@ import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Segments } from '@/ui/kit';
 import { NewLoop } from './NewLoop';
-import { pathCondition, say, type LoopPathView, type Words } from './words';
+import { pathCondition, say, useMeasures, type LoopPathView, type Words } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
 /** Where a loop reads: a kind of tool, or `pono` (its own records); open since 121. */
@@ -38,7 +38,12 @@ export interface LoopView {
   source: Source;
   trigger: 'hourly' | 'daily' | 'webhook' | 'weekly';
   level: Level;
-  threshold: { value: number; unit: 'percent' | 'count'; min: number; max: number } | null;
+  threshold: {
+    value: number;
+    unit: 'percent' | 'count' | 'score';
+    min: number;
+    max: number;
+  } | null;
   action: 'task' | 'rollback';
   reversible: boolean;
   open: number;
@@ -234,6 +239,8 @@ function BlockFace({ block }: Readonly<{ block: Block }>) {
  * its last 30 days.
  */
 export function LoopMap() {
+  // The measures' names, for every loop's sentence (124).
+  useMeasures();
   const data = useApi<{
     loops: LoopView[];
     projects: number;
@@ -684,7 +691,11 @@ function LoopSheet({
             {loop.threshold && (
               <label className="loop-threshold small mt-sm">
                 <span>
-                  {loop.threshold.unit === 'percent' ? m.loops_percent() : m.loops_count()}
+                  {loop.threshold.unit === 'percent'
+                    ? m.loops_percent()
+                    : loop.threshold.unit === 'score'
+                      ? m.loops_score()
+                      : m.loops_count()}
                 </span>
                 <input
                   type="number"

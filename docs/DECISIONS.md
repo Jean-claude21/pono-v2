@@ -2372,3 +2372,20 @@ dans la console et dans le chat.
   personne, le chat garde l'anglais.
 - **Les anciennes propositions de la semaine restent lisibles** : leur historique rejoint celui de
   la boucle, leurs gestes marchent encore.
+
+## D-129 — Les outils sont des données (124)
+
+**Tranché le 2026-12-12.** Complète D-128 sans rien retirer.
+
+- **Un outil lu par Pono peut être un fichier** (`apps/api/catalog/tools/*.yaml`) : son nom, son rôle,
+  sa sorte, son logo, les champs que la personne donne, l'appel qui vérifie la clé, et ses mesures.
+  Les connecteurs codés restent ; un nouvel outil s'ajoute par fichier.
+- **Chaque mesure déclare sa lecture** : un appel HTTP ou un outil du serveur MCP de l'outil, et le
+  chemin du nombre dans la réponse. `{site}` est l'adresse de production du projet, les autres
+  `{champ}` viennent de la clé de la personne. Le même appel n'est fait qu'une fois par passage.
+- **Vitesse et accessibilité : PageSpeed Insights**, chaque personne avec sa propre clé Google.
+  Pono n'installe pas de serveur d'audit pour l'instant (Lighthouse CI, sitespeed.io écartés).
+- **La console ne connaît aucun outil déclaré** : noms des mesures, rôles, sortes et logos viennent
+  de Pono.
+- **Deux boucles de Pono** lisent ces mesures : « Site lent » (sous 50 sur 100) et « Accessibilité
+  faible » (sous 90), en observation par défaut, seuil réglable.

@@ -3,8 +3,10 @@
  * which kind of tool it reads (its source), how it reads it (via), and its unit. A loop the person
  * writes is a path over one measure; Pono checks here whether it can read it before storing it.
  *
- * This file imports nothing from the features: the loops read it without a cycle.
+ * This file imports nothing from the other features: the loops read it without a cycle. The measures
+ * a declared tool brings (124) join the built-in ones here.
  */
+import { declaredTools, type Reading } from './tools.js';
 
 /** How Pono reads a measure: the tool's own MCP first, its API next, an aggregator last, or its own records. */
 export type MeasureVia = 'mcp' | 'api' | 'aggregator' | 'pono';
@@ -16,12 +18,16 @@ export interface MeasureDef {
   /** The kind of connection it needs; `pono` needs none (Pono's own records). */
   source: string;
   via: MeasureVia;
-  unit: 'count' | 'percent';
+  unit: 'count' | 'percent' | 'score';
   /** Whether it counts over the path's window (otherwise it is read as it is now). */
   windowed: boolean;
   name: { fr: string; en: string };
+  /** A declared tool's measure (124): the tool that brings it, and how it is read. */
+  provider?: string;
+  read?: Reading;
 }
 
+/** The measures Pono reads itself or through its built-in connectors. */
 export const MEASURES: readonly MeasureDef[] = [
   {
     id: 'sales.count',
@@ -105,7 +111,25 @@ export const MEASURES: readonly MeasureDef[] = [
   },
 ];
 
-export const measureOf = (id: string): MeasureDef | undefined => MEASURES.find((m) => m.id === id);
+/** Every measure: the built-in ones, then those each declared tool brings. */
+export const allMeasures = (): MeasureDef[] => [
+  ...MEASURES,
+  ...declaredTools().flatMap((t) =>
+    t.measures.map((m): MeasureDef => ({
+      id: m.id,
+      source: t.kind,
+      via: 'mcp' in m.read ? 'mcp' : 'api',
+      unit: m.unit,
+      windowed: m.windowed,
+      name: m.name,
+      provider: t.id,
+      read: m.read,
+    })),
+  ),
+];
+
+export const measureOf = (id: string): MeasureDef | undefined =>
+  allMeasures().find((m) => m.id === id);
 
 /**
  * What a loop may do (121): its action, whether it can be undone, and so how far it may go alone.

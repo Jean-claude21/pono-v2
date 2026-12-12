@@ -6,10 +6,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { connectOfficial, OFFICIAL_MCP, type McpServer } from '@/features/tools/officialMcp';
 import { Shell } from '@/features/shell/Shell';
 import { Icon, PageHead, StateDot, type IconName, Loading } from '@/features/shell/ui';
-import { hasMark, ToolMark } from '@/features/shell/ToolMark';
+import { hasMark, rememberTool, ToolMark } from '@/features/shell/ToolMark';
+import { say, type Words } from '@/features/loops/words';
 import { ConnectionUses } from '@/features/capabilities/Uses';
 import { api, useApi, type ConnectionView } from '@/lib/api';
-import { ago, label } from '@/lib/labels';
+import { ago, label, rememberKind } from '@/lib/labels';
 import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
 
@@ -30,6 +31,14 @@ interface Available {
   keyScopes: string | null;
   /** Where to sign in at the provider instead of giving a key (D-029). */
   signIn: string | null;
+  /** A tool declared as a file at Pono (124): its name, role, kind and mark come with it. */
+  about: {
+    name: string;
+    role: Words;
+    kindName: Words;
+    why: Words;
+    mark: { viewBox: string; d: string; fill: string } | null;
+  } | null;
 }
 
 type Need = 'required' | 'recommended' | 'optional';
@@ -129,6 +138,23 @@ function Connections() {
   if (!data.result) return <Loading />;
   if (!data.result.ok) return <p className="notice">{label('error', data.result.error.code)}</p>;
   const { connections, available } = data.result.data;
+  for (const a of available)
+    if (a.about) {
+      rememberTool({ id: a.provider, ...a.about });
+      rememberKind(a.kind, a.about.kindName);
+    }
+  // Every kind Pono reads: the built-in ones, then each kind a declared tool brings (124).
+  const kinds = [
+    ...KINDS.map((k) => ({ ...k, title: label('kind', k.kind), text: k.why() })),
+    ...[...new Map(available.flatMap((a) => (a.about ? [[a.kind, a.about]] : []))).entries()]
+      .filter(([kind]) => !KINDS.some((k) => k.kind === kind))
+      .map(([kind, about]) => ({
+        kind,
+        need: 'optional' as Need,
+        title: say(about.kindName),
+        text: say(about.why),
+      })),
+  ];
   const has = (kind: string) => connections.some((c) => c.kind === kind);
   // 113: a provider is « linked » once its account or its own MCP server is; it then lives in
   // « Tes outils » with its settings, and leaves « Ajouter un outil ».
@@ -273,7 +299,7 @@ function Connections() {
           connected={connections.filter((c) => c.status === 'active').map((c) => c.provider)}
           servers={mcp}
         />
-        {KINDS.map(({ kind, need, why }) => {
+        {kinds.map(({ kind, need, title, text }) => {
           const all = available.filter((a) => a.kind === kind);
           if (all.length === 0) return null;
           const providers = all.filter((a) => !linkedProvider(a.provider));
@@ -281,11 +307,11 @@ function Connections() {
           return (
             <section className="block" key={kind} id={`kind-${kind}`}>
               <div className="block-head">
-                <h2>{label('kind', kind)}</h2>
+                <h2>{title}</h2>
                 <span className={`need ${done ? 'done' : need === 'required' ? 'required' : ''}`}>
                   {done ? m.need_done() : label('need', need)}
                 </span>
-                <p>{why()}</p>
+                <p>{text}</p>
               </div>
               {providers.length === 0 && (
                 <p className="small soft">
@@ -402,7 +428,8 @@ function Provider({
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 style={{ whiteSpace: 'normal' }}>{name}</h2>
           <p className="tiny mute">
-            {ROLES[available.provider]?.() ?? label('kind', available.kind)}
+            {ROLES[available.provider]?.() ??
+              (available.about ? say(available.about.role) : label('kind', available.kind))}
           </p>
         </div>
       </header>

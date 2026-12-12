@@ -78,7 +78,7 @@ export interface Loop {
   windowDays: number;
   condition: Condition;
   /** The number the person may move: the condition's percent, count or value, and its bounds. */
-  adjust?: { unit: 'percent' | 'count'; min: number; max: number } | undefined;
+  adjust?: { unit: 'percent' | 'count' | 'score'; min: number; max: number } | undefined;
   rhythm: Rhythm;
   /** When a daily or weekly loop reads (UTC), for the ones that read at a set hour. */
   at?: { hour?: number | undefined; weekday?: number | undefined } | undefined;
@@ -112,7 +112,7 @@ const fileSchema = z.object({
   window: z.number().int().min(1).max(90).default(1),
   when: conditionSchema,
   adjust: z
-    .object({ unit: z.enum(['percent', 'count']), min: z.number(), max: z.number() })
+    .object({ unit: z.enum(['percent', 'count', 'score']), min: z.number(), max: z.number() })
     .optional(),
   rhythm: z.enum(['hourly', 'daily', 'weekly', 'event']),
   at: z

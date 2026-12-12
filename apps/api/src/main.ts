@@ -7,6 +7,7 @@ import { githubBackupStore } from './infrastructure/providers/github-backup.js';
 import { serversUsage } from './features/servers/index.js';
 import { posthogAnalytics } from './infrastructure/providers/posthog.js';
 import { umamiCloud, umamiSelfHosted } from './infrastructure/providers/umami.js';
+import { declaredConnectables } from './features/measures/tools.js';
 import { serve } from '@hono/node-server';
 import { initMonitoring, reportError } from './platform/monitor.js';
 import { createApp, type AppDeps } from './app.js';
@@ -109,6 +110,8 @@ const connectable = [
   linear,
   stripeSalesReader,
   chariowSalesReader,
+  // 124: the tools declared as files (catalog/tools), each person with their own key.
+  ...declaredConnectables(fetch),
 ];
 
 /**
@@ -156,6 +159,7 @@ const deps: AppDeps = {
   ),
   analytics: [umami, umamiSelf, posthog],
   sales: [stripeSalesReader, chariowSalesReader],
+  toolFetch: fetch,
   errorTrackers: [glitchtip, sentry],
   usageSources: [githubUsage(fetch), netlifyUsage(fetch), cloudflareUsage(fetch), neonUsage(fetch)],
   adapters: {

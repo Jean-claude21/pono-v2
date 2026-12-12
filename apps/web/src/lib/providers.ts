@@ -1,3 +1,5 @@
+import { BRANDS } from '@/features/shell/brands';
+
 /** Brand names stay as the brands write them. */
 const NAMES: Record<string, string> = {
   pono: 'Pono',
@@ -25,4 +27,6 @@ const NAMES: Record<string, string> = {
   cursor: 'Cursor',
 };
 
-export const nameOf = (provider: string): string => NAMES[provider] ?? provider;
+/** A tool declared as a file (124) is named by its file, once the console has read it. */
+export const nameOf = (provider: string): string =>
+  NAMES[provider] ?? BRANDS[provider]?.title ?? provider;
