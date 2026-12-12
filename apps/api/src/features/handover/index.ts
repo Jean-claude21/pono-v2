@@ -9,7 +9,7 @@ import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/application.js';
 import { modeInForce, verifyLive, type ReleaseMode } from '../releases/index.js';
 import { releaseServer, type ServersDeps } from '../servers/index.js';
-import { loopSettings, LOOPS, type LoopLevel } from '../loops/index.js';
+import { loopSettings, loopsOf, type LoopLevel } from '../loops/index.js';
 import { toolSlug, toolsFor } from '../tools/index.js';
 
 /**
@@ -173,7 +173,11 @@ export async function projectPath(
       act_window: 0,
       act_alone: 0,
     };
-    for (const l of LOOPS) levels[settings.get(l.id)?.level ?? 'observe'] += 1;
+    // 121: the paths the person wrote count where they watch (all projects, or this one).
+    const watching = (await loopsOf(client)).filter(
+      (l) => !l.custom?.projects || l.custom.projects.includes(projectId),
+    );
+    for (const l of watching) levels[settings.get(l.id)?.level ?? 'observe'] += 1;
     const open = (
       await client.query<{ n: number }>(
         'SELECT count(*)::int AS n FROM signals WHERE resolved_at IS NULL AND project_id = $1',
@@ -189,7 +193,7 @@ export async function projectPath(
       databaseConnected,
       codingAgents,
       tools,
-      loops: { count: LOOPS.length, levels, open },
+      loops: { count: watching.length, levels, open },
     };
   });
 

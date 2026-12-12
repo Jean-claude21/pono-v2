@@ -8,9 +8,11 @@ import { nameOf } from '@/lib/providers';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Segments } from '@/ui/kit';
+import { pathCondition, type LoopPathView } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
-type Source = 'hosting' | 'code_host' | 'analytics' | 'errors' | 'sales';
+/** Where a loop reads: a kind of tool, or `pono` (its own records); open since 121. */
+type Source = string;
 type Tone = 'healthy' | 'active' | 'warning' | 'failing' | 'idle';
 
 interface Run {
@@ -25,6 +27,10 @@ interface Run {
 
 export interface LoopView {
   id: string;
+  /** 121: the person's words for a loop they wrote; null for Pono's own. */
+  name: string | null;
+  custom: LoopPathView | null;
+  ceiling: Level;
   source: Source;
   trigger: 'hourly' | 'daily' | 'webhook' | 'weekly';
   level: Level;
@@ -86,7 +92,9 @@ const SOURCE: Record<Source, () => string> = {
   analytics: m.loopmap_source_analytics,
   errors: m.loopmap_source_errors,
   sales: m.loopmap_source_sales,
+  pono: m.loopmap_source_pono,
 };
+const sourceName = (s: Source) => SOURCE[s]?.() ?? s;
 
 const SOURCE_ICON: Record<Source, IconName> = {
   hosting: 'globe',
@@ -94,9 +102,20 @@ const SOURCE_ICON: Record<Source, IconName> = {
   analytics: 'chart',
   errors: 'alert',
   sales: 'plug',
+  pono: 'gauge',
 };
 
-const RHYTHM: Record<LoopView['trigger'], () => string> = {
+/** A loop reads now when its tool is linked, or when it reads Pono's own records (121). */
+const reads = (l: LoopView) => l.providers.length > 0 || l.source === 'pono';
+/** Its name: the person's own words for a written loop. */
+const loopName = (l: LoopView) => l.name ?? NAME[l.id]?.() ?? l.id;
+const says = (l: LoopView, n: string) =>
+  l.custom ? pathCondition(l.custom) : (SAYS[l.id]?.(n) ?? l.id);
+const testOf = (l: LoopView) =>
+  l.custom ? m.loop_path_test({ condition: pathCondition(l.custom) }) : (TEST[l.id]?.() ?? l.id);
+const ORDER: Level[] = ['observe', 'propose', 'act_window', 'act_alone'];
+
+const RHYTHM: Record<string, () => string> = {
   hourly: m.loopmap_rhythm_hourly,
   daily: m.loopmap_rhythm_daily,
   webhook: m.loopmap_rhythm_webhook,
@@ -123,7 +142,7 @@ const THEN_ROLLBACK: Record<Level, () => string> = {
   act_alone: m.loop_then_act_alone_rollback,
 };
 
-const SOURCES: Source[] = ['hosting', 'code_host', 'errors', 'analytics', 'sales'];
+const SOURCES: Source[] = ['hosting', 'code_host', 'errors', 'analytics', 'sales', 'pono'];
 const BW = 196;
 const BH = 66;
 const X = { source: 10, loop: 330, all: 650 };
@@ -153,7 +172,11 @@ const recent = (l: LoopView): boolean =>
 
 /** The map's blocks: the sources Pono reads, its loops, the projects they watch (validated mockup). */
 function mapOf(all: LoopView[], projects: number) {
-  const used = SOURCES.filter((s) => all.some((l) => l.source === s));
+  // Known sources in their order, then any a newer tool brought.
+  const used = [
+    ...SOURCES.filter((s) => all.some((l) => l.source === s)),
+    ...[...new Set(all.map((l) => l.source))].filter((s) => !SOURCES.includes(s)),
+  ];
   // Grouped by source, so each source faces its loops and the links do not cross.
   const loops = used.flatMap((s) => all.filter((l) => l.source === s));
   const blocks: Block[] = [];
@@ -162,29 +185,36 @@ function mapOf(all: LoopView[], projects: number) {
   const height = loopY(loops.length - 1) + BH;
   used.forEach((s) => {
     const providers = loops.find((l) => l.source === s)!.providers;
-    const linked = providers.length > 0;
+    const own = s === 'pono';
+    const linked = providers.length > 0 || own;
     const mine = loops.flatMap((l, i) => (l.source === s ? [loopY(i)] : []));
     blocks.push({
       id: `source-${s}`,
       x: X.source,
       y: Math.round((mine[0]! + mine[mine.length - 1]!) / 2),
-      name: linked ? providers.map(nameOf).join(' · ') : SOURCE[s](),
+      name: own ? sourceName(s) : linked ? providers.map(nameOf).join(' · ') : sourceName(s),
       kind: '',
-      line: linked ? `${SOURCE[s]()} · ${m.plan_legend_linked()}` : m.plan_legend_off(),
+      line: own
+        ? m.loopmap_source_pono_line()
+        : linked
+          ? `${sourceName(s)} · ${m.plan_legend_linked()}`
+          : m.plan_legend_off(),
       tone: linked ? 'healthy' : 'idle',
       ghost: !linked,
-      mark: linked ? { tool: providers[0]! } : { icon: SOURCE_ICON[s] },
+      mark: providers[0] ? { tool: providers[0] } : { icon: SOURCE_ICON[s] ?? 'plug' },
     });
   });
   loops.forEach((l, i) => {
-    const linked = l.providers.length > 0;
+    const linked = reads(l);
     blocks.push({
       id: l.id,
       x: X.loop,
       y: loopY(i),
-      name: NAME[l.id]?.() ?? l.id,
+      name: loopName(l),
       kind: l.open ? m.loopmap_open_short({ n: l.open }) : '',
-      line: linked ? `${LEVEL[l.level]()} · ${RHYTHM[l.trigger]()}` : m.loopmap_waiting_source(),
+      line: linked
+        ? `${LEVEL[l.level]()} · ${RHYTHM[l.trigger]?.() ?? l.trigger}`
+        : m.loopmap_waiting_source(),
       tone: !linked ? 'idle' : l.open ? 'warning' : 'healthy',
       ghost: !linked,
       mark: { icon: 'gauge' },
@@ -276,8 +306,8 @@ export function LoopMap() {
   if (!ok || !map)
     return <p className="notice">{label('error', data.result.ok ? '' : data.result.error.code)}</p>;
   const by = Object.fromEntries(map.blocks.map((b) => [b.id, b]));
-  const watching = ok.loops.filter((l) => l.providers.length).length;
-  const waiting = ok.loops.filter((l) => !l.providers.length);
+  const watching = ok.loops.filter(reads).length;
+  const waiting = ok.loops.filter((l) => !reads(l));
   const selected = ok.loops.find((l) => l.id === open) ?? null;
   const pick = (id: string) =>
     setOpen(open === id || !ok.loops.some((l) => l.id === id) ? null : id);
@@ -305,8 +335,8 @@ export function LoopMap() {
             <div className="plan-next tone-warning">
               <span>
                 {m.loopmap_next({
-                  source: SOURCE[waiting[0].source](),
-                  loop: NAME[waiting[0].id]?.() ?? waiting[0].id,
+                  source: sourceName(waiting[0].source),
+                  loop: loopName(waiting[0]),
                 })}
               </span>
               <a className="btn btn-primary btn-sm" href="/connections">
@@ -567,11 +597,20 @@ function LoopSheet({
     toast(m.loops_saved());
     onChange();
   };
-  const levels: Level[] = loop.reversible
-    ? ['observe', 'propose', 'act_window', 'act_alone']
-    : ['observe', 'propose', 'act_window'];
-  const linked = loop.providers.length > 0;
-  const tool = linked ? loop.providers.map(nameOf).join(', ') : SOURCE[loop.source]();
+  // As far as the loop may go: « act alone » only where it can be undone, « propose » through an aggregator.
+  const levels = ORDER.slice(0, ORDER.indexOf(loop.ceiling) + 1);
+  const linked = reads(loop);
+  const tool = loop.providers.length
+    ? loop.providers.map(nameOf).join(', ')
+    : sourceName(loop.source);
+  const remove = async () => {
+    if (!window.confirm(m.loop_path_delete_confirm({ name: loopName(loop) }))) return;
+    const r = await api(`/v1/loops/paths/${loop.id}`, { method: 'DELETE' });
+    if (!r.ok) return toast(label('error', r.error.code));
+    toast(m.loop_path_deleted());
+    onClose();
+    onChange();
+  };
   const last = loop.history[0];
   const lit = !!last && recent(loop);
   const n = threshold || String(loop.threshold?.value ?? '');
@@ -580,12 +619,12 @@ function LoopSheet({
     {
       name: tool,
       kind: m.loopmap_kind_source(),
-      line: linked ? RHYTHM[loop.trigger]() : m.plan_legend_off(),
+      line: linked ? (RHYTHM[loop.trigger]?.() ?? loop.trigger) : m.plan_legend_off(),
       on: lit,
       tone: linked ? 'healthy' : 'idle',
     },
     {
-      name: TEST[loop.id]?.() ?? loop.id,
+      name: testOf(loop),
       kind: m.loopmap_kind_test(),
       line: last ? m.loopmap_test_last({ day: when(last.at) }) : m.loopmap_test_never(),
       on: lit,
@@ -614,17 +653,13 @@ function LoopSheet({
     },
   ];
   return (
-    <aside
-      className="plan-sheet loop-sheet"
-      aria-label={NAME[loop.id]?.() ?? loop.id}
-      role="dialog"
-    >
+    <aside className="plan-sheet loop-sheet" aria-label={loopName(loop)} role="dialog">
       <div className="plan-sheet-head">
         <span className="plan-mark">
           <Icon name="gauge" />
         </span>
         <div>
-          <h3>{NAME[loop.id]?.() ?? loop.id}</h3>
+          <h3>{loopName(loop)}</h3>
           <p>
             <span className={`plan-dot tone-${linked ? 'healthy' : 'idle'}`} aria-hidden="true" />
             {last
@@ -642,7 +677,7 @@ function LoopSheet({
         <dl className="loop-sentence-grid">
           <dt>{m.loopmap_when()}</dt>
           <dd>
-            <em>{tool}</em> {m.loopmap_says()} {SAYS[loop.id]?.(n) ?? loop.id}
+            <em>{tool}</em> {m.loopmap_says()} {says(loop, n)}
           </dd>
           <dt>{m.loopmap_then()}</dt>
           <dd>{(loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}</dd>
@@ -680,7 +715,11 @@ function LoopSheet({
             )}
           </dd>
           <dt>{m.loopmap_on()}</dt>
-          <dd>{m.loopmap_all_projects_line({ n: projects })}</dd>
+          <dd>
+            {loop.custom?.projects
+              ? m.loop_path_scope({ n: loop.custom.projects.length })
+              : m.loopmap_all_projects_line({ n: projects })}
+          </dd>
         </dl>
         <p className="h4 loop-h">{m.loopmap_circuit()}</p>
         <ol className="loop-circuit">
@@ -708,7 +747,9 @@ function LoopSheet({
                 <span className="mono tiny">{when(h.at)}</span>
                 <span>
                   {h.project && <b>{h.project}</b>}{' '}
-                  {loop.trigger === 'weekly' ? (SAYS[loop.id]?.('') ?? h.title) : h.title}
+                  {loop.trigger === 'weekly' && !loop.custom
+                    ? (SAYS[loop.id]?.('') ?? h.title)
+                    : h.title}
                   {h.occurrences > 1 && ` · ${m.loopmap_times({ n: h.occurrences })}`}
                 </span>
                 <span className={`tag ${h.resolved ? 'tag-good' : 'tag-warn'}`}>
@@ -717,6 +758,14 @@ function LoopSheet({
               </li>
             ))}
           </ul>
+        )}
+        {loop.custom && (
+          <p className="loop-path-foot">
+            <span className="tiny mute">{m.loop_path_mine()}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void remove()}>
+              {m.loop_path_delete()}
+            </button>
+          </p>
         )}
       </div>
     </aside>

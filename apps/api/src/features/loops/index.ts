@@ -11,6 +11,14 @@ import type { ProjectsDeps } from '../projects/index.js';
 import type { SignalKind } from '../signals/index.js';
 import { rollbackProduction } from '../releases/index.js';
 import { addTask } from '../tasks/index.js';
+import {
+  ACTIONS,
+  maxLevelOf,
+  measureOf,
+  type LoopAction,
+  type PathOp,
+  type PathRhythm,
+} from '../measures/catalog.js';
 
 /**
  * The loop engine (081, D-087): one mechanism for everything Pono watches. A loop is a card: where
@@ -26,8 +34,8 @@ export interface Loop {
   id: string;
   /** The signals this loop owns. */
   kinds: SignalKind[];
-  /** Where it reads, as a kind of connection. */
-  source: 'hosting' | 'code_host' | 'analytics' | 'errors' | 'sales';
+  /** Where it reads, as a kind of connection (121: open, a new tool brings its own). */
+  source: string;
   trigger: 'hourly' | 'daily' | 'webhook' | 'weekly';
   /** 120: a loop of the weekly business pass reads its proposals, not signals. */
   weekly?: 'no_sales' | 'sales_drop' | 'sales_up' | 'visits_drop';
@@ -36,11 +44,28 @@ export interface Loop {
   /** Its own threshold, when the person may move it. */
   threshold?: { unit: 'percent' | 'count'; default: number; min: number; max: number };
   /** What acting means: a repair task, or putting the previous version back online (083). */
-  action: 'task' | 'rollback';
+  action: LoopAction;
   /** « Act alone » is offered only when what the loop does can be undone (083: a rollback). */
   reversible: boolean;
   /** What « done » means for the task it makes, written in the task. */
   criteria: string[];
+  /** 121: the highest level it may reach (a path read through an aggregator only proposes). */
+  maxLevel?: LoopLevel;
+  /** 121: a path the person wrote: the measure, the condition, the scope. */
+  custom?: LoopPath;
+}
+
+/** A loop the person wrote (121, D-126): one measure, a condition, a window, a rhythm. */
+export interface LoopPath {
+  name: string;
+  measure: string;
+  projects: string[] | null;
+  windowDays: number;
+  /** Whether the measure counts over the window, or is read as it is now. */
+  windowed: boolean;
+  op: PathOp;
+  value: number;
+  rhythm: PathRhythm;
 }
 
 export const LOOPS: readonly Loop[] = [
@@ -163,8 +188,73 @@ const byId = new Map(LOOPS.map((l) => [l.id, l]));
 /** 120: the loop behind a weekly business proposal. */
 export const loopOfWeekly = (kind: string): Loop | undefined =>
   LOOPS.find((l) => l.weekly === kind);
-export const loopOfKind = (kind: SignalKind): Loop | undefined =>
-  LOOPS.find((l) => l.kinds.includes(kind));
+const loopOfKindIn = (loops: readonly Loop[], kind: SignalKind): Loop | undefined =>
+  loops.find((l) => l.kinds.includes(kind));
+export const loopOfKind = (kind: SignalKind): Loop | undefined => loopOfKindIn(LOOPS, kind);
+
+const LEVEL_RANK: Record<LoopLevel, number> = {
+  observe: 0,
+  propose: 1,
+  act_window: 2,
+  act_alone: 3,
+};
+/** The level a loop may reach: its cap, else « act alone » only when what it does can be undone. */
+export const loopCeiling = (l: Loop): LoopLevel =>
+  l.maxLevel ?? (l.reversible ? 'act_alone' : 'act_window');
+const above = (level: LoopLevel, ceiling: LoopLevel) => LEVEL_RANK[level] > LEVEL_RANK[ceiling];
+
+export interface PathRow {
+  id: string;
+  name: string;
+  measure: string;
+  projects: string[] | null;
+  window_days: number;
+  op: PathOp;
+  value: number;
+  rhythm: PathRhythm;
+  action: string;
+  criteria: string[];
+  enabled: boolean;
+  last_run_at: Date | null;
+}
+
+export const PATH_COLUMNS = `id, name, measure, projects, window_days, op, value::float8 AS value, rhythm,
+  action, criteria, enabled, last_run_at`;
+
+/** A stored path as a loop: it raises `path:<id>` signals, and the levels machinery does the rest. */
+export function pathLoop(r: PathRow): Loop {
+  const measure = measureOf(r.measure);
+  const action: LoopAction = r.action in ACTIONS ? (r.action as LoopAction) : 'task';
+  return {
+    id: r.id,
+    kinds: [`path:${r.id}`],
+    source: measure?.source ?? 'pono',
+    trigger: r.rhythm,
+    defaultLevel: 'propose',
+    action,
+    reversible: ACTIONS[action].reversible,
+    maxLevel: maxLevelOf(measure?.via ?? 'pono', action),
+    criteria: r.criteria.length ? r.criteria : [`« ${r.name} » no longer holds`],
+    custom: {
+      name: r.name,
+      measure: r.measure,
+      projects: r.projects,
+      windowDays: r.window_days,
+      windowed: measure?.windowed ?? true,
+      op: r.op,
+      value: r.value,
+      rhythm: r.rhythm,
+    },
+  };
+}
+
+/** Every loop of the organization in context: Pono's own, then the paths the person wrote. */
+export async function loopsOf(client: Client): Promise<Loop[]> {
+  const { rows } = await client.query<PathRow>(
+    `SELECT ${PATH_COLUMNS} FROM loop_paths ORDER BY created_at`,
+  );
+  return [...LOOPS, ...rows.map(pathLoop)];
+}
 
 export interface LoopSetting {
   level: LoopLevel;
@@ -178,7 +268,7 @@ export async function loopSettings(client: Client): Promise<Map<string, LoopSett
   );
   const set = new Map(rows.map((r) => [r.loop, r]));
   return new Map(
-    LOOPS.map((l) => [
+    (await loopsOf(client)).map((l) => [
       l.id,
       {
         level: set.get(l.id)?.level ?? l.defaultLevel ?? 'observe',
@@ -212,10 +302,13 @@ async function actionable(
   level: LoopLevel,
 ): Promise<(OpenSignal & { loop: Loop })[]> {
   const settings = await loopSettings(client);
+  const loops = await loopsOf(client);
   // Above « propose », only the task loops act here; the rollback loop acts in the releases (083).
-  const kinds = LOOPS.filter(
-    (l) => settings.get(l.id)?.level === level && (level === 'propose' || l.action === 'task'),
-  ).flatMap((l) => l.kinds);
+  const kinds = loops
+    .filter(
+      (l) => settings.get(l.id)?.level === level && (level === 'propose' || l.action === 'task'),
+    )
+    .flatMap((l) => l.kinds);
   if (!kinds.length) return [];
   const { rows } = await client.query<OpenSignal>(
     `SELECT s.id, s.project_id, p.name, s.kind, s.title, s.occurrences, s.detail
@@ -225,7 +318,7 @@ async function actionable(
     [kinds],
   );
   return rows.flatMap((r) => {
-    const loop = loopOfKind(r.kind)!;
+    const loop = loopOfKindIn(loops, r.kind)!;
     const s = settings.get(loop.id)!;
     if (loop.threshold?.unit === 'count' && r.occurrences < (s.threshold ?? 1)) return [];
     return [{ ...r, loop }];
@@ -248,6 +341,8 @@ export async function loopProposals(client: Client) {
     projectId: s.project_id,
     projectName: s.name,
     title: bare(s.title, s.name),
+    /** 121: a path's own name, the person's words; null for Pono's loops (named by id). */
+    loopName: s.loop.custom?.name ?? null,
     occurrences: s.occurrences,
     release: typeof s.detail.release === 'number' ? s.detail.release : null,
   }));
@@ -263,7 +358,7 @@ async function taskFrom(
   const task = await addTask(deps, actor, s.project_id, {
     title: bare(s.title, s.name).slice(0, 200),
     detail: [
-      `Pono's loop « ${s.loop.id} » raised this (seen ${s.occurrences} time(s)).`,
+      `Pono's loop « ${s.loop.custom?.name ?? s.loop.id} » raised this (seen ${s.occurrences} time(s)).`,
       link ? `Details: ${link}` : '',
     ]
       .filter(Boolean)
@@ -309,6 +404,12 @@ export async function loopCycle(deps: ProjectsDeps, organizationId: string): Pro
 
 export interface LoopView {
   id: string;
+  /** 121: the person's words for a path they wrote; null for Pono's own loops. */
+  name: string | null;
+  /** 121: what a written path reads and when it fires; null for Pono's own loops. */
+  custom: LoopPath | null;
+  /** 121: the highest level it may reach. */
+  ceiling: LoopLevel;
   source: Loop['source'];
   trigger: Loop['trigger'];
   action: Loop['action'];
@@ -349,6 +450,7 @@ export const READ_RHYTHM = { floorMinutes: 60, webhooksFirst: true } as const;
 export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopView[]> {
   return withOrganization(deps.pool, actor.organizationId, async (client) => {
     const settings = await loopSettings(client);
+    const loops = await loopsOf(client);
     const { rows } = await client.query<{ kind: SignalKind; n: number }>(
       'SELECT kind, count(*)::int AS n FROM signals WHERE resolved_at IS NULL GROUP BY kind',
     );
@@ -378,7 +480,7 @@ export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopV
            FROM signals s LEFT JOIN projects p ON p.id = s.project_id
            WHERE s.kind = ANY($1)) x
          WHERE n <= 8 ORDER BY at DESC`,
-        [LOOPS.flatMap((l) => l.kinds)],
+        [loops.flatMap((l) => l.kinds)],
       )
     ).rows;
     const month = new Map(
@@ -415,11 +517,14 @@ export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopV
         )
       ).rows.map((r) => [r.kind, r]),
     );
-    return LOOPS.map((l) => {
+    return loops.map((l) => {
       const s = settings.get(l.id)!;
       const weeklyRuns = l.weekly ? weekly.filter((r) => r.kind === l.weekly) : null;
       return {
         id: l.id,
+        name: l.custom?.name ?? null,
+        custom: l.custom ?? null,
+        ceiling: loopCeiling(l),
         source: l.source,
         trigger: l.trigger,
         action: l.action,
@@ -486,25 +591,35 @@ export async function setLoop(
   input: { level: LoopLevel; threshold?: number | null | undefined },
 ): Promise<void> {
   personOnly(actor);
-  const loop = byId.get(id);
-  if (!loop) throw new AppError('loops.not_found', 404, 'No such loop.');
-  if (input.level === 'act_alone' && !loop.reversible)
-    throw new AppError(
-      'loops.not_reversible',
-      409,
-      'This loop does nothing that can be undone: it may act in a window at most.',
-    );
-  const t = input.threshold ?? null;
-  if (t !== null && (!loop.threshold || t < loop.threshold.min || t > loop.threshold.max))
-    throw new AppError('request.invalid', 400, 'This threshold is out of bounds.');
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const loop =
+      byId.get(id) ??
+      (z.uuid().safeParse(id).success
+        ? (await loopsOf(client)).find((l) => l.id === id)
+        : undefined);
+    if (!loop) throw new AppError('loops.not_found', 404, 'No such loop.');
+    if (input.level === 'act_alone' && !loop.reversible)
+      throw new AppError(
+        'loops.not_reversible',
+        409,
+        'This loop does nothing that can be undone: it may act in a window at most.',
+      );
+    if (above(input.level, loopCeiling(loop)))
+      throw new AppError(
+        'loops.level_capped',
+        409,
+        'This loop reads through an aggregator: it may propose, not act.',
+      );
+    const t = input.threshold ?? null;
+    if (t !== null && (!loop.threshold || t < loop.threshold.min || t > loop.threshold.max))
+      throw new AppError('request.invalid', 400, 'This threshold is out of bounds.');
     await client.query(
       `INSERT INTO loop_settings (organization_id, loop, level, threshold, updated_by)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (organization_id, loop) DO UPDATE
          SET level = EXCLUDED.level, threshold = EXCLUDED.threshold,
              updated_by = EXCLUDED.updated_by, updated_at = now()`,
-      [actor.organizationId, id, input.level, t, actor.personId],
+      [actor.organizationId, loop.id, input.level, t, actor.personId],
     );
     await record(client, {
       organizationId: actor.organizationId,
@@ -527,7 +642,7 @@ async function openSignal(deps: ProjectsDeps, actor: Actor, id: string) {
       [id],
     );
     const s = rows[0];
-    const loop = s && loopOfKind(s.kind);
+    const loop = s && loopOfKindIn(await loopsOf(client), s.kind);
     if (!s || !loop) throw new AppError('signal.not_found', 404, 'No such signal.');
     return { ...s, loop };
   });
@@ -626,7 +741,7 @@ export async function applyLoopTemplate(
   return Object.keys(template.loops).length;
 }
 
-/** The account's loops as a template file, to keep or to share. */
+/** The account's loops as a template file, to keep or to share (Pono's loops: a path belongs to its account). */
 export async function exportLoops(deps: ProjectsDeps, actor: Actor): Promise<string> {
   const settings = await withOrganization(deps.pool, actor.organizationId, loopSettings);
   const loops: Record<string, unknown> = {};

@@ -1,4 +1,5 @@
 import type { DeskView } from '../desk/index.js';
+import { measureOf } from '../measures/catalog.js';
 import type { PlanningView } from '../planning/index.js';
 import type { TaskView } from '../tasks/index.js';
 import type { TodoItem } from '../todo/index.js';
@@ -583,6 +584,31 @@ const LOOP_FR: Record<string, { name: string; when: string; test: string }> = {
     test: 'La production tient ?',
   },
 };
+const OP_FR: Record<string, string> = {
+  eq: 'vaut',
+  lt: 'passe sous',
+  lte: 'est au plus',
+  gt: 'dépasse',
+  gte: 'atteint',
+};
+
+/** 121: a loop the person wrote speaks from its own path; Pono's loops from LOOP_FR. */
+function loopFr(l: LoopCardInput): { name: string; when: string; test: string } {
+  if (l.custom) {
+    const m = measureOf(l.custom.measure)?.name.fr ?? l.custom.measure;
+    const cond = `${m.toLowerCase()} ${OP_FR[l.custom.op] ?? l.custom.op} ${l.custom.value}`;
+    const over = measureOf(l.custom.measure)?.windowed
+      ? ` sur ${l.custom.windowDays} jour${l.custom.windowDays > 1 ? 's' : ''}`
+      : '';
+    return {
+      name: l.name ?? m,
+      when: `${cond}${over}`,
+      test: `${cond[0]!.toUpperCase()}${cond.slice(1)} ?`,
+    };
+  }
+  return LOOP_FR[l.id] ?? { name: l.id, when: l.id, test: '' };
+}
+
 const LEVEL_FR: Record<string, string> = {
   observe: 'Observer',
   propose: 'Proposer',
@@ -598,6 +624,15 @@ const RHYTHM_FR: Record<string, string> = {
 
 export interface LoopCardInput {
   id: string;
+  name?: string | null;
+  source?: string;
+  custom?: {
+    measure: string;
+    op: string;
+    value: number;
+    windowDays: number;
+    projects: string[] | null;
+  } | null;
   trigger: string;
   action: string;
   level: string;
@@ -605,6 +640,9 @@ export interface LoopCardInput {
   history: { at: string; project: string | null; title: string; resolved: boolean }[];
   month: { fired: number; projects: number };
 }
+
+/** Whether a loop reads something now: a linked tool, or Pono's own records (121). */
+const watches = (l: LoopCardInput) => l.providers.length > 0 || l.source === 'pono';
 
 /** The loop's « then », by level: what Pono does when it fires. */
 function loopThen(l: LoopCardInput): string {
@@ -637,23 +675,30 @@ export function loopsCard(
   templates: { id: string; name: { fr: string }; description: { fr: string } }[] = [],
 ): Card {
   const sentence = (l: LoopCardInput) => {
-    const fr = LOOP_FR[l.id] ?? { name: l.id, when: l.id, test: '' };
-    const from = l.providers.length ? l.providers.join(', ') : 'sa source (pas reliée)';
-    return `Quand ${from} dit que ${fr.when}, alors Pono ${loopThen(l)}. Jusqu’où : ${LEVEL_FR[l.level] ?? l.level}. Sur : tous les projets (${projects}).`;
+    const fr = loopFr(l);
+    const from = l.providers.length
+      ? l.providers.join(', ')
+      : watches(l)
+        ? 'Pono'
+        : 'sa source (pas reliée)';
+    const scope = l.custom?.projects
+      ? `${l.custom.projects.length} projet${l.custom.projects.length > 1 ? 's' : ''}`
+      : `tous les projets (${projects})`;
+    return `Quand ${from} dit que ${fr.when}, alors Pono ${loopThen(l)}. Jusqu’où : ${LEVEL_FR[l.level] ?? l.level}. Sur : ${scope}.`;
   };
   const one = id ? loops.find((l) => l.id === id) : undefined;
   if (!one)
     return {
       title: 'Boucles',
-      lead: `${loops.length} boucles · ${loops.filter((l) => l.providers.length).length} surveillent · ${loops.filter((l) => !l.providers.length).length} attendent leur source.`,
+      lead: `${loops.length} boucles · ${loops.filter(watches).length} surveillent · ${loops.filter((l) => !watches(l)).length} attendent leur source.`,
       tone: 'active',
       sections: [
         {
           title: 'Ce que Pono surveille',
           items: loops.map((l) => ({
-            text: LOOP_FR[l.id]?.name ?? l.id,
+            text: loopFr(l).name,
             sub: sentence(l),
-            tone: l.providers.length ? ('healthy' as const) : ('idle' as const),
+            tone: watches(l) ? ('healthy' as const) : ('idle' as const),
             href: `${base}/loops?loop=${l.id}`,
           })),
         },
@@ -673,13 +718,13 @@ export function loopsCard(
       ],
       open: { label: 'Ouvrir la carte des boucles', href: `${base}/loops` },
     };
-  const fr = LOOP_FR[one.id] ?? { name: one.id, when: one.id, test: '' };
+  const fr = loopFr(one);
   const last = one.history[0];
   const lit = (on: boolean): Tone => (on ? 'active' : 'idle');
   return {
     title: `Boucle : ${fr.name}`,
     lead: sentence(one),
-    tone: one.providers.length ? 'healthy' : 'idle',
+    tone: watches(one) ? 'healthy' : 'idle',
     sections: [
       {
         title: last
@@ -687,9 +732,9 @@ export function loopsCard(
           : 'Le circuit · jamais déclenchée',
         items: [
           {
-            text: `Source : ${one.providers.join(', ') || 'pas reliée'}`,
+            text: `Source : ${one.providers.join(', ') || (watches(one) ? 'Pono' : 'pas reliée')}`,
             sub: RHYTHM_FR[one.trigger] ?? one.trigger,
-            tone: one.providers.length ? 'healthy' : 'idle',
+            tone: watches(one) ? 'healthy' : 'idle',
           },
           {
             text: `Test : ${fr.test}`,

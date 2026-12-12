@@ -21,7 +21,9 @@ export type SignalKind =
   | 'task'
   | 'external'
   | 'ci_failed'
-  | 'release_broken';
+  | 'release_broken'
+  /** 121: a path the person wrote raises its own kind, `path:<id>`. */
+  | `path:${string}`;
 export type SignalLevel = 'info' | 'warn' | 'bad';
 
 export interface NewSignal {

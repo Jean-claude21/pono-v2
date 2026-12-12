@@ -296,3 +296,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 118  | Sources de skills : annuaire skills.sh, lecture avant import, suggestions       | fait (D-123) |
 | 119  | Carte des boucles : phrase, circuit allumé, 30 jours, rythme de lecture         | fait (D-124) |
 | 120  | Modèles de boucles : fichiers partageables, boucles de la semaine, « Toujours » | fait (D-125) |
+| 121  | Boucles génériques : catalogue de mesures, chemins écrits, moteur sans IA       | fait (D-126) |
