@@ -8,7 +8,7 @@ import { siteMetrics, type MetricsDeps } from '../analytics/index.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/index.js';
-import { loopOfWeekly, loopSettings, setLoop } from '../loops/index.js';
+import { loopOfWeekly, setLoop } from '../loops/index.js';
 import { addTask } from '../tasks/index.js';
 import { toolsFor } from '../tools/index.js';
 import type { SalesPeriod, SalesReader } from './ports.js';
@@ -47,51 +47,6 @@ export function lastWeek(now: Date): { from: Date; to: Date } {
   const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   to.setUTCDate(to.getUTCDate() - ((to.getUTCDay() + 6) % 7));
   return { from: new Date(to.getTime() - 7 * 86_400_000), to };
-}
-
-const percent = (now: number, before: number) =>
-  Math.round((Math.abs(now - before) / before) * 100);
-
-/**
- * At most three proposals, from the figures alone, the most pressing first. A change counts from
- * 30 % and from enough to mean something: three sales, fifty visits.
- */
-export function proposalsOf(
-  s: WeekSummary,
-): { kind: ProposalKind; detail: Record<string, number> }[] {
-  const out: { kind: ProposalKind; detail: Record<string, number> }[] = [];
-  const sales = s.sales.state === 'measured' ? s.sales : null;
-  const visits = s.visits.state === 'measured' ? s.visits : null;
-  if (sales && sales.previous.count >= 3 && sales.week.count <= sales.previous.count * 0.7)
-    out.push({
-      kind: 'sales_drop',
-      detail: {
-        count: sales.week.count,
-        previous: sales.previous.count,
-        percent: percent(sales.week.count, sales.previous.count),
-      },
-    });
-  if (sales && sales.week.count === 0 && visits && visits.visits >= 50)
-    out.push({ kind: 'no_sales', detail: { visits: visits.visits } });
-  if (visits && visits.previous >= 50 && visits.visits <= visits.previous * 0.7)
-    out.push({
-      kind: 'visits_drop',
-      detail: {
-        visits: visits.visits,
-        previous: visits.previous,
-        percent: percent(visits.visits, visits.previous),
-      },
-    });
-  if (sales && sales.previous.count >= 3 && sales.week.count >= sales.previous.count * 1.3)
-    out.push({
-      kind: 'sales_up',
-      detail: {
-        count: sales.week.count,
-        previous: sales.previous.count,
-        percent: percent(sales.week.count, sales.previous.count),
-      },
-    });
-  return out.slice(0, 3);
 }
 
 /** The task a proposal becomes, in the agent's words (English, like Pono's other tasks). */
@@ -218,7 +173,8 @@ async function readVisits(
 
 /**
  * The weekly pass, Monday at 6 UTC in the hourly cycle: one summary per project and week, written
- * once; its proposals wait in À décider. Projects with neither sales nor visits get none.
+ * once. Projects with neither sales nor visits get none. Since 123 the week's proposals are the
+ * weekly loops', raised by the engine like every loop.
  */
 export async function businessWeek(deps: BusinessDeps, organizationId: string): Promise<number> {
   const actor = systemActor(organizationId);
@@ -244,52 +200,16 @@ export async function businessWeek(deps: BusinessDeps, organizationId: string): 
       })),
     };
     if (summary.sales.state !== 'measured' && summary.visits.state !== 'measured') continue;
-    const acting: { id: string; kind: ProposalKind; detail: Record<string, unknown> }[] = [];
+    // 123: what the week calls for is no longer decided here: the weekly loops (catalog/paths)
+    // read the same figures in the engine, and their level says what happens.
     await withOrganization(deps.pool, organizationId, async (client) => {
-      // 120: each proposal is a loop's; its level says whether it is quiet, waits, or acts.
-      const settings = await loopSettings(client);
       const { rowCount } = await client.query(
         `INSERT INTO business_weeks (organization_id, project_id, week, summary)
          VALUES ($1, $2, $3, $4) ON CONFLICT (project_id, week) DO NOTHING`,
         [organizationId, projectId, day, summary],
       );
-      if (!rowCount) return;
-      written++;
-      for (const p of proposalsOf(summary)) {
-        const loop = loopOfWeekly(p.kind);
-        const level = loop ? settings.get(loop.id)?.level : 'propose';
-        if (level === 'observe') continue;
-        const { rows } = await client.query<{ id: string }>(
-          `INSERT INTO business_proposals (organization_id, project_id, week, kind, detail)
-           VALUES ($1, $2, $3, $4, $5) ON CONFLICT (project_id, week, kind) DO NOTHING
-           RETURNING id`,
-          [organizationId, projectId, day, p.kind, p.detail],
-        );
-        if (rows[0] && (level === 'act_window' || level === 'act_alone'))
-          acting.push({ id: rows[0].id, kind: p.kind, detail: p.detail });
-      }
+      if (rowCount) written++;
     });
-    // Acting loops make the task at once, outside the summary's transaction (it opens an issue).
-    for (const p of acting) {
-      const number = (
-        await addTask(deps, actor, projectId, { ...taskOf(p.kind, p.detail), source: 'signal' })
-      ).number;
-      await withOrganization(deps.pool, organizationId, async (client) => {
-        await client.query(
-          `UPDATE business_proposals SET status = 'task', task_number = $2, decided_at = now()
-           WHERE id = $1`,
-          [p.id, number],
-        );
-        await record(client, {
-          organizationId,
-          projectId,
-          action: 'loop.acted',
-          actorPerson: actor.personId,
-          channel: 'system',
-          detail: { loop: loopOfWeekly(p.kind)?.id ?? p.kind, task: number },
-        });
-      });
-    }
   }
   return written;
 }

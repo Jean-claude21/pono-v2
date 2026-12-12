@@ -1295,8 +1295,14 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           .object({
             name: z.string().describe("The loop's name, in the person's words."),
             measure: z.string().describe('A measure id, e.g. sales.count.'),
-            op: z.enum(['eq', 'lt', 'lte', 'gt', 'gte']),
-            value: z.number(),
+            op: z.enum(['eq', 'lt', 'lte', 'gt', 'gte']).optional(),
+            value: z.number().optional(),
+            condition: z
+              .record(z.string(), z.unknown())
+              .optional()
+              .describe(
+                'Instead of op and value: { kind: "change", direction: "down"|"up", percent, compare, min } for a change against the windows before; { kind: "event", signal, count } for an event a source raises (uptime, deploy_failed, dependency, error, ci_failed, release_broken, external); { kind: "all", of: [conditions] } for several at once.',
+              ),
             windowDays: z.number().int().optional(),
             rhythm: z.enum(['hourly', 'daily', 'weekly']).optional(),
             projects: z.array(z.string()).optional(),

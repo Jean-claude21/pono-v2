@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import { loopThreshold } from '../loops/index.js';
 import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
@@ -9,8 +8,6 @@ import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import { proposeManifestChange, type ManifestDeps } from '../manifest/index.js';
 import type { Site, SiteAnalytics, SiteStats } from './ports.js';
-import { capabilitiesOf } from '../capabilities/index.js';
-import { raiseSignal, resolveSignal } from '../signals/index.js';
 
 export type * from './ports.js';
 
@@ -188,70 +185,4 @@ export function analyticsRoutes(deps: AnalyticsDeps): Hono<AppEnv> {
         throw new AppError('request.invalid', 400, 'Expected a provider and a site.');
       return c.json(await linkSite(deps, c.var.actor, id, body.data));
     });
-}
-
-/** A day in drop: at least this share fewer visitors than the 7 days before (052). */
-export const VISITS_DROP = 0.4;
-/** Below this many visitors a day, a drop is noise, not a signal. */
-export const VISITS_FLOOR = 20;
-
-/** Yesterday against the 7 days before: the share of visitors lost, or null when too small to say. */
-export function visitsDrop(lastDay: number, lastEightDays: number): number | null {
-  const baseline = (lastEightDays - lastDay) / 7;
-  if (baseline < VISITS_FLOOR) return null;
-  return Math.max(0, 1 - lastDay / baseline);
-}
-
-/**
- * Once a day (052): for each project whose visits service has « signal » on, a drop of 40 % or more
- * opens a signal (one per project, counted day after day), and a recovery closes it. Reads only the
- * providers the person let signal; never wakes the database more than the hourly cycle does.
- */
-export async function visitsSignals(deps: MetricsDeps, actor: Actor): Promise<number> {
-  const projects = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    const rows = (
-      await client.query<{ id: string; name: string; analytics_provider: string }>(
-        'SELECT id, name, analytics_provider FROM projects WHERE analytics_provider IS NOT NULL',
-      )
-    ).rows;
-    const out: typeof rows = [];
-    for (const r of rows) {
-      const cap = (await capabilitiesOf(client, r.id)).find(
-        (c) =>
-          c.provider === r.analytics_provider || c.provider.startsWith(`${r.analytics_provider}-`),
-      );
-      if (cap?.signal) out.push(r);
-    }
-    return out;
-  });
-  let opened = 0;
-  for (const p of projects) {
-    const day = await siteMetrics(deps, actor, p.id, 1);
-    const week = await siteMetrics(deps, actor, p.id, 8);
-    if (day.source !== 'measured' || week.source !== 'measured') continue;
-    const drop = visitsDrop(day.stats.visitors, week.stats.visitors);
-    const fingerprint = `visits_drop:${p.id}`;
-    await withOrganization(deps.pool, actor.organizationId, async (client) => {
-      // 081: the loop's threshold, 40 % unless the person moved it.
-      const limit = ((await loopThreshold(client, 'visits_drop')) ?? VISITS_DROP * 100) / 100;
-      if (drop !== null && drop >= limit) {
-        opened++;
-        await raiseSignal(client, {
-          organizationId: actor.organizationId,
-          projectId: p.id,
-          source: p.analytics_provider,
-          kind: 'visits_drop',
-          fingerprint,
-          title: `${p.name}: visitors down ${Math.round(drop * 100)} % yesterday`,
-          level: drop >= 0.7 ? 'bad' : 'warn',
-          detail: {
-            project: p.name,
-            yesterday: day.stats.visitors,
-            drop: Math.round(drop * 100) / 100,
-          },
-        });
-      } else await resolveSignal(client, fingerprint);
-    });
-  }
-  return opened;
 }

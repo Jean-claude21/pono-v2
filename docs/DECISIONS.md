@@ -2353,3 +2353,22 @@ dans la console et dans le chat.
   plafond de 64 est gardé.
 - **Pono ne comprend pas la phrase lui-même** : pas d'IA côté Pono, ni à l'écriture ni à chaque
   passage. C'est l'assistant de la personne qui traduit ; dans la console, on remplit les mots.
+
+## D-128 — Les boucles sont des données (123)
+
+**Tranché le 2026-12-12.** Complète D-126 et D-127 sans rien retirer.
+
+- **Les 11 boucles de Pono sont des fichiers** (`apps/api/catalog/paths/*.yaml`) : nom, phrase et
+  test en fr et en, mesure, condition, fenêtre, rythme et heure, seuil réglable, niveau par défaut,
+  action, critères. Elles et les boucles de la personne (`loop_paths`) deviennent le même type.
+- **Quatre sortes de condition** : une valeur ; un changement (baisse ou hausse d'un pourcentage par
+  rapport à la moyenne des fenêtres d'avant, avec un plancher) ; un événement (n occurrences d'un
+  signal levé par une source) ; toutes de plusieurs (sans événement dedans).
+- **Un seul moteur horaire** lit toutes les boucles dues. Mesure illisible : rien n'est levé ni
+  fermé. Les dernières lectures vivent dans `loop_runs` (RLS).
+- **Le seuil réglable est le nombre de la condition** (pourcentage, nombre d'occurrences ou valeur),
+  borné par le fichier.
+- **Chaque boucle dit ce qu'elle lève en deux langues** ; la console affiche la langue de la
+  personne, le chat garde l'anglais.
+- **Les anciennes propositions de la semaine restent lisibles** : leur historique rejoint celui de
+  la boucle, leurs gestes marchent encore.

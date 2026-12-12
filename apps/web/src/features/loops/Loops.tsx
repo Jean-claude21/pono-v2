@@ -5,14 +5,15 @@ import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 import { Button, Segments } from '@/ui/kit';
-import { pathCondition, type LoopPathView } from './words';
+import { pathCondition, say, type LoopPathView, type Words } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
 
 interface LoopView {
   id: string;
-  name: string | null;
-  custom: LoopPathView | null;
+  name: Words;
+  says: Words | null;
+  path: LoopPathView;
   ceiling: Level;
   level: Level;
   threshold: { value: number; unit: 'percent' | 'count'; min: number; max: number } | null;
@@ -20,21 +21,6 @@ interface LoopView {
   reversible: boolean;
   open: number;
 }
-
-/** « When … » for each loop: where it reads and when, with its threshold in the sentence. */
-const WHEN: Record<string, (n: string) => string> = {
-  site_down: () => m.loop_when_site_down(),
-  deploy_failed: () => m.loop_when_deploy_failed(),
-  dependency: () => m.loop_when_dependency(),
-  visits_drop: (n) => m.loop_when_visits_drop({ n }),
-  error: (n) => m.loop_when_error({ n }),
-  ci_failed: () => m.loop_when_ci_failed(),
-  post_release: () => m.loop_when_post_release(),
-  no_sales: () => m.loop_when_no_sales(),
-  sales_drop: () => m.loop_when_sales_drop(),
-  sales_up: () => m.loop_when_sales_up(),
-  visits_week: () => m.loop_when_visits_week(),
-};
 
 const THEN: Record<Level, () => string> = {
   observe: m.loop_then_observe,
@@ -88,12 +74,12 @@ function LoopRow({ loop, onChange }: Readonly<{ loop: LoopView; onChange: () => 
   return (
     <li className="loop-row">
       <p className="loop-sentence">
-        {loop.custom
-          ? m.loop_path_when({
-              condition: pathCondition(loop.custom),
-              rhythm: RHYTHM[loop.custom.rhythm](),
-            })
-          : (WHEN[loop.id]?.(threshold || String(loop.threshold?.value ?? '')) ?? loop.id)}
+        {m.loop_path_when({
+          condition: loop.says
+            ? say(loop.says).replace('{n}', threshold || String(loop.threshold?.value ?? ''))
+            : pathCondition(loop.path),
+          rhythm: RHYTHM[loop.path.rhythm](),
+        })}
         {', '}
         <strong>{(loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}</strong>
       </p>
@@ -132,6 +118,7 @@ const RHYTHM: Record<LoopPathView['rhythm'], () => string> = {
   hourly: m.loopmap_rhythm_hourly,
   daily: m.loopmap_rhythm_daily,
   weekly: m.loopmap_rhythm_weekly,
+  event: m.loopmap_rhythm_webhook,
 };
 
 const LEVEL: Record<Level, () => string> = {

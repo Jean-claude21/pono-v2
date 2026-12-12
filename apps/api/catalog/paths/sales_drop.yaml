@@ -1,0 +1,23 @@
+order: 9
+name: { fr: 'Ventes en baisse', en: 'Sales dropping' }
+says:
+  {
+    fr: 'les ventes de la semaine baissent de {n} % ou plus',
+    en: "the week's sales drop {n} % or more",
+  }
+test: { fr: 'Ventes stables ?', en: 'Sales steady?' }
+measure: sales.count
+window: 7
+when: { kind: change, direction: down, percent: 30, compare: 1, min: 3 }
+adjust: { unit: percent, min: 10, max: 95 }
+rhythm: weekly
+at: { weekday: 1, hour: 6 }
+level: propose
+proposal: sales_drop
+title:
+  {
+    fr: 'Trouver pourquoi les ventes ont baissé de {change} % la semaine dernière',
+    en: 'Find why sales dropped {change} % last week',
+  }
+action: task
+criteria: ['The likely cause is written in the task', 'One change is proposed to fix it']

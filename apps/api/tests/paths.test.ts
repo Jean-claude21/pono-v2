@@ -69,7 +69,8 @@ const loops = async (p: W) =>
     level: string;
     ceiling: string;
     open: number;
-    custom: Record<string, unknown> | null;
+    builtin: boolean;
+    path: Record<string, unknown>;
   }[];
 const proposals = async (p: W) =>
   (
@@ -122,7 +123,7 @@ describe('writing a loop (121)', () => {
     expect((await create(p, { ...flawsPath, windowDays: 400 })).status).toBe(400);
     expect((await create(p, { ...flawsPath, projects: [randomUUID()] })).status).toBe(404);
     // Nothing was stored.
-    expect((await loops(p)).filter((l) => l.custom)).toEqual([]);
+    expect((await loops(p)).filter((l) => !l.builtin)).toEqual([]);
   });
 
   it('stores a validated path as a loop, proposing by default', async () => {
@@ -132,10 +133,15 @@ describe('writing a loop (121)', () => {
     const { id } = await made.json();
     const loop = (await loops(p)).find((l) => l.id === id)!;
     expect(loop).toMatchObject({
-      name: 'Failles ouvertes',
+      name: { fr: 'Failles ouvertes', en: 'Failles ouvertes' },
+      builtin: false,
       level: 'propose',
       ceiling: 'act_window',
-      custom: { measure: 'dependencies.flaws', op: 'gte', value: 1, projects: [p.id] },
+      path: {
+        measure: 'dependencies.flaws',
+        condition: { kind: 'value', op: 'gte', value: 1 },
+        projects: [p.id],
+      },
     });
     const alone = await call(t, p.cookie, `/v1/loops/${id}`, {
       method: 'PUT',
@@ -223,6 +229,79 @@ describe('the paths engine (121)', () => {
   });
 });
 
+describe('every condition kind (123)', () => {
+  it('stores a change, an event and a compound condition, and refuses what cannot be read', async () => {
+    const p = await workshop();
+    const change = await create(p, {
+      name: 'Failles en hausse',
+      measure: 'dependencies.flaws',
+      condition: { kind: 'change', direction: 'up', percent: 50, compare: 1, min: 0 },
+      windowDays: 7,
+      rhythm: 'daily',
+    });
+    expect(change.status).toBe(201);
+    const event = await create(p, {
+      name: 'CI rouge deux fois',
+      measure: 'ci.failed',
+      condition: { kind: 'event', signal: 'ci_failed', count: 2 },
+      rhythm: 'hourly',
+    });
+    expect(event.status).toBe(201);
+    const all = await create(p, {
+      name: 'Failles et CI',
+      measure: 'dependencies.flaws',
+      condition: {
+        kind: 'all',
+        of: [
+          { kind: 'value', op: 'gte', value: 1 },
+          { kind: 'value', measure: 'ci.failed', op: 'gte', value: 1 },
+        ],
+      },
+    });
+    expect(all.status).toBe(201);
+    const mine = (await loops(p)).filter((l) => !l.builtin);
+    expect(mine.map((l) => (l.path.condition as { kind: string }).kind).sort()).toEqual([
+      'all',
+      'change',
+      'event',
+    ]);
+    // An event loop waits for its source: no rhythm of its own.
+    expect(
+      mine.find((l) => (l.path.condition as { kind: string }).kind === 'event')!.path,
+    ).toMatchObject({ rhythm: 'event', condition: { signal: 'ci_failed', count: 2 } });
+    // An unknown event, or an event inside « all », is refused.
+    expect(
+      (
+        await create(p, {
+          name: 'x',
+          measure: 'ci.failed',
+          condition: { kind: 'event', signal: 'made_up', count: 1 },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await create(p, {
+          name: 'x',
+          measure: 'ci.failed',
+          condition: { kind: 'all', of: [{ kind: 'event', signal: 'ci_failed', count: 1 }] },
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it('lists the events a loop may watch, with the measure each one counts', async () => {
+    const p = await workshop();
+    const body = await (await call(t, p.cookie, '/v1/measures')).json();
+    expect(body.events).toEqual(
+      expect.arrayContaining([
+        { signal: 'uptime', measure: 'site.down' },
+        { signal: 'ci_failed', measure: 'ci.failed' },
+      ]),
+    );
+  });
+});
+
 describe('writing a loop from the chat (122)', () => {
   it('checks the loop the assistant drew, links it filled in, and stores nothing', async () => {
     const p = await workshop();
@@ -299,7 +378,7 @@ describe('writing a loop from the chat (122)', () => {
     expect((no.closest as { id: string }[])[0]!.id).toBe('ci.failed');
 
     // Nothing was stored from the chat.
-    expect((await loops(p)).filter((l) => l.custom)).toEqual([]);
+    expect((await loops(p)).filter((l) => !l.builtin)).toEqual([]);
     await client.close();
   });
 });

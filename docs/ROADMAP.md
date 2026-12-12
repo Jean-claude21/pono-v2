@@ -298,3 +298,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 120  | Modèles de boucles : fichiers partageables, boucles de la semaine, « Toujours »   | fait (D-125) |
 | 121  | Boucles génériques : catalogue de mesures, chemins écrits, moteur sans IA         | fait (D-126) |
 | 122  | Écrire sa boucle : phrase mot par mot, faisabilité depuis le chat, lien à valider | fait (D-127) |
+| 123  | Les boucles sont des données : 11 fichiers, quatre sortes de condition, un moteur | fait (D-128) |

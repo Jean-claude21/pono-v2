@@ -526,64 +526,6 @@ if(window.openai&&window.openai.toolOutput)render(window.openai.toolOutput);
 window.addEventListener("openai:set_globals",function(){if(window.openai)render(window.openai.toolOutput)});
 </script></body></html>`;
 
-/** What each loop watches and what it does, in the person's words (119, as in the console). */
-const LOOP_FR: Record<string, { name: string; when: string; test: string }> = {
-  site_down: {
-    name: 'Site en panne',
-    when: 'la production ne répond plus',
-    test: 'La production répond ?',
-  },
-  deploy_failed: {
-    name: 'Déploiement en échec',
-    when: 'la dernière construction de production échoue',
-    test: 'La construction passe ?',
-  },
-  dependency: {
-    name: 'Dépendance à jour',
-    when: 'une faille grave touche une dépendance',
-    test: 'Une faille grave ?',
-  },
-  visits_drop: {
-    name: 'Visites en baisse',
-    when: 'les visites d’hier baissent au-delà du seuil',
-    test: 'Baisse au-delà du seuil ?',
-  },
-  error: {
-    name: 'Erreur',
-    when: 'une même erreur revient au-delà du seuil',
-    test: 'Assez de fois ?',
-  },
-  ci_failed: {
-    name: 'CI cassée',
-    when: 'un workflow échoue sur la branche principale',
-    test: 'Le workflow passe ?',
-  },
-  no_sales: {
-    name: 'Ventes à zéro 7 jours',
-    when: 'la semaine a eu des visites et aucune vente',
-    test: 'Une vente cette semaine ?',
-  },
-  sales_drop: {
-    name: 'Ventes en baisse',
-    when: 'les ventes de la semaine baissent',
-    test: 'Ventes stables ?',
-  },
-  sales_up: {
-    name: 'Ventes en hausse',
-    when: 'les ventes de la semaine montent',
-    test: 'Ventes en hausse ?',
-  },
-  visits_week: {
-    name: 'Visites de la semaine',
-    when: 'les visites de la semaine baissent',
-    test: 'Visites stables ?',
-  },
-  post_release: {
-    name: 'Après la mise en ligne',
-    when: 'dans l’heure après une mise en ligne, la production tombe ou des erreurs arrivent',
-    test: 'La production tient ?',
-  },
-};
 const OP_FR: Record<string, string> = {
   eq: 'vaut',
   lt: 'passe sous',
@@ -592,21 +534,47 @@ const OP_FR: Record<string, string> = {
   gte: 'atteint',
 };
 
-/** 121: a loop the person wrote speaks from its own path; Pono's loops from LOOP_FR. */
+type LoopCondition =
+  | { kind: 'value'; measure?: string | undefined; op: string; value: number }
+  | {
+      kind: 'change';
+      measure?: string | undefined;
+      direction: 'down' | 'up';
+      percent: number;
+      compare: number;
+    }
+  | { kind: 'event'; signal: string; count: number }
+  | { kind: 'all'; of: LoopCondition[] };
+
+const measureFr = (id: string) => `« ${measureOf(id)?.name.fr ?? id} »`;
+const days = (n: number) => `${n} jour${n > 1 ? 's' : ''}`;
+
+/** A condition in words (123): the same sentence for every loop, from its path alone. */
+export function conditionFr(
+  c: LoopCondition,
+  own: string,
+  windowDays: number,
+  windowed: boolean,
+): string {
+  if (c.kind === 'all')
+    return c.of.map((x) => conditionFr(x, own, windowDays, windowed)).join(' et ');
+  if (c.kind === 'event')
+    return `${measureFr(own)} arrive${c.count > 1 ? ` ${c.count} fois ou plus` : ''}`;
+  const m = measureFr(c.measure ?? own);
+  const over = windowed ? ` sur ${days(windowDays)}` : '';
+  if (c.kind === 'value') return `${m} ${OP_FR[c.op] ?? c.op} ${c.value}${over}`;
+  const against =
+    c.compare === 1 ? 'la période d’avant' : `la moyenne des ${c.compare} périodes d’avant`;
+  return `${m}${over} ${c.direction === 'down' ? 'baisse' : 'monte'} de ${c.percent} % ou plus par rapport à ${against}`;
+}
+
+/** A loop's name, sentence and test in French: Pono's from its file, the person's from its path. */
 function loopFr(l: LoopCardInput): { name: string; when: string; test: string } {
-  if (l.custom) {
-    const m = measureOf(l.custom.measure)?.name.fr ?? l.custom.measure;
-    const cond = `« ${m} » ${OP_FR[l.custom.op] ?? l.custom.op} ${l.custom.value}`;
-    const over = measureOf(l.custom.measure)?.windowed
-      ? ` sur ${l.custom.windowDays} jour${l.custom.windowDays > 1 ? 's' : ''}`
-      : '';
-    return {
-      name: l.name ?? m,
-      when: `${cond}${over}`,
-      test: `${cond}${over} ?`,
-    };
-  }
-  return LOOP_FR[l.id] ?? { name: l.id, when: l.id, test: '' };
+  const n = l.threshold ? String(l.threshold.value) : '';
+  const when = l.says
+    ? l.says.fr.replace('{n}', n)
+    : conditionFr(l.path.condition, l.path.measure, l.path.windowDays, l.path.windowed);
+  return { name: l.name.fr, when, test: l.test?.fr ?? `${when} ?` };
 }
 
 const LEVEL_FR: Record<string, string> = {
@@ -624,15 +592,18 @@ const RHYTHM_FR: Record<string, string> = {
 
 export interface LoopCardInput {
   id: string;
-  name?: string | null;
-  source?: string;
-  custom?: {
+  name: { fr: string; en: string };
+  says: { fr: string; en: string } | null;
+  test: { fr: string; en: string } | null;
+  path: {
     measure: string;
-    op: string;
-    value: number;
+    windowed: boolean;
     windowDays: number;
+    condition: LoopCondition;
     projects: string[] | null;
-  } | null;
+  };
+  threshold?: { value: number } | null;
+  source?: string;
   trigger: string;
   action: string;
   level: string;
@@ -688,8 +659,7 @@ export function pathProposalCard(
   input: {
     name: string;
     measure: string;
-    op: string;
-    value: number;
+    condition: LoopCondition;
     windowDays: number;
     rhythm: string;
     projects?: string[] | null | undefined;
@@ -715,13 +685,15 @@ export function pathProposalCard(
     };
   const one: LoopCardInput = {
     id: 'new',
-    name: input!.name,
+    name: { fr: input!.name, en: input!.name },
+    says: null,
+    test: null,
     source: f.measure.source,
-    custom: {
+    path: {
       measure: input!.measure,
-      op: input!.op,
-      value: input!.value,
+      windowed: measureOf(input!.measure)?.windowed ?? true,
       windowDays: input!.windowDays,
+      condition: input!.condition,
       projects: input!.projects ?? null,
     },
     trigger: input!.rhythm,
@@ -732,8 +704,8 @@ export function pathProposalCard(
     month: { fired: 0, projects: 0 },
   };
   const fr = loopFr(one);
-  const scope = one.custom!.projects
-    ? `${one.custom!.projects.length} projet${one.custom!.projects.length > 1 ? 's' : ''}`
+  const scope = one.path.projects
+    ? `${one.path.projects.length} projet${one.path.projects.length > 1 ? 's' : ''}`
     : `tous les projets (${projects})`;
   const lines: CardItem[] = [
     { text: `Quand ${fr.when}`, sub: RHYTHM_FR[one.trigger] ?? one.trigger },
@@ -789,8 +761,8 @@ export function loopsCard(
       : watches(l)
         ? 'Pono'
         : 'sa source (pas reliée)';
-    const scope = l.custom?.projects
-      ? `${l.custom.projects.length} projet${l.custom.projects.length > 1 ? 's' : ''}`
+    const scope = l.path.projects
+      ? `${l.path.projects.length} projet${l.path.projects.length > 1 ? 's' : ''}`
       : `tous les projets (${projects})`;
     return `Quand ${from} dit que ${fr.when}, alors Pono ${loopThen(l)}. Jusqu’où : ${LEVEL_FR[l.level] ?? l.level}. Sur : ${scope}.`;
   };

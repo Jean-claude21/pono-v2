@@ -40,6 +40,14 @@ export const MEASURES: readonly MeasureDef[] = [
     name: { fr: 'Visites', en: 'Visits' },
   },
   {
+    id: 'visitors.count',
+    source: 'analytics',
+    via: 'api',
+    unit: 'count',
+    windowed: true,
+    name: { fr: 'Visiteurs', en: 'Visitors' },
+  },
+  {
     id: 'errors.count',
     source: 'errors',
     via: 'pono',
@@ -78,6 +86,14 @@ export const MEASURES: readonly MeasureDef[] = [
     unit: 'count',
     windowed: false,
     name: { fr: 'Failles dans les dépendances', en: 'Dependency flaws' },
+  },
+  {
+    id: 'releases.broken',
+    source: 'hosting',
+    via: 'pono',
+    unit: 'count',
+    windowed: true,
+    name: { fr: 'Mises en ligne cassées', en: 'Broken releases' },
   },
   {
     id: 'tasks.to_decide',
