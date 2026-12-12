@@ -17,6 +17,7 @@ import { addTask, listTasks, planTask } from '../tasks/index.js';
  */
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,48}$/);
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const sentences = (max: number) => z.array(z.string().trim().min(1).max(300)).max(max);
 export const proposedPlan = z.strictObject({
   goal: z.string().trim().min(1).max(300).optional(),
@@ -29,6 +30,8 @@ export const proposedPlan = z.strictObject({
         features: sentences(40).optional(),
         exit: sentences(20).optional(),
         tools: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+        /** 134: the phase's milestone day, read by the roadmap and the calendar. */
+        milestone: day.optional(),
         tasks: z
           .array(
             z.strictObject({
@@ -37,6 +40,8 @@ export const proposedPlan = z.strictObject({
               use_case: z.string().trim().min(1).max(200).optional(),
               criteria: sentences(20).optional(),
               after: z.array(id).max(20).optional(),
+              not_before: day.optional(),
+              due: day.optional(),
             }),
           )
           .max(60)
@@ -259,12 +264,15 @@ export function asPlanFile(
       ...(ph.features?.length ? { features: ph.features } : {}),
       ...(ph.exit?.length ? { exit: ph.exit } : {}),
       ...(ph.tools?.length ? { tools: ph.tools } : {}),
+      ...(ph.milestone ? { milestone: ph.milestone } : {}),
       tasks: ph.tasks.map((t) => ({
         id: t.id,
         title: t.title,
         ...(t.use_case ? { use_case: t.use_case } : {}),
         ...(t.criteria?.length ? { criteria: t.criteria } : {}),
         ...(t.after?.length ? { after: t.after } : {}),
+        ...(t.not_before ? { not_before: t.not_before } : {}),
+        ...(t.due ? { due: t.due } : {}),
         ...(numbers[t.id] ? { issue: numbers[t.id]! } : {}),
       })),
     })),
@@ -409,7 +417,13 @@ async function startPhase(
     });
     numbers[t.id] = added.number;
     const after = (t.after ?? []).map((a) => numbers[a]).filter((n): n is number => !!n);
-    if (after.length) await planTask(deps, actor, r.project_id, added.number, { after });
+    // 134: the plan's dates become the task's own, so the routine waits for them.
+    if (after.length || t.not_before || t.due)
+      await planTask(deps, actor, r.project_id, added.number, {
+        ...(after.length ? { after } : {}),
+        ...(t.not_before ? { notBefore: t.not_before } : {}),
+        ...(t.due ? { due: t.due } : {}),
+      });
   }
   const pullRequest = await proposeFile(deps, actor, r.project_id, {
     path: PLAN_PATH,
@@ -595,4 +609,30 @@ export function planBuildRoutes(deps: ManifestDeps): Hono<AppEnv> {
     .get('/projects/:id/build', async (c) =>
       c.json({ build: await projectBuild(deps, c.var.actor, c.req.param('id')) }),
     );
+}
+
+/** The running plan as stored (134): the roadmap reads its phases, dates, issues and current phase. */
+export async function runningPlan(
+  deps: ManifestDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{
+  id: string;
+  plan: ProposedPlan;
+  tasks: Record<string, number>;
+  current: string | null;
+  pullRequest: number | null;
+} | null> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const last = await lastValidated(client, projectId);
+    if (!last) return null;
+    const r = await row(client, last);
+    return {
+      id: r.id,
+      plan: r.plan,
+      tasks: r.tasks,
+      current: r.current_phase,
+      pullRequest: r.pull_request,
+    };
+  });
 }

@@ -53,6 +53,7 @@ interface Item {
 /** The project's own entries (110): each opens a part of the project page, by its address. */
 const PROJECT_PARTS: { tab: string; icon: IconName; label: () => string }[] = [
   { tab: 'overview', icon: 'grid', label: () => m.nav_plan() },
+  { tab: 'roadmap', icon: 'calendar', label: () => m.roadmap_title() },
   { tab: 'tasks', icon: 'list', label: () => m.tab_tasks() },
   { tab: 'releases', icon: 'rocket', label: () => m.tab_releases() },
   { tab: 'visits', icon: 'chart', label: () => m.fold_visits() },

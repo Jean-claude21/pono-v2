@@ -69,6 +69,9 @@ Every statement has a source or is marked « supposition ».
    watches** from then on, and its **planned tasks**.
 5. Only the current phase gets detailed tasks (title, feature served, criteria, after which task).
    Later phases keep planned tasks, detailed when their turn comes (rolling wave).
+6. **Dates, only when the person gives them**: a phase may carry a `milestone` (the day it should
+   be done), a task `due` (its deadline) or `not_before` (it cannot start earlier). Never invent a
+   date; ask once when the person mentions a deadline (« pour les soldes », « avant janvier »).
 
 **A verifiable criterion** names something anyone can check: a count, a time, a visible state,
 a message received. Not « fast », but « under one minute »; not « works », but « a 3-item order
@@ -93,7 +96,9 @@ the project, the phase running, its tasks, the tools to link and when.
 ## 7. During the build
 
 - « Où en est … ? »: `show_project` gives `build`: the phases, the one running, its features and
-  tasks done. Say it in a few lines.
+  tasks done. Say it in a few lines, and give the link to the project's roadmap
+  (`/projects/<id>#roadmap`): phases, board, calendar and milestones, with a calendar address the
+  person can add to their phone.
 - When `build.next` names a phase, the current one is done: show its exit criteria and ask: next
   phase, adjust, or stop. Detail the next phase's tasks with the person, then on their word call
   `add_task` with `projectId`, `phase` and the updated `plan`.

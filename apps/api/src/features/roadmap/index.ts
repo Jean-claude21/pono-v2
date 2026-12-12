@@ -1,0 +1,259 @@
+import { Hono } from 'hono';
+import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
+import { withOrganization } from '../../platform/db.js';
+import { AppError } from '../../platform/errors.js';
+import { hashToken, newToken } from '../../platform/secrets.js';
+import { projectFiles, type ManifestDeps, type Plan } from '../manifest/index.js';
+import { runningPlan, type ProposedPlan } from '../plan-build/index.js';
+import { listTasks, type TaskView } from '../tasks/index.js';
+
+/**
+ * A project's roadmap (134, D-139): one source, the plan (.pono/plan.yaml, as agreed in the chat),
+ * read four ways — phases, board, calendar, milestones — plus the file itself. The tasks' states
+ * come from the tasks (GitHub issues): a closed one is done. Nothing here is stored but the
+ * calendar address's hash; the calendar is read on demand, never on a timer.
+ */
+
+/** Where a task stands on the board. */
+export type Column = 'todo' | 'running' | 'decide' | 'done';
+
+const COLUMN: Record<TaskView['state'], Column> = {
+  ready: 'todo',
+  scheduled: 'running',
+  running: 'running',
+  verifying: 'running',
+  to_decide: 'decide',
+  handed_back: 'decide',
+  returned: 'todo',
+  later: 'todo',
+  accepted: 'done',
+};
+
+export interface RoadmapTask {
+  id: string;
+  title: string;
+  number: number | null;
+  column: Column | null;
+  notBefore: string | null;
+  due: string | null;
+  after: string[];
+}
+
+export interface RoadmapPhase {
+  id: string;
+  title: string;
+  outcome: string | null;
+  features: string[];
+  exit: string[];
+  tools: string[];
+  milestone: string | null;
+  state: 'done' | 'running' | 'planned';
+  tasks: RoadmapTask[];
+}
+
+export interface Roadmap {
+  /** plan: the plan agreed in the chat; file: only .pono/plan.yaml; none: no plan yet. */
+  source: 'plan' | 'file' | 'none';
+  goal: string | null;
+  current: string | null;
+  /** « Phase n sur m », 1-based; null with no phase running. */
+  position: { n: number; of: number } | null;
+  /** The phase to start once the current one is done (132). */
+  next: string | null;
+  phases: RoadmapPhase[];
+  /** The task waiting for the person, first: the roadmap's status line. */
+  waiting: { number: number; title: string } | null;
+}
+
+type AnyPhase = ProposedPlan['phases'][number] | Plan['phases'][number];
+
+/** The roadmap from a plan and the open tasks (pure). */
+export function readRoadmap(
+  plan: {
+    goal?: string | undefined;
+    current?: string | null | undefined;
+    phases: AnyPhase[];
+  } | null,
+  numbers: Record<string, number>,
+  open: TaskView[] | null,
+  source: Roadmap['source'],
+): Roadmap {
+  if (!plan || plan.phases.length === 0)
+    return {
+      source: 'none',
+      goal: null,
+      current: null,
+      position: null,
+      next: null,
+      phases: [],
+      waiting: null,
+    };
+  const byNumber = new Map((open ?? []).map((t) => [t.number, t]));
+  const phases: RoadmapPhase[] = plan.phases.map((ph) => {
+    const tasks: RoadmapTask[] = (ph.tasks ?? []).map((t) => {
+      const issue = 'issue' in t && typeof t.issue === 'number' ? t.issue : null;
+      const number: number | null = numbers[t.id] ?? issue;
+      const live = number !== null ? byNumber.get(number) : undefined;
+      const column: Column | null =
+        number === null || open === null ? null : live ? COLUMN[live.state] : 'done';
+      return {
+        id: t.id,
+        title: t.title,
+        number,
+        column,
+        notBefore: live?.plan?.notBefore ?? t.not_before ?? null,
+        due: live?.plan?.due ?? live?.due ?? t.due ?? null,
+        after: t.after ?? [],
+      };
+    });
+    const started = tasks.filter((t) => t.number !== null);
+    const done = started.length > 0 && started.every((t) => t.column === 'done');
+    return {
+      id: ph.id,
+      title: ph.title,
+      outcome: ph.outcome ?? null,
+      features: ph.features ?? [],
+      exit: ph.exit ?? [],
+      tools: ph.tools ?? [],
+      milestone: ph.milestone ?? null,
+      state: done ? 'done' : started.length > 0 || ph.id === plan.current ? 'running' : 'planned',
+      tasks,
+    };
+  });
+  const at = phases.findIndex((p) => p.id === plan.current);
+  const current =
+    at >= 0 ? phases[at]!.id : (phases.find((p) => p.state === 'running')?.id ?? null);
+  const index = phases.findIndex((p) => p.id === current);
+  const next =
+    index >= 0 && phases[index]!.state === 'done'
+      ? (phases.find((p, i) => i > index && p.state === 'planned')?.id ?? null)
+      : null;
+  const decide = phases
+    .flatMap((p) => p.tasks)
+    .find((t) => t.column === 'decide' && t.number !== null);
+  return {
+    source,
+    goal: plan.goal ?? null,
+    current,
+    position: index >= 0 ? { n: index + 1, of: phases.length } : null,
+    next,
+    phases,
+    waiting: decide ? { number: decide.number!, title: decide.title } : null,
+  };
+}
+
+export async function projectRoadmap(
+  deps: ManifestDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<Roadmap> {
+  const open = await listTasks(deps, actor, projectId).catch(() => null);
+  const running = await runningPlan(deps, actor, projectId);
+  if (running)
+    return readRoadmap({ ...running.plan, current: running.current }, running.tasks, open, 'plan');
+  // No plan agreed in the chat: the repository's own .pono/plan.yaml, if it holds one.
+  const files = await projectFiles(deps, actor, projectId).catch(() => null);
+  const file = files?.files.find((f) => f.kind === 'plan')?.plan ?? null;
+  return readRoadmap(file, {}, open, file ? 'file' : 'none');
+}
+
+/* The calendar (134): an address to subscribe to, read on demand by the person's calendar. */
+
+const ICS_DAY = (d: string) => d.replaceAll('-', '');
+const icsText = (s: string) =>
+  s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+const nextDay = (d: string) => {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + 1);
+  return t.toISOString().slice(0, 10);
+};
+
+/** The roadmap's milestones and task dates as iCalendar all-day events (pure). */
+export function roadmapCalendar(name: string, roadmap: Roadmap, url: string): string {
+  const events: string[] = [];
+  const event = (uid: string, day: string, summary: string, description: string) =>
+    events.push(
+      [
+        'BEGIN:VEVENT',
+        `UID:${uid}@pono`,
+        `DTSTAMP:${ICS_DAY(day)}T000000Z`,
+        `DTSTART;VALUE=DATE:${ICS_DAY(day)}`,
+        `DTEND;VALUE=DATE:${ICS_DAY(nextDay(day))}`,
+        `SUMMARY:${icsText(summary)}`,
+        `DESCRIPTION:${icsText(description)}`,
+        `URL:${url}`,
+        'END:VEVENT',
+      ].join('\r\n'),
+    );
+  for (const ph of roadmap.phases) {
+    if (ph.milestone)
+      event(`${name}-${ph.id}`, ph.milestone, `${name} · ${ph.title}`, ph.outcome ?? ph.title);
+    for (const t of ph.tasks)
+      if (t.due && t.column !== 'done')
+        event(
+          `${name}-${ph.id}-${t.id}`,
+          t.due,
+          `${name} · ${t.number ? `#${t.number} ` : ''}${t.title}`,
+          ph.title,
+        );
+  }
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Pono//Roadmap//FR',
+    'CALSCALE:GREGORIAN',
+    `X-WR-CALNAME:${icsText(name)}`,
+    ...events,
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n');
+}
+
+/** A new calendar address for the project: the old one stops answering. Only the hash is kept. */
+export async function newCalendar(
+  deps: ManifestDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ url: string }> {
+  const { token, hash } = newToken();
+  const updated = await withOrganization(deps.pool, actor.organizationId, (c) =>
+    c.query('UPDATE projects SET calendar_hash = $2 WHERE id = $1', [projectId, hash]),
+  );
+  if (!updated.rowCount) throw new AppError('project.not_found', 404, 'No such project.');
+  return { url: `${deps.publicUrl ?? ''}/cal/${token}.ics` };
+}
+
+export function roadmapRoutes(deps: ManifestDeps): Hono<AppEnv> {
+  return new Hono<AppEnv>()
+    .get('/projects/:id/roadmap', async (c) =>
+      c.json(await projectRoadmap(deps, c.var.actor, c.req.param('id'))),
+    )
+    .post('/projects/:id/calendar', async (c) =>
+      c.json(await newCalendar(deps, c.var.actor, c.req.param('id'))),
+    );
+}
+
+/** `/cal/:token.ics`: the person's calendar reads the roadmap, by the address's secret alone. */
+export function calendarFeed(deps: ManifestDeps): Hono<AppEnv> {
+  return new Hono<AppEnv>().get('/:file', async (c) => {
+    const m = /^([A-Za-z0-9_-]{20,100})\.ics$/u.exec(c.req.param('file'));
+    if (!m) return c.text('Not found', 404);
+    const found = (
+      await deps.pool.query<{ organization_id: string; project_id: string; name: string }>(
+        'SELECT organization_id, project_id, name FROM project_by_calendar($1)',
+        [hashToken(m[1]!)],
+      )
+    ).rows[0];
+    if (!found) return c.text('Not found', 404);
+    const roadmap = await projectRoadmap(
+      deps,
+      systemActor(found.organization_id),
+      found.project_id,
+    );
+    const page = `${deps.publicUrl ?? ''}/projects/${found.project_id}#roadmap`;
+    return c.body(roadmapCalendar(found.name, roadmap, page), 200, {
+      'content-type': 'text/calendar; charset=utf-8',
+      'cache-control': 'private, max-age=900',
+    });
+  });
+}

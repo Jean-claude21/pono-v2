@@ -25,6 +25,7 @@ import { ADD_EVENT, Shell } from '@/features/shell/Shell';
 import { ProjectVersions } from '@/features/projects/ProjectVersions';
 import { Icon, PageHead, StateDot, Loading } from '@/features/shell/ui';
 import { BuildCard } from '@/features/plans/PlanByUse';
+import { Roadmap } from '@/features/roadmap/Roadmap';
 import { api, useApi, type DeploymentView, type JournalLine, type ProjectView } from '@/lib/api';
 import { ago, label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -48,9 +49,11 @@ interface Detail {
 }
 
 /** The project's tabs (067); old addresses (#variables, #dev…) open the right one. */
-type Tab = 'overview' | 'tasks' | 'releases' | 'sandbox' | 'settings' | 'visits' | 'journal';
+type Tab =
+  'overview' | 'roadmap' | 'tasks' | 'releases' | 'sandbox' | 'settings' | 'visits' | 'journal';
 const TAB_OF_HASH: Record<string, Tab> = {
   overview: 'overview',
+  roadmap: 'roadmap',
   tasks: 'tasks',
   releases: 'releases',
   dev: 'sandbox',
@@ -229,6 +232,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
       <Tabs value={tab} onValueChange={(v) => v && reveal(v as Tab)} className="project-tabs">
         <TabsList aria-label={m.project_tabs()} className="project-tablist">
           <TabsTab value="overview">{m.nav_plan()}</TabsTab>
+          <TabsTab value="roadmap">{m.roadmap_title()}</TabsTab>
           <TabsTab value="tasks">{m.tab_tasks()}</TabsTab>
           <TabsTab value="releases">{m.tab_releases()}</TabsTab>
           <TabsTab value="sandbox">{m.tab_sandbox()}</TabsTab>
@@ -259,6 +263,9 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
             </>
           )}
           <SignalsCard projectId={id} />
+        </TabsPanel>
+        <TabsPanel value="roadmap" className="tab-panel">
+          {tab === 'roadmap' && <Roadmap projectId={id} />}
         </TabsPanel>
         <TabsPanel value="tasks" className="tab-panel">
           {tab === 'tasks' && (

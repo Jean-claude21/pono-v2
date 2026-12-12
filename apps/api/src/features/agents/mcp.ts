@@ -271,6 +271,7 @@ const phasedPlan = z.object({
       features: z.array(z.string()).optional().describe('« Quand … alors l’app … », one each.'),
       exit: z.array(z.string()).optional().describe('Measurable, checked before moving on.'),
       tools: z.array(z.string()).optional().describe('Services to link in this phase.'),
+      milestone: z.string().optional().describe('134: the day it should be done, YYYY-MM-DD.'),
       tasks: z
         .array(
           z.object({
@@ -282,6 +283,8 @@ const phasedPlan = z.object({
               .describe('A use of the brief: its words or its number.'),
             criteria: z.array(z.string()).optional().describe('What « done » means, checkable.'),
             after: z.array(z.string()).optional().describe('Ids of tasks to do first.'),
+            not_before: z.string().optional().describe('Not before this day, YYYY-MM-DD.'),
+            due: z.string().optional().describe('By this day, YYYY-MM-DD.'),
           }),
         )
         .optional(),
