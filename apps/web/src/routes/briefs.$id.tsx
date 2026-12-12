@@ -20,14 +20,15 @@ export const Route = createFileRoute('/briefs/$id')({
   ),
 });
 
-type Need = 'payments' | 'emails' | 'visits' | 'accounts' | 'errors';
-const NEEDS: Need[] = ['payments', 'emails', 'visits', 'accounts', 'errors'];
-const NEED: Record<Need, () => string> = {
-  payments: m.brief_need_payments,
-  emails: m.brief_need_emails,
-  visits: m.brief_need_visits,
-  accounts: m.brief_need_accounts,
-  errors: m.brief_need_errors,
+/** A need: a use of the tools catalogue (133), named by Pono or by the person. */
+interface NeedDef {
+  id: string;
+  name: { fr: string; en: string } | null;
+  label: string | null;
+}
+const needName = (id: string, catalog: NeedDef[]) => {
+  const d = catalog.find((n) => n.id === id);
+  return d?.name ? (getLocale() === 'en' ? d.name.en : d.name.fr) : (d?.label ?? id);
 };
 
 type Text = string | null;
@@ -40,7 +41,7 @@ interface Brief {
   who: Text;
   uses: string[];
   criteria: string[];
-  needs: Need[];
+  needs: string[];
   tone: Text;
   avoid: Text;
   status: 'draft' | 'validated' | 'dropped';
@@ -75,7 +76,8 @@ function Correct({
   brief,
   onSaved,
   onCancel,
-}: Readonly<{ brief: Brief; onSaved: () => void; onCancel: () => void }>) {
+  catalog,
+}: Readonly<{ brief: Brief; onSaved: () => void; onCancel: () => void; catalog: NeedDef[] }>) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({
@@ -128,7 +130,7 @@ function Correct({
       {area('criteria', m.brief_criteria(), m.brief_one_per_line())}
       <fieldset className="brief-needs">
         <legend>{m.brief_needs()}</legend>
-        {NEEDS.map((n) => (
+        {[...new Set([...catalog.map((n) => n.id), ...brief.needs])].map((n) => (
           <label key={n}>
             <input
               type="checkbox"
@@ -140,7 +142,7 @@ function Correct({
                 })
               }
             />
-            {NEED[n]()}
+            {needName(n, catalog)}
           </label>
         ))}
       </fieldset>
@@ -173,6 +175,8 @@ function BriefPage() {
   const { id } = Route.useParams();
   const toast = useToast();
   const data = useApi<Brief>(`/v1/briefs/${id}`);
+  const needs = useApi<{ needs: NeedDef[] }>('/v1/needs');
+  const catalog = needs.result?.ok ? needs.result.data.needs : [];
   const [editing, setEditing] = useState(false);
   const [dropped, setDropped] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -248,6 +252,7 @@ function BriefPage() {
       {editing ? (
         <Correct
           brief={b}
+          catalog={catalog}
           onCancel={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
@@ -307,7 +312,7 @@ function BriefPage() {
           </Part>
           <Part title={m.brief_needs()}>
             {b.needs.length ? (
-              <p>{b.needs.map((n) => NEED[n]()).join(' · ')}</p>
+              <p>{b.needs.map((n) => needName(n, catalog)).join(' · ')}</p>
             ) : (
               <p className="soft">{m.brief_none()}</p>
             )}

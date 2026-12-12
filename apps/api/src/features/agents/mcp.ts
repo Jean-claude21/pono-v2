@@ -85,7 +85,8 @@ import {
 } from '../servers/index.js';
 import { forPerson, readUsage, seesCosts, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
-import { attachBrief, briefForLaunch, NEEDS, saveDraft, validateBrief } from '../briefs/index.js';
+import { attachBrief, briefForLaunch, saveDraft, validateBrief } from '../briefs/index.js';
+import { needCatalog } from '../briefs/needs.js';
 import { briefLoops } from '../briefs/loops.js';
 import { nextPhase, projectBuild, proposePlan, acceptPlan } from '../plan-build/index.js';
 import { deskView } from '../desk/index.js';
@@ -254,6 +255,10 @@ only addresses you give are the ones Pono answers (previewUrl, share_preview, pr
 tool refuses, say what its answer says (the service, the reason, the gesture), never guess.`;
 
 type Text = { content: { type: 'text'; text: string }[]; isError?: boolean };
+
+/** 133: needs are uses of the tools catalogue, answered in knownNeeds; never a list of their own. */
+const NEEDS_HELP =
+  'The uses of tools the project calls for, as slugs: those in knownNeeds of Pono’s answer (the uses Pono knows, the kinds declared tools bring, the person’s own), or a new slug for a use of the person’s own.';
 
 /** A plan in phases, as the chat writes it (130, 132): Pono reads it again strictly. */
 const phasedPlan = z.object({
@@ -2005,12 +2010,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             who: z.string(),
             uses: z.array(z.string()).describe('What people must be able to do, one thing each.'),
             criteria: z.array(z.string()).optional().describe('How we will see it works.'),
-            needs: z
-              .array(z.enum(NEEDS))
-              .optional()
-              .describe(
-                'Services the answers call for: payments, emails, visits, accounts, errors.',
-              ),
+            needs: z.array(z.string()).optional().describe(NEEDS_HELP),
             tone: z.string().optional(),
             avoid: z.string().optional(),
             lang: z.enum(['fr', 'en']).optional().describe('The person’s language.'),
@@ -2028,7 +2028,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
               .optional()
               .describe('The use cases ranked P1 first, each useful on its own.'),
             criteria: z.array(z.string()).optional().describe('Success: measurable, with a date.'),
-            needs: z.array(z.enum(NEEDS)).optional(),
+            needs: z.array(z.string()).optional().describe(NEEDS_HELP),
             tone: z.string().optional(),
             avoid: z.string().optional(),
             never: z.array(z.string()).optional().describe('What will not be built.'),
@@ -2134,6 +2134,9 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             missing: saved.coverage.missing,
             assumptions: saved.coverage.assumptions,
             draft: saved.brief,
+            knownNeeds: (await withOrganization(deps.pool, actor.organizationId, needCatalog)).map(
+              (n) => n.id,
+            ),
             next: saved.brief.projectId
               ? 'Show the person the brief in the chat. On their word, call again with briefId and launch: true; a pull request then proposes PRODUCT.md.'
               : input.launch

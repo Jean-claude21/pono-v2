@@ -1,40 +1,50 @@
 import { Hono } from 'hono';
 import type { Actor, AppEnv } from '../../platform/context.js';
+import { withOrganization } from '../../platform/db.js';
 import { listLoops, type LoopView } from '../loops/index.js';
 import type { ManifestDeps } from '../manifest/index.js';
-import { getBrief, type Need } from './index.js';
+import { getBrief } from './index.js';
+import { BASE_NEEDS, currentNeed, needCatalog, type NeedDef } from './needs.js';
 
 /**
- * 131: the catalogue loops a project should run, read from its brief. Every project watches its
- * errors, its site, its deploys, its checks and its releases; payments and visits add their own.
- * Emails and accounts have no catalogue loop yet: they come back as `uncovered`, said plainly.
+ * The loops a project should run, read from its brief (131; generic since 133, D-138). Nothing is
+ * listed here: each loop says which kind of tool it reads (its measure's source), each need says
+ * which kind of tool answers it, so a need brings every loop that reads its kind — today's and any
+ * a declared tool adds tomorrow. The base needs every project has (code host, hosting, errors)
+ * always bring theirs. A need no loop reads comes back as uncovered, said plainly.
  */
-export const ALWAYS = ['error', 'site_down', 'deploy_failed', 'ci_failed', 'post_release'] as const;
-export const BY_NEED: Record<Need, readonly string[]> = {
-  payments: ['no_sales', 'sales_drop'],
-  visits: ['visits_drop', 'visits_week'],
-  errors: [],
-  emails: [],
-  accounts: [],
-};
 
-export type Why = 'always' | Need;
+export type Why = 'always' | string;
 
-/** The loops a brief asks for, in order, each with why: always, or the need that brings it. */
-export function loopsForNeeds(needs: readonly Need[]): { id: string; why: Why }[] {
-  const out: { id: string; why: Why }[] = ALWAYS.map((id) => ({ id, why: 'always' as const }));
-  for (const need of needs)
-    for (const id of BY_NEED[need]) if (!out.some((l) => l.id === id)) out.push({ id, why: need });
-  return out;
+export function loopsForNeeds(
+  needs: readonly string[],
+  loops: readonly LoopView[],
+  catalog: readonly NeedDef[],
+): { loops: (LoopView & { why: Why })[]; uncovered: string[] } {
+  const kindOf = (need: string) => catalog.find((n) => n.id === need)?.kind ?? null;
+  const asked = [...new Set(needs.map(currentNeed))];
+  const out: (LoopView & { why: Why })[] = [];
+  const bring = (need: string, why: Why) => {
+    const kind = kindOf(need);
+    if (!kind) return;
+    for (const l of loops)
+      if (l.source === kind && !out.some((x) => x.id === l.id)) out.push({ ...l, why });
+  };
+  for (const need of BASE_NEEDS) bring(need, 'always');
+  for (const need of asked)
+    if (!(BASE_NEEDS as readonly string[]).includes(need)) bring(need, need);
+  const uncovered = asked.filter((need) => {
+    const kind = kindOf(need);
+    return !kind || !loops.some((l) => l.source === kind);
+  });
+  return { loops: out, uncovered };
 }
-
-/** Needs no loop of the catalogue watches (errors are watched by `error`, always on). */
-export const uncoveredNeeds = (needs: readonly Need[]): Need[] =>
-  needs.filter((n) => n !== 'errors' && BY_NEED[n].length === 0);
 
 export interface BriefLoops {
   loops: (LoopView & { why: Why })[];
-  uncovered: Need[];
+  uncovered: string[];
+  /** The needs' names, for the console and the chat to say them. */
+  names: Record<string, { fr: string; en: string } | string>;
 }
 
 export async function briefLoops(
@@ -43,16 +53,28 @@ export async function briefLoops(
   briefId: string,
 ): Promise<BriefLoops> {
   const brief = await getBrief(deps, actor, briefId);
-  const all = await listLoops(deps, actor);
-  const loops = loopsForNeeds(brief.needs).flatMap(({ id, why }) => {
-    const l = all.find((x) => x.id === id);
-    return l ? [{ ...l, why }] : [];
-  });
-  return { loops, uncovered: uncoveredNeeds(brief.needs) };
+  const [all, catalog] = await Promise.all([
+    listLoops(deps, actor),
+    withOrganization(deps.pool, actor.organizationId, needCatalog),
+  ]);
+  const found = loopsForNeeds(brief.needs, all, catalog);
+  const names: BriefLoops['names'] = {};
+  for (const need of [...found.uncovered, ...found.loops.map((l) => l.why)]) {
+    if (need === 'always') continue;
+    const def = catalog.find((n) => n.id === need);
+    names[need] = def?.name ?? def?.label ?? need;
+  }
+  return { ...found, names };
 }
 
 export function briefLoopRoutes(deps: ManifestDeps): Hono<AppEnv> {
-  return new Hono<AppEnv>().get('/briefs/:id/loops', async (c) =>
-    c.json(await briefLoops(deps, c.var.actor, c.req.param('id'))),
-  );
+  return new Hono<AppEnv>()
+    .get('/needs', async (c) =>
+      c.json({
+        needs: await withOrganization(deps.pool, c.var.actor.organizationId, needCatalog),
+      }),
+    )
+    .get('/briefs/:id/loops', async (c) =>
+      c.json(await briefLoops(deps, c.var.actor, c.req.param('id'))),
+    );
 }

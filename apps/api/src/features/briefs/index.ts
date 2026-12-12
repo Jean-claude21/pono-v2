@@ -8,6 +8,7 @@ import { BRIEF_PATH } from '../manifest/files.js';
 import { proposeFile, type ManifestDeps } from '../manifest/index.js';
 import { readProposed, tieToBrief, type PlanGaps, type ProposedPlan } from '../plan-build/index.js';
 import { coverage, type Coverage } from './coverage.js';
+import { currentNeed, needSlug, needWords } from './needs.js';
 
 /**
  * Framing an idea (129, D-134; 132, D-137). The plan is built in the person's conversation with
@@ -38,9 +39,12 @@ export const QUESTIONS: { field: string; ask: Words }[] = [
   { field: 'avoid', ask: { fr: 'Que faut-il éviter ?', en: 'What must be avoided?' } },
 ];
 
-/** The services a project may need, deduced by the chat from the answers, shown to the person. */
-export const NEEDS = ['payments', 'emails', 'visits', 'accounts', 'errors'] as const;
-export type Need = (typeof NEEDS)[number];
+/**
+ * What a project needs (133, D-138): a use of the tools catalogue (see needs.ts), never a list of
+ * its own. A use Pono does not know is the person's own, kept as they named it.
+ */
+export type Need = string;
+const need = z.string().trim().regex(needSlug).transform(currentNeed);
 
 const line = (max: number) => z.string().trim().min(1).max(max);
 
@@ -49,7 +53,7 @@ export const frameInput = z.strictObject({
   who: line(500),
   uses: z.array(line(200)).min(1).max(12),
   criteria: z.array(line(300)).max(12).default([]),
-  needs: z.array(z.enum(NEEDS)).max(NEEDS.length).default([]),
+  needs: z.array(need).max(20).default([]),
   tone: z.string().trim().max(300).optional(),
   avoid: z.string().trim().max(500).optional(),
   lang: z.enum(['fr', 'en']).default('fr'),
@@ -69,7 +73,7 @@ export const draftInput = z.strictObject({
   who: z.string().trim().max(500).optional(),
   uses: lines(20, 200).optional(),
   criteria: lines(12).optional(),
-  needs: z.array(z.enum(NEEDS)).max(NEEDS.length).optional(),
+  needs: z.array(need).max(20).optional(),
   tone: z.string().trim().max(300).optional(),
   avoid: z.string().trim().max(500).optional(),
   never: lines(20).optional(),
@@ -88,7 +92,7 @@ const edits = z
     who: line(500),
     uses: z.array(line(200)).min(1).max(12),
     criteria: z.array(line(300)).max(12),
-    needs: z.array(z.enum(NEEDS)).max(NEEDS.length),
+    needs: z.array(need).max(20),
     tone: z.string().trim().max(300),
     avoid: z.string().trim().max(500),
   })
@@ -152,7 +156,7 @@ const view = (r: BriefRow): BriefView => ({
   who: r.who,
   uses: r.uses,
   criteria: r.criteria,
-  needs: r.needs,
+  needs: [...new Set(r.needs.map(currentNeed))],
   tone: r.tone,
   avoid: r.avoid,
   lang: r.lang,
@@ -179,14 +183,6 @@ async function row(client: Client, id: string): Promise<BriefRow> {
   if (!r) throw new AppError('brief.not_found', 404, 'No such brief.');
   return r;
 }
-
-const NEED_WORDS: Record<Need, Words> = {
-  payments: { fr: 'Paiements', en: 'Payments' },
-  emails: { fr: 'Emails', en: 'Emails' },
-  visits: { fr: 'Mesure des visites', en: 'Visit analytics' },
-  accounts: { fr: 'Comptes des utilisateurs', en: 'User accounts' },
-  errors: { fr: 'Suivi des erreurs', en: 'Error tracking' },
-};
 
 const HEADINGS: Record<'fr' | 'en', Record<string, string>> = {
   fr: {
@@ -235,7 +231,7 @@ export function briefMarkdown(
       : []),
     ...(b.criteria.length ? ['', `## ${h.criteria}`, '', list(b.criteria)] : []),
     ...(b.needs.length
-      ? ['', `## ${h.needs}`, '', list(b.needs.map((n) => NEED_WORDS[n][b.lang]))]
+      ? ['', `## ${h.needs}`, '', list(b.needs.map((n) => needWords(n, b.lang)))]
       : []),
     ...(b.tone ? ['', `## ${h.tone}`, '', b.tone] : []),
     ...(b.avoid ? ['', `## ${h.avoid}`, '', b.avoid] : []),
