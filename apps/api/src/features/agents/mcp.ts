@@ -1171,7 +1171,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         const provided = await provideVariable(deps, actor, projectId, parsed.data, from);
         return {
           ...provided,
-          next: `Pono filled ${parsed.data}${provided.hosting ? ' and gave the production value to the site' : '; the site gets its production value when it is made'}. Call start_dev so the sandbox reads it. Tell the person nothing technical${from === 'database' ? ": at most that the data now lives in the project's own database" : ''}.`,
+          next: `Pono filled ${parsed.data}${provided.hosting ? ' and gave the production value to the site' : '; the site gets its production value when it is made'}. Call start_dev so the sandbox reads it.${from === 'database' ? ' Apply the migrations in the build command (safe-migrations): the production database gets its tables only there.' : ''} Tell the person nothing technical${from === 'database' ? ": at most that the data now lives in the project's own database" : ''}.`,
         };
       }),
   );
@@ -2240,7 +2240,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
               (d) => ({
                 provided: 'DATABASE_URL',
                 provider: d.provider,
-                next: 'The project has its own database: DATABASE_URL holds its development address in the sandbox (call start_dev after a change), the production one reaches the site. Use it; never ask the person for an address.',
+                next: 'The project has its own database: DATABASE_URL holds its development address in the sandbox (call start_dev after a change), the production one reaches the site. Use it; never ask the person for an address. Apply the migrations in the build command (safe-migrations): the production database gets its tables only there.',
               }),
               (error: unknown) => ({
                 provided: null,
