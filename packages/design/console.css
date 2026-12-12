@@ -2589,3 +2589,23 @@ select.rule-number { width: auto; text-align: left; }
 .goal-new > label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-soft); }
 .goal-new-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .goal-new-row > input[type='number'] { width: 8rem; }
+
+/* 129: a brief to validate. One column, sections read top to bottom, the uses ticked. */
+.brief { max-width: 760px; }
+.brief .ui-verdict { margin-bottom: 24px; }
+.brief-part { padding: 18px 0; border-top: 1px solid var(--hairline); }
+.brief-part h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.brief-part p { margin: 0; max-width: 68ch; }
+.brief-idea { font-size: 17px; line-height: 1.5; }
+.brief-uses { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 2px; counter-reset: use; }
+.brief-uses li { counter-increment: use; display: grid; grid-template-columns: 2ch 1fr; gap: 10px; padding: 6px 0; }
+.brief-uses li::before { content: counter(use); color: var(--ink-mute); font-variant-numeric: tabular-nums; }
+.brief-uses label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.brief-uses input { margin-top: 3px; accent-color: var(--accent); }
+.brief-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.brief-actions { padding-top: 18px; border-top: 1px solid var(--hairline); gap: 8px; flex-wrap: wrap; }
+.brief-correct { display: grid; gap: 16px; }
+.brief-needs { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.brief-needs legend { font-size: 13px; font-weight: 500; color: var(--ink-soft); margin-bottom: 6px; padding: 0; }
+.brief-needs label { display: inline-flex; gap: 8px; align-items: center; }
+.brief-needs input { accent-color: var(--accent); }

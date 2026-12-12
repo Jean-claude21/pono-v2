@@ -85,6 +85,7 @@ import {
 } from '../servers/index.js';
 import { forPerson, readUsage, seesCosts, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
+import { attachBrief, briefForLaunch, NEEDS, proposeBrief } from '../briefs/index.js';
 import { deskView } from '../desk/index.js';
 import { withOrigin } from '../../platform/origin.js';
 import { planningView } from '../planning/index.js';
@@ -1919,10 +1920,36 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'launch_project',
     {
       description:
-        'Launches a project: a repository in the person’s account, its manifest, its brief (PRODUCT.md) and its server with the template’s skills. Always pass brief: a summary of the WHOLE conversation so far (who it is for, what it must do, tone and style, the content the person gave, what to avoid), not only the last message. The answer lists the next steps: follow them in order, the template is never left as it is. When the plan is full, the answer names the servers: ask which one to put to sleep, then call again with sleepServerId. If the call times out, call it again with the same name: Pono answers the project it already launched, never a second one.',
+        'Launches a project: a repository in the person’s account, its manifest, its brief (PRODUCT.md) and its server with the template’s skills. 129: for anything bigger than a page, frame the idea first: ask the person, in one message, only those of the five questions the idea does not answer (who it is for; what people must be able to do, the main things one per line; how we will see it works; tone and style; what to avoid), then call with frame (no template, no name): Pono keeps the brief as a draft and answers its link; give the link, the person reads, corrects and validates it in the console. Then launch with briefId and the template and name: a brief not validated yet is refused with its link. A frame with projectId reframes a project already launched: its validation opens a pull request on PRODUCT.md. Without a frame, always pass brief: a summary of the WHOLE conversation so far (who it is for, what it must do, tone and style, the content the person gave, what to avoid), not only the last message. The answer lists the next steps: follow them in order, the template is never left as it is. When the plan is full, the answer names the servers: ask which one to put to sleep, then call again with sleepServerId. If the call times out, call it again with the same name: Pono answers the project it already launched, never a second one.',
       inputSchema: {
-        template: z.string(),
-        name: z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}$/),
+        template: z.string().optional(),
+        name: z
+          .string()
+          .regex(/^[a-z0-9][a-z0-9-]{1,38}$/)
+          .optional(),
+        frame: z
+          .object({
+            idea: z.string().describe('The idea, in the person’s words.'),
+            who: z.string(),
+            uses: z.array(z.string()).describe('What people must be able to do, one thing each.'),
+            criteria: z.array(z.string()).optional().describe('How we will see it works.'),
+            needs: z
+              .array(z.enum(NEEDS))
+              .optional()
+              .describe(
+                'Services the answers call for: payments, emails, visits, accounts, errors.',
+              ),
+            tone: z.string().optional(),
+            avoid: z.string().optional(),
+            lang: z.enum(['fr', 'en']).optional().describe('The person’s language.'),
+            projectId: z.string().optional().describe('To reframe a project already launched.'),
+          })
+          .optional()
+          .describe('129: the framed idea, kept as a brief to validate; nothing is launched.'),
+        briefId: z
+          .string()
+          .optional()
+          .describe('129: launch from this validated brief (it becomes PRODUCT.md).'),
         brief: z
           .string()
           .max(8000)
@@ -1955,18 +1982,34 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       annotations: act,
     },
     async (input) =>
-      acting(() =>
-        launchProject(deps, actor, {
+      acting(async () => {
+        if (input.frame) {
+          const b = await proposeBrief(deps, actor, input.frame);
+          return {
+            briefId: b.id,
+            status: b.status,
+            link: b.link,
+            next: 'Give the person this link: they read, correct and validate the brief in the console. Then call launch_project with briefId, template and name.',
+          };
+        }
+        if (!input.template || !input.name)
+          throw new AppError('request.invalid', 400, 'Expected template and name, or a frame.');
+        const framed = input.briefId
+          ? await briefForLaunch(deps, actor, input.briefId, input.name)
+          : null;
+        const launched = await launchProject(deps, actor, {
           template: input.template,
           name: input.name,
           agent: input.agent,
           private: input.private,
-          ...(input.brief ? { brief: input.brief } : {}),
+          ...(framed ? { brief: framed.markdown } : input.brief ? { brief: input.brief } : {}),
           ...(input.sleepServerId ? { sleepServerId: input.sleepServerId } : {}),
           ...(input.world ? { world: input.world } : {}),
           ...(input.design ? { design: input.design } : {}),
-        }),
-      ),
+        });
+        if (framed) await attachBrief(deps, actor, framed.brief.id, launched.projectId);
+        return launched;
+      }),
   );
 
   server.registerTool(
