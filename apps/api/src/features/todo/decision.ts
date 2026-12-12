@@ -610,6 +610,30 @@ export function decisionOf(item: TodoItem): Decision {
         ],
       };
     }
+    case 'brief_to_validate':
+      return {
+        ...base,
+        tool: null,
+        tone: 'warning',
+        kind: w('Fiche à valider', 'Brief to validate'),
+        title: item.projectName
+          ? w(`${pf} : nouvelle fiche, « ${s(d.idea)} »`, `${pe}: new brief, “${s(d.idea)}”`)
+          : w(`Une idée à cadrer : « ${s(d.idea)} »`, `An idea to frame: “${s(d.idea)}”`),
+        why: w(
+          'Ton IA a résumé l’idée en une fiche : pour qui, ce qu’on doit pouvoir y faire, la réussite. Relis-la, corrige-la si besoin, puis valide : rien n’est lancé avant.',
+          'Your AI summed up the idea in a brief: who it is for, what people must be able to do, how it works. Read it, correct it if needed, then validate: nothing is launched before.',
+        ),
+        notes: [{ label: w('Usages', 'Uses'), text: s(d.uses) }],
+        gestures: [
+          { id: 'open', label: w('Relire la fiche', 'Read the brief'), primary: true, href: item.href },
+          {
+            id: 'drop',
+            label: w('Laisser', 'Let go'),
+            post: `/v1/briefs/${s(d.brief)}/drop`,
+            done: w('Laissé', 'Let go'),
+          },
+        ],
+      };
     case 'quota_warning': {
       const ratio = Number(d.ratio ?? 0);
       const percent = String(Math.round(ratio * 100));

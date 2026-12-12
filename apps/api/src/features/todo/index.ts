@@ -12,6 +12,7 @@ import { minutesView } from '../minutes/index.js';
 import { dueSoon } from '../tasks/index.js';
 import { waitingProposals } from '../gateway/index.js';
 import { decisionOf, sentenceOf, type Decision } from './decision.js';
+import { draftBriefs } from '../briefs/index.js';
 
 /**
  * What waits for the person now (042), in one place: the console's first card. Each item says
@@ -35,7 +36,8 @@ export type TodoKind =
   | 'loop_proposal'
   | 'business_proposal'
   | 'note_proposal'
-  | 'quota_warning';
+  | 'quota_warning'
+  | 'brief_to_validate';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
@@ -44,6 +46,7 @@ const URGENCY: TodoKind[] = [
   'minutes_reached',
   'release_waiting',
   'task_to_decide',
+  'brief_to_validate',
   'outside_proposal',
   'loop_proposal',
   'note_proposal',
@@ -307,6 +310,16 @@ export async function todo(
         href: '/decide',
       });
 
+    // 129: a framed idea, waiting for the person to read and validate it.
+    for (const b of await draftBriefs(client))
+      items.push({
+        kind: 'brief_to_validate',
+        projectId: b.projectId,
+        projectName: b.projectName,
+        detail: { brief: b.id, idea: b.idea.slice(0, 200), uses: b.uses.length },
+        href: `/briefs/${b.id}`,
+      });
+
     // A « pour le » within two days, not accepted yet (075).
     for (const t of await dueSoon(client, deps.now?.() ?? new Date()))
       items.push({
@@ -396,7 +409,7 @@ export async function todo(
 
 export function todoId(item: TodoItem): string {
   const d = item.detail;
-  const what = d.proposal ?? d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? d.alert ?? '';
+  const what = d.brief ?? d.proposal ?? d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? d.alert ?? '';
   return `${item.kind}:${item.projectId ?? ''}:${String(what)}`;
 }
 
