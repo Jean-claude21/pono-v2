@@ -152,6 +152,23 @@ export function readPrepared(stdout: string): {
 }
 
 /**
+ * The project's development values on its server (136): one file outside the repository, readable
+ * by its user only, rewritten at each start. The dev server and the commands read it, so a value
+ * set after the server was made still reaches the app.
+ */
+const ENV_FILE = '"$HOME/.pono-env"';
+export const LOAD_ENV = `{ [ -f ${ENV_FILE} ] && . ${ENV_FILE}; true; }`;
+
+export function envFileCommand(variables: [string, string][]): string {
+  const body = variables
+    .filter(([name]) => /^[A-Z_][A-Z0-9_]*$/.test(name))
+    .map(([name, value]) => `export ${name}=${q(value)}`)
+    .join('\n');
+  const encoded = Buffer.from(`${body}\n`).toString('base64');
+  return `umask 077 && printf %s ${q(encoded)} | base64 -d > ${ENV_FILE}.tmp && mv ${ENV_FILE}.tmp ${ENV_FILE}`;
+}
+
+/**
  * Starts the dev server in the background: install, then the command in its own process group,
  * with its phase and logs under `.pono/`. Hosts that check their name accept the published one.
  */
@@ -172,6 +189,7 @@ export function startCommand(input: {
   const run = [
     `cd "${dir}"`,
     `echo installing > ${PONO}/phase`,
+    LOAD_ENV,
     `${install}echo starting > ${PONO}/phase`,
     `export ${env}`,
   ].join(' && ');

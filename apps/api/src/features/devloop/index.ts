@@ -11,6 +11,7 @@ import { blockedByNetwork, wakeServer, type ServersDeps } from '../servers/index
 import { checkSecrets } from '../variables/index.js';
 import {
   devPlan,
+  envFileCommand,
   prepareCommand,
   pullCommand,
   pushCommand,
@@ -115,6 +116,8 @@ export interface Target {
   devCommand: string | null;
   previewUrl: string | null;
   values: string[];
+  /** 136: the development values by name, written to the server at each start. */
+  variables: [string, string][];
 }
 
 /** The project's awake server, and the development values to hide from logs. */
@@ -145,8 +148,8 @@ export async function target(deps: DevLoopDeps, actor: Actor, projectId: string)
       throw new AppError('dev.server_asleep', 409, 'The server sleeps: wake it first.', {
         serverId: row.server_id,
       });
-    const sealed = await client.query<{ sealed_value: string }>(
-      'SELECT sealed_value FROM project_variables WHERE project_id = $1 AND sealed_value IS NOT NULL',
+    const sealed = await client.query<{ name: string; sealed_value: string }>(
+      'SELECT name, sealed_value FROM project_variables WHERE project_id = $1 AND sealed_value IS NOT NULL',
       [projectId],
     );
     return {
@@ -160,6 +163,10 @@ export async function target(deps: DevLoopDeps, actor: Actor, projectId: string)
       devCommand: row.dev_command,
       previewUrl: row.preview_url,
       values: sealed.rows.flatMap((v) => deps.sealer.open(v.sealed_value) ?? []),
+      variables: sealed.rows.flatMap((v) => {
+        const value = deps.sealer.open(v.sealed_value);
+        return value === null ? [] : [[v.name, value] as [string, string]];
+      }),
     };
   });
 }
@@ -253,6 +260,7 @@ export async function startDev(
       'Nothing says how this project runs: add `dev:` (install, command, port) to pono.yaml.',
     );
   await deps.serverHost.run(t.externalId, stopCommand(t.repository));
+  await deps.serverHost.run(t.externalId, envFileCommand(t.variables));
   await deps.serverHost.start(
     t.externalId,
     startCommand({ repository: t.repository, plan, hostSuffix: deps.serverHost.publicHostSuffix }),

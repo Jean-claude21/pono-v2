@@ -3,6 +3,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { recognize } from '../src/features/agents/recognize.js';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runCommand } from '../src/features/devloop/code.js';
+import { envFileCommand, LOAD_ENV } from '../src/features/devloop/domain.js';
 import { linkTools, type RoadmapPhase } from '../src/features/roadmap/index.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
@@ -232,5 +238,29 @@ describe('the roadmap and the resume say the same plan (136)', () => {
     const found = recognize(projects, { query: 'le cahier du pressing' });
     expect(found).toMatchObject({ kind: 'found', project: { id: '1' } });
     expect(recognize(projects, { query: 'pressing' }).kind).toBe('ambiguous');
+  });
+});
+
+describe('a value set after the server was made reaches the app (136)', () => {
+  it('writes the values to a private file the dev server and the commands read', () => {
+    const home = mkdtempSync(join(tmpdir(), 'pono-env-'));
+    const sh = (command: string) =>
+      execFileSync('sh', ['-c', command], {
+        env: { ...process.env, HOME: home },
+        encoding: 'utf8',
+      });
+    sh(
+      envFileCommand([
+        ['DATABASE_URL', "postgres://u:p's@db.test/app?ssl=1"],
+        ['BETTER_AUTH_SECRET', 'a b $HOME \`x\`'],
+        ['bad name', 'ignored'],
+      ]),
+    );
+    expect(sh(`${LOAD_ENV}; printf %s "$DATABASE_URL|$BETTER_AUTH_SECRET"`)).toBe(
+      "postgres://u:p's@db.test/app?ssl=1|a b $HOME \`x\`",
+    );
+    if (process.platform !== 'win32')
+      expect(statSync(join(home, '.pono-env')).mode & 0o077).toBe(0);
+    expect(runCommand('o/r', 'npm test', 10, false)).toContain(LOAD_ENV);
   });
 });
