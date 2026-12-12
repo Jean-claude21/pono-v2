@@ -145,16 +145,36 @@ export async function toolsFor(client: Client, projectId: string | null): Promis
   return resolve(await choices(client), await connections(client), projectId);
 }
 
-const USE_FR: Record<KnownUse, string> = {
-  tasks: 'Tâches',
-  errors: 'Erreurs',
-  deploys: 'Déploiements',
-  mail: 'Mails',
-  payments: 'Paiements',
-  visits: 'Visites',
-  marketing: 'Marketing',
-  database: 'Base de données',
+const USE_NAMES: Record<KnownUse, { fr: string; en: string }> = {
+  tasks: { fr: 'Tâches', en: 'Tasks' },
+  errors: { fr: 'Erreurs', en: 'Errors' },
+  deploys: { fr: 'Déploiements', en: 'Deploys' },
+  mail: { fr: 'Mails', en: 'Emails' },
+  payments: { fr: 'Paiements', en: 'Payments' },
+  visits: { fr: 'Visites', en: 'Visits' },
+  marketing: { fr: 'Marketing', en: 'Marketing' },
+  database: { fr: 'Base de données', en: 'Database' },
 };
+const USE_FR = Object.fromEntries(Object.entries(USE_NAMES).map(([k, v]) => [k, v.fr])) as Record<
+  KnownUse,
+  string
+>;
+
+/** A known use's name, null for the person's own (their label says it). */
+export const knownUseName = (usage: string): { fr: string; en: string } | null =>
+  known(usage) ? USE_NAMES[usage] : null;
+
+/** The kind of connection that answers a use Pono knows; null for one it does not. */
+export const kindOfUse = (usage: string): string | null =>
+  known(usage) ? (KIND_OF[usage] ?? null) : null;
+
+/** The person's own uses (092), with their wording. */
+export async function ownUses(client: Client): Promise<{ id: string; label: string | null }[]> {
+  const rows = await choices(client);
+  const out = new Map<string, string | null>();
+  for (const r of rows) if (!known(r.usage) && !out.has(r.usage)) out.set(r.usage, r.label);
+  return [...out].map(([id, label]) => ({ id, label }));
+}
 
 /** The lines the agent reads: one per use, in the person's language (the task file is French). */
 export function toolLines(tools: ToolInForce[]): string {

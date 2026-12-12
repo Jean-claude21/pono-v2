@@ -76,7 +76,8 @@ describe('framing an idea (129)', () => {
     expect(corrected.uses).toHaveLength(3);
     // Only the fields given change: the criteria and the services stay.
     expect(corrected.criteria).toEqual(FRAME.criteria);
-    expect(corrected.needs).toEqual(FRAME.needs);
+    // A former brief's « emails » reads as the mail use of the tools catalogue (133).
+    expect(corrected.needs).toEqual(['mail', 'errors']);
     const ok = await call(t, cookie, `/v1/briefs/${framed.briefId}/validate`, { method: 'POST' });
     expect((await ok.json()).status).toBe('validated');
     expect(
@@ -102,7 +103,8 @@ describe('framing an idea (129)', () => {
     const product = Object.entries(files).find(([k]) => k === 'PRODUCT.md')?.[1] ?? '';
     expect(product).toContain('## Ce qu’on doit pouvoir y faire');
     expect(product).toContain('1. Enregistrer un dépôt de vêtements');
-    expect(product).toContain('Suivi des erreurs');
+    expect(product).toContain('- Erreurs');
+    expect(product).toContain('- Mails');
     const brief = await (await call(t, cookie, `/v1/briefs/${framed.briefId}`)).json();
     expect(brief.projectId).toBe(launched.projectId);
     const again = await tool(client, 'launch_project', {

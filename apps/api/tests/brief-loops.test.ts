@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loopsForNeeds, uncoveredNeeds } from '../src/features/briefs/loops.js';
+import { loopsForNeeds } from '../src/features/briefs/loops.js';
+import type { NeedDef } from '../src/features/briefs/needs.js';
+import type { LoopView } from '../src/features/loops/index.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
-/** Loops proposed with the project (131, D-136): read from the brief, turned on by the person. */
+/** Loops proposed with the project (131, D-136; 133, D-138): derived from the tools catalogue. */
 
 let t: TestApp;
 beforeAll(() => {
@@ -47,26 +49,39 @@ async function workshop() {
 }
 
 describe('loops proposed with the project (131)', () => {
-  it('reads the loops from the brief: always the base ones, then one set per need', () => {
-    expect(loopsForNeeds([]).map((l) => l.id)).toEqual([
-      'error',
-      'site_down',
-      'deploy_failed',
-      'ci_failed',
-      'post_release',
+  it('derives the loops from the tools catalogue, never from a list of its own (133)', () => {
+    const loop = (id: string, source: string) => ({ id, source }) as LoopView;
+    const loops = [
+      loop('error', 'errors'),
+      loop('site_down', 'hosting'),
+      loop('ci_failed', 'code_host'),
+      loop('no_sales', 'sales'),
+      loop('visits_drop', 'analytics'),
+      // A tool declared in a file tomorrow: its kind and its loop, no code touched.
+      loop('sms_failed', 'sms'),
+    ];
+    const catalog: NeedDef[] = [
+      { id: 'tasks', kind: 'code_host', name: null, label: null },
+      { id: 'deploys', kind: 'hosting', name: null, label: null },
+      { id: 'errors', kind: 'errors', name: null, label: null },
+      { id: 'payments', kind: 'sales', name: null, label: null },
+      { id: 'mail', kind: null, name: null, label: null },
+      { id: 'sms', kind: 'sms', name: null, label: null },
+      { id: 'printer', kind: null, name: null, label: 'Imprimante de tickets' },
+    ];
+    const base = loopsForNeeds([], loops, catalog);
+    expect(base.loops.map((l) => [l.id, l.why])).toEqual([
+      ['ci_failed', 'always'],
+      ['site_down', 'always'],
+      ['error', 'always'],
     ]);
-    const shop = loopsForNeeds(['payments', 'visits', 'errors']);
-    expect(shop.slice(5)).toEqual([
-      { id: 'no_sales', why: 'payments' },
-      { id: 'sales_drop', why: 'payments' },
-      { id: 'visits_drop', why: 'visits' },
-      { id: 'visits_week', why: 'visits' },
+    const shop = loopsForNeeds(['payments', 'sms', 'emails', 'printer'], loops, catalog);
+    expect(shop.loops.slice(3).map((l) => [l.id, l.why])).toEqual([
+      ['no_sales', 'payments'],
+      ['sms_failed', 'sms'],
     ]);
-    // Emails and accounts have no loop: said, never hidden; errors are always watched.
-    expect(uncoveredNeeds(['emails', 'accounts', 'errors', 'payments'])).toEqual([
-      'emails',
-      'accounts',
-    ]);
+    // A former brief's « emails » is the mail use; no loop reads it, nor the printer: said plainly.
+    expect(shop.uncovered).toEqual(['mail', 'printer']);
   });
 
   it('shows the brief’s loops with their level, lets the person turn one on, and names them at launch', async () => {
@@ -88,17 +103,12 @@ describe('loops proposed with the project (131)', () => {
         uncovered: string[];
       };
     const first = await read();
-    expect(first.loops.map((l) => l.id)).toEqual([
-      'error',
-      'site_down',
-      'deploy_failed',
-      'ci_failed',
-      'post_release',
-      'no_sales',
-      'sales_drop',
-    ]);
+    const ids = first.loops.map((l) => l.id);
+    for (const id of ['error', 'site_down', 'deploy_failed', 'ci_failed', 'no_sales', 'sales_drop'])
+      expect(ids).toContain(id);
+    expect(ids).not.toContain('visits_drop');
     expect(first.loops.find((l) => l.id === 'no_sales')?.why).toBe('payments');
-    expect(first.uncovered).toEqual(['emails']);
+    expect(first.uncovered).toEqual(['mail']);
 
     // Turning one on is the loops page's own gesture: account-wide, by the person.
     const before = first.loops.find((l) => l.id === 'sales_drop')!.level;
@@ -118,7 +128,7 @@ describe('loops proposed with the project (131)', () => {
       })
     ).body;
     expect(launched.loops.proposed.map((l: { id: string }) => l.id)).toContain('no_sales');
-    expect(launched.loops.uncovered).toEqual(['emails']);
+    expect(launched.loops.uncovered).toEqual(['mail']);
     expect(launched.loops.link).toMatch(new RegExp(`/briefs/${framed.briefId}#loops$`));
   });
 });

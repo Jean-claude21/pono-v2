@@ -2506,3 +2506,16 @@ par usage, les boucles de D-136).
   La suivante démarre sur la parole de la personne, une fois ses critères atteints.
 - **Seule la règle de mise en production choisie par la personne reste une barrière.**
 - **Aucun outil MCP de plus** (plafond de 64, D-124) : `launch_project` et `add_task` sont étendus.
+
+## D-138 — Les besoins d'un projet viennent du catalogue des outils (133)
+
+**Tranché le 2026-12-12.** Corrige D-134 et D-136, qui avaient réintroduit deux listes écrites à la
+main contre la décision de généricité ; garde tout ce qu'elles montrent.
+
+- **Un besoin est un usage du catalogue des outils** : un usage que Pono connaît, la sorte qu'apporte
+  un outil déclaré (124), ou un usage propre à la personne (092). Aucune liste de besoins à part.
+- **Les boucles d'un besoin se déduisent** : besoin → sorte d'outil → boucles dont la mesure vient
+  de cette sorte. Une boucle ou un outil ajouté en fichier est proposé sans code.
+- **« Toujours »** : les boucles des usages que tout projet Pono a dès son lancement (code,
+  hébergement, erreurs). **« Non suivi »** est calculé, jamais écrit.
+- **Les anciennes fiches restent lisibles** : « emails » se lit « mail ».

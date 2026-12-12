@@ -9,7 +9,6 @@ import { Button } from '@/ui/kit';
 import { pathCondition, say, type LoopPathView, type Words } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
-type Need = 'payments' | 'emails' | 'visits' | 'accounts' | 'errors';
 
 interface BriefLoop {
   id: string;
@@ -20,7 +19,8 @@ interface BriefLoop {
   providers: string[];
   level: Level;
   threshold: { value: number } | null;
-  why: 'always' | Need;
+  /** always, or the need (a use of the tools catalogue) that brings it. */
+  why: string;
 }
 
 const LEVEL: Record<Level, () => string> = {
@@ -29,14 +29,10 @@ const LEVEL: Record<Level, () => string> = {
   act_window: m.loops_level_act_window,
   act_alone: m.loops_level_act_alone,
 };
-const WHY: Record<BriefLoop['why'], () => string> = {
-  always: m.briefloops_why_always,
-  payments: m.brief_need_payments,
-  emails: m.brief_need_emails,
-  visits: m.brief_need_visits,
-  accounts: m.brief_need_accounts,
-  errors: m.brief_need_errors,
-};
+type Name = Words | string;
+/** A need's name as Pono answers it: its words in the person's language, or their own label. */
+const nameIn = (n: Name | undefined, fallback: string) =>
+  n === undefined ? fallback : typeof n === 'string' ? n : say(n);
 
 /** A loop reads when its tool is linked, or when it reads Pono's own records (121). */
 const reads = (l: BriefLoop) => l.providers.length > 0 || l.source === 'pono';
@@ -51,10 +47,13 @@ const sentence = (l: BriefLoop) =>
  */
 export function BriefLoops({ briefId }: Readonly<{ briefId: string }>) {
   const toast = useToast();
-  const data = useApi<{ loops: BriefLoop[]; uncovered: Need[] }>(`/v1/briefs/${briefId}/loops`);
+  const data = useApi<{ loops: BriefLoop[]; uncovered: string[]; names: Record<string, Name> }>(
+    `/v1/briefs/${briefId}/loops`,
+  );
   const [busy, setBusy] = useState<string | null>(null);
   if (!data.result?.ok) return null;
-  const { loops, uncovered } = data.result.data;
+  const { loops, uncovered, names } = data.result.data;
+  const why = (w: string) => (w === 'always' ? m.briefloops_why_always() : nameIn(names[w], w));
 
   const propose = async (l: BriefLoop) => {
     setBusy(l.id);
@@ -90,7 +89,7 @@ export function BriefLoops({ briefId }: Readonly<{ briefId: string }>) {
                     {m.briefloops_link_tool()}
                   </a>
                 )}
-                <span className="mute"> · {WHY[l.why]()}</span>
+                <span className="mute"> · {why(l.why)}</span>
               </span>
             </div>
             <div className="brief-loop-level">
@@ -109,7 +108,7 @@ export function BriefLoops({ briefId }: Readonly<{ briefId: string }>) {
       </ul>
       {uncovered.length > 0 && (
         <p className="small soft">
-          {m.briefloops_uncovered({ needs: uncovered.map((n) => WHY[n]()).join(', ') })}
+          {m.briefloops_uncovered({ needs: uncovered.map((n) => nameIn(names[n], n)).join(', ') })}
         </p>
       )}
       <p className="small soft">
