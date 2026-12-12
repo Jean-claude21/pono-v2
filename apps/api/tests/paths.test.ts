@@ -1,0 +1,222 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loopCycle } from '../src/features/loops/index.js';
+import { fires, maxLevelOf, runPaths } from '../src/features/measures/index.js';
+import { raiseSignal, resolveSignal } from '../src/features/signals/index.js';
+import { withOrganization } from '../src/platform/db.js';
+import { call, signIn, testApp, type TestApp } from './support/app.js';
+
+/** Measures, paths and their engine (121, D-126): a loop is data the person writes. */
+
+let t: TestApp;
+beforeAll(() => {
+  t = testApp();
+});
+afterAll(async () => t.pool.end());
+
+async function workshop() {
+  const cookie = await signIn(t, `m${randomUUID().slice(0, 8)}`);
+  await call(t, cookie, '/v1/connections', {
+    method: 'POST',
+    body: { provider: 'code', fields: { token: 'good' } },
+  });
+  const name = `path-${randomUUID().slice(0, 6)}`;
+  const repo = `jc/${name}`;
+  t.world.repositories.push({
+    fullName: repo,
+    name,
+    defaultBranch: 'main',
+    url: '',
+    private: true,
+    pushedAt: null,
+  });
+  const { id } = await (
+    await call(t, cookie, '/v1/projects', { method: 'POST', body: { repository: repo } })
+  ).json();
+  const me = await (await call(t, cookie, '/v1/me')).json();
+  return { cookie, id: id as string, repo, name, org: me.organization.id as string };
+}
+type W = Awaited<ReturnType<typeof workshop>>;
+
+const flaw = (p: W, n = 1) =>
+  withOrganization(t.pool, p.org, (client) =>
+    raiseSignal(client, {
+      organizationId: p.org,
+      projectId: p.id,
+      source: 'test',
+      kind: 'dependency',
+      fingerprint: `dep:${p.id}:${n}`,
+      title: `${p.name}: lodash has a flaw`,
+      level: 'bad',
+    }),
+  );
+const create = (p: W, body: Record<string, unknown>) =>
+  call(t, p.cookie, '/v1/loops/paths', { method: 'POST', body });
+const flawsPath = {
+  name: 'Failles ouvertes',
+  measure: 'dependencies.flaws',
+  op: 'gte',
+  value: 1,
+  windowDays: 7,
+  rhythm: 'daily',
+};
+const loops = async (p: W) =>
+  (await (await call(t, p.cookie, '/v1/loops')).json()).loops as {
+    id: string;
+    name: string | null;
+    level: string;
+    ceiling: string;
+    open: number;
+    custom: Record<string, unknown> | null;
+  }[];
+const proposals = async (p: W) =>
+  (
+    (await (await call(t, p.cookie, '/v1/decisions')).json()).decisions as {
+      kind: string;
+      detail: Record<string, unknown>;
+    }[]
+  ).filter((d) => d.kind === 'loop_proposal');
+const later = (days: number) => {
+  t.now.value = new Date(t.now.value.getTime() + days * 86_400_000);
+};
+
+describe('the measures catalogue (121)', () => {
+  it('says which measures this account can read, and through which tools', async () => {
+    const p = await workshop();
+    const { measures } = await (await call(t, p.cookie, '/v1/measures')).json();
+    const by = (id: string) => measures.find((m: { id: string }) => m.id === id);
+    expect(by('ci.failed')).toMatchObject({ source: 'code_host', available: true });
+    expect(by('ci.failed').providers).toEqual(['code']);
+    expect(by('sales.count')).toMatchObject({ source: 'sales', available: false, providers: [] });
+    expect(by('tasks.to_decide')).toMatchObject({ source: 'pono', available: true });
+    expect(JSON.stringify(measures)).not.toMatch(/agent37/iu);
+  });
+
+  it('reads an aggregator at « propose » at most, and compares plainly', () => {
+    expect(maxLevelOf('aggregator', 'task')).toBe('propose');
+    expect(maxLevelOf('api', 'task')).toBe('act_window');
+    expect(maxLevelOf('mcp', 'rollback')).toBe('act_alone');
+    expect([fires('eq', 0, 0), fires('lt', 1, 2), fires('gte', 2, 2), fires('gt', 2, 2)]).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+});
+
+describe('writing a loop (121)', () => {
+  it('refuses what Pono cannot read, and says which tool to connect', async () => {
+    const p = await workshop();
+    const sales = await create(p, { ...flawsPath, measure: 'sales.count', op: 'eq', value: 0 });
+    expect(sales.status).toBe(409);
+    expect((await sales.json()).error).toMatchObject({
+      code: 'loops.measure_unavailable',
+      detail: { measure: 'sales.count', source: 'sales' },
+    });
+    const unknown = await create(p, { ...flawsPath, measure: 'moon.phase' });
+    expect((await unknown.json()).error.code).toBe('loops.measure_unknown');
+    expect((await create(p, { ...flawsPath, op: 'near' })).status).toBe(400);
+    expect((await create(p, { ...flawsPath, windowDays: 400 })).status).toBe(400);
+    expect((await create(p, { ...flawsPath, projects: [randomUUID()] })).status).toBe(404);
+    // Nothing was stored.
+    expect((await loops(p)).filter((l) => l.custom)).toEqual([]);
+  });
+
+  it('stores a validated path as a loop, proposing by default', async () => {
+    const p = await workshop();
+    const made = await create(p, { ...flawsPath, projects: [p.id] });
+    expect(made.status).toBe(201);
+    const { id } = await made.json();
+    const loop = (await loops(p)).find((l) => l.id === id)!;
+    expect(loop).toMatchObject({
+      name: 'Failles ouvertes',
+      level: 'propose',
+      ceiling: 'act_window',
+      custom: { measure: 'dependencies.flaws', op: 'gte', value: 1, projects: [p.id] },
+    });
+    const alone = await call(t, p.cookie, `/v1/loops/${id}`, {
+      method: 'PUT',
+      body: { level: 'act_alone' },
+    });
+    expect((await alone.json()).error.code).toBe('loops.not_reversible');
+    const journal = JSON.stringify(await (await call(t, p.cookie, '/v1/journal')).json());
+    expect(journal).toContain('loop.path_created');
+    // 110: the plan counts the loops that watch this project.
+    const path = await (await call(t, p.cookie, `/v1/projects/${p.id}/path`)).json();
+    expect(path.loops).toMatchObject({ count: 12 });
+  });
+});
+
+describe('the paths engine (121)', () => {
+  it('raises while the condition holds, proposes it, and closes it when it stops', async () => {
+    const p = await workshop();
+    const { id } = await (await create(p, flawsPath)).json();
+    // Nothing to see yet: read, not fired.
+    expect(await runPaths(t.deps as never, p.org)).toEqual({ read: 1, fired: 0 });
+    later(1);
+    await flaw(p);
+    // Not due again within the hour.
+    expect(await runPaths(t.deps as never, p.org)).toEqual({ read: 1, fired: 1 });
+    expect(await runPaths(t.deps as never, p.org)).toEqual({ read: 0, fired: 0 });
+    const [card] = await proposals(p);
+    expect(card!.detail).toMatchObject({ loop: id, loopName: 'Failles ouvertes' });
+    expect((await loops(p)).find((l) => l.id === id)!.open).toBe(1);
+    // The flaw is fixed: the next day's read closes the loop's signal by itself.
+    await withOrganization(t.pool, p.org, (c) => resolveSignal(c, `dep:${p.id}:1`));
+    later(1);
+    expect(await runPaths(t.deps as never, p.org)).toEqual({ read: 1, fired: 0 });
+    expect(await proposals(p)).toEqual([]);
+    expect((await loops(p)).find((l) => l.id === id)!.open).toBe(0);
+  });
+
+  it('acts in a window like any loop: one task, in the person’s words', async () => {
+    const p = await workshop();
+    await (
+      await create(p, { ...flawsPath, level: 'act_window', criteria: ['No flaw left'] })
+    ).json();
+    await flaw(p);
+    later(1);
+    expect((await runPaths(t.deps as never, p.org)).fired).toBe(1);
+    expect(await loopCycle(t.deps as never, p.org)).toBe(1);
+    expect(await loopCycle(t.deps as never, p.org)).toBe(0);
+    const issue = (t.world.issues.get(p.repo) ?? []).at(-1)!;
+    expect(issue.title).toBe('Failles ouvertes');
+    expect(issue.body).toContain('No flaw left');
+  });
+
+  it('removes a path, its level and its open signals', async () => {
+    const p = await workshop();
+    const { id } = await (await create(p, { ...flawsPath, level: 'observe' })).json();
+    await flaw(p);
+    later(1);
+    await runPaths(t.deps as never, p.org);
+    expect((await call(t, p.cookie, `/v1/loops/paths/${id}`, { method: 'DELETE' })).status).toBe(
+      204,
+    );
+    expect((await loops(p)).some((l) => l.id === id)).toBe(false);
+    const open = (await (await call(t, p.cookie, '/v1/signals?open=1')).json()).signals;
+    expect(open.some((s: { kind: string }) => s.kind === `path:${id}`)).toBe(false);
+    expect((await call(t, p.cookie, `/v1/loops/paths/${id}`, { method: 'DELETE' })).status).toBe(
+      404,
+    );
+  });
+
+  it('accepts the open kinds and still refuses malformed ones', async () => {
+    const p = await workshop();
+    const raise = (kind: string) =>
+      withOrganization(t.pool, p.org, (client) =>
+        raiseSignal(client, {
+          organizationId: p.org,
+          projectId: p.id,
+          source: 'test',
+          kind: kind as never,
+          fingerprint: `k:${randomUUID()}`,
+          title: 'x',
+          level: 'info',
+        }),
+      );
+    await expect(raise(`path:${randomUUID()}`)).resolves.toBeTruthy();
+    await expect(raise('Bad Kind')).rejects.toThrow();
+  });
+});

@@ -2307,3 +2307,33 @@ dans la console et dans le chat.
 - **Pas encore** : les boucles d'objectif (un chiffre à atteindre) et la mesure de l'accessibilité et
   de la lenteur en production. Pono ne les lit pas aujourd'hui ; les promettre serait faux. Chacune
   demande sa propre source et sa spec.
+
+## D-126 — Une boucle est une donnée : mesures, chemins, moteur (121)
+
+**Tranché le 2026-12-12.** Complète D-087, D-124 et D-125 sans rien retirer.
+
+- **Les mesures sont un catalogue** : chaque chiffre qu'une boucle peut lire est déclaré une fois,
+  avec la sorte d'outil qu'il demande (sa source), la façon de le lire (MCP de l'outil d'abord, son
+  API ensuite, un agrégateur en dernier, ou les propres relevés de Pono) et son unité. Huit au
+  départ : ventes, visites, erreurs, site injoignable, déploiements échoués, vérifications échouées,
+  failles des dépendances, tâches à valider. `GET /v1/measures` dit lesquelles ce compte peut lire.
+- **Un chemin est une boucle écrite par la personne** : une mesure, des projets (ou tous), une
+  fenêtre en jours, une condition (vaut, passe sous, est au plus, dépasse, atteint), un rythme
+  (heure, jour, semaine) et des critères de fin. Pono vérifie qu'il sait lire la mesure avant de
+  l'enregistrer ; sinon il refuse et dit quel outil relier. Au plus 50 chemins par compte.
+- **Un moteur, sans IA** : à chaque passage horaire, chaque chemin dû lit sa mesure une fois par
+  projet, ouvre son signal tant que la condition tient et le ferme seul quand elle ne tient plus
+  (l'effet mesuré). Ensuite, c'est le niveau de la boucle qui décide, comme pour toutes les boucles :
+  observer, proposer dans À décider, faire une tâche au prochain créneau. Un chemin proposé est à
+  « Proposer » par défaut : la personne l'a demandé.
+- **Les sortes de signal et de connexion sont ouvertes** : un nouvel outil ou un nouveau chemin
+  ajoute la sienne par son nom, sans migration.
+- **Ce qui agit a une classe** : une tâche ne se défait pas (au plus « Agir dans un créneau ») ; un
+  retour arrière se défait. Ce qui est lu à travers un agrégateur ne dépasse jamais « Proposer » :
+  c'est un tiers qui lit, Pono n'agit pas sur sa seule parole. Un agrégateur n'est jamais la source
+  de l'hébergement, du code, des paiements ou des mises en ligne, et il reste le compte de la
+  personne.
+- **Restent fixes, exprès** : les garde-fous des mises en ligne, les critères de l'opérateur et les
+  quatre niveaux. Les onze boucles de Pono gardent leurs lecteurs éprouvés.
+- **Pas encore** : écrire une boucle avec ses mots depuis le chat ou la console (122), les mesures
+  lues par le MCP de chaque outil, la vitesse, l'accessibilité et les objectifs chiffrés (123).

@@ -272,6 +272,7 @@ export async function todo(
         detail: {
           signal: x.signal,
           loop: x.loop,
+          loopName: x.loopName,
           action: x.action,
           release: x.release,
           title: x.title,

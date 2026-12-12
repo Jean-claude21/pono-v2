@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { adminRoutes } from './features/admin/index.js';
+import { measureRoutes } from './features/measures/index.js';
 import { analyticsRoutes, type SiteAnalytics } from './features/analytics/index.js';
 import { billingWebhook, planRoutes, type BillingProvider } from './features/billing/index.js';
 import type { LicenceProvider } from './features/billing/licences.js';
@@ -162,6 +163,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', gatewayRoutes(deps));
   v1.route('/', keyRoutes(deps));
   v1.route('/', taskSourceRoutes(deps));
+  v1.route('/', measureRoutes(deps));
   v1.route('/', loopRoutes(deps));
   v1.route('/', businessRoutes(deps));
   v1.route('/', incidentRoutes(deps));

@@ -5,11 +5,15 @@ import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 import { Button, Segments } from '@/ui/kit';
+import { pathCondition, type LoopPathView } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
 
 interface LoopView {
   id: string;
+  name: string | null;
+  custom: LoopPathView | null;
+  ceiling: Level;
   level: Level;
   threshold: { value: number; unit: 'percent' | 'count'; min: number; max: number } | null;
   action: 'task' | 'rollback';
@@ -79,13 +83,17 @@ function LoopRow({ loop, onChange }: Readonly<{ loop: LoopView; onChange: () => 
     onChange();
   };
   const dirty = loop.threshold !== null && threshold !== String(loop.threshold.value);
-  const levels: Level[] = loop.reversible
-    ? ['observe', 'propose', 'act_window', 'act_alone']
-    : ['observe', 'propose', 'act_window'];
+  const order: Level[] = ['observe', 'propose', 'act_window', 'act_alone'];
+  const levels = order.slice(0, order.indexOf(loop.ceiling) + 1);
   return (
     <li className="loop-row">
       <p className="loop-sentence">
-        {WHEN[loop.id]?.(threshold || String(loop.threshold?.value ?? '')) ?? loop.id}
+        {loop.custom
+          ? m.loop_path_when({
+              condition: pathCondition(loop.custom),
+              rhythm: RHYTHM[loop.custom.rhythm](),
+            })
+          : (WHEN[loop.id]?.(threshold || String(loop.threshold?.value ?? '')) ?? loop.id)}
         {', '}
         <strong>{(loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}</strong>
       </p>
@@ -119,6 +127,12 @@ function LoopRow({ loop, onChange }: Readonly<{ loop: LoopView; onChange: () => 
     </li>
   );
 }
+
+const RHYTHM: Record<LoopPathView['rhythm'], () => string> = {
+  hourly: m.loopmap_rhythm_hourly,
+  daily: m.loopmap_rhythm_daily,
+  weekly: m.loopmap_rhythm_weekly,
+};
 
 const LEVEL: Record<Level, () => string> = {
   observe: m.loops_level_observe,

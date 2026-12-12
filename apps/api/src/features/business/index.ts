@@ -177,6 +177,28 @@ async function readSales(
   }
 }
 
+/**
+ * 121: the number of sales of a project over a range, for the measures catalogue; null when its
+ * sales cannot be read (no payment tool, an account shared by several projects, a refusal).
+ */
+export async function salesCount(
+  deps: BusinessDeps,
+  organizationId: string,
+  projectId: string,
+  range: { from: Date; to: Date },
+): Promise<number | null> {
+  const source = await withOrganization(deps.pool, organizationId, (client) =>
+    salesSource(client, deps, projectId),
+  );
+  if ('state' in source) return null;
+  try {
+    return (await source.reader.sales(source.credential, range)).count;
+  } catch (error) {
+    if (error instanceof ProviderError) return null;
+    throw error;
+  }
+}
+
 async function readVisits(
   deps: BusinessDeps,
   actor: Actor,
