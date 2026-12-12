@@ -113,6 +113,47 @@ export interface IncidentsDeps extends ProjectsDeps {
   webhookSecret?: string;
 }
 
+/**
+ * Asks the code host to tell Pono when a workflow ends or a deployment changes (the « CI broken » and
+ * « deploy failed » loops read it). The console sets it for an imported repository; a project Pono
+ * launched gets it at once (137).
+ */
+export async function listenToRepository(
+  deps: IncidentsDeps,
+  actor: Actor,
+  id: string,
+): Promise<Date> {
+  if (!deps.webhookSecret) throw new AppError('hooks.off', 503, 'Pono has no webhook secret here.');
+  const p = await projectOf(deps, actor, id);
+  const host = deps.adapters.codeHosts.find((h) => p.creds.some((x) => x.provider === h.id));
+  const credential = p.creds.find((x) => x.provider === host?.id)?.credential;
+  if (!host || !credential)
+    throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
+  if (!host.addEventHook)
+    throw new AppError('incidents.unsupported', 409, 'This code host sends no events.');
+  await host.addEventHook(
+    credential,
+    p.repository,
+    `${deps.publicUrl}/hooks/code`,
+    deps.webhookSecret,
+  );
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rows } = await client.query<{ events_hook_at: Date }>(
+      'UPDATE projects SET events_hook_at = now() WHERE id = $1 RETURNING events_hook_at',
+      [id],
+    );
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId: id,
+      action: 'incidents.hook_set',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { repository: p.repository },
+    });
+    return rows[0]!.events_hook_at;
+  });
+}
+
 async function projectOf(deps: IncidentsDeps, actor: Actor, id: string) {
   if (!z.uuid().safeParse(id).success)
     throw new AppError('project.not_found', 404, 'No such project.');
@@ -146,35 +187,7 @@ export function incidentRoutes(deps: IncidentsDeps): Hono<AppEnv> {
         );
       if (!deps.webhookSecret)
         throw new AppError('hooks.off', 503, 'Pono has no webhook secret here.');
-      const id = c.req.param('id');
-      const p = await projectOf(deps, actor, id);
-      const host = deps.adapters.codeHosts.find((h) => p.creds.some((x) => x.provider === h.id));
-      const credential = p.creds.find((x) => x.provider === host?.id)?.credential;
-      if (!host || !credential)
-        throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
-      if (!host.addEventHook)
-        throw new AppError('incidents.unsupported', 409, 'This code host sends no events.');
-      await host.addEventHook(
-        credential,
-        p.repository,
-        `${deps.publicUrl}/hooks/code`,
-        deps.webhookSecret,
-      );
-      const at = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-        const { rows } = await client.query<{ events_hook_at: Date }>(
-          'UPDATE projects SET events_hook_at = now() WHERE id = $1 RETURNING events_hook_at',
-          [id],
-        );
-        await record(client, {
-          organizationId: actor.organizationId,
-          projectId: id,
-          action: 'incidents.hook_set',
-          actorPerson: actor.personId,
-          channel: actor.channel,
-          detail: { repository: p.repository },
-        });
-        return rows[0]!.events_hook_at;
-      });
+      const at = await listenToRepository(deps, actor, c.req.param('id'));
       return c.json({ hook: at.toISOString() }, 201);
     });
 }
