@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { goalsOf } from '../goals/index.js';
 import { z } from 'zod';
 import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
@@ -75,6 +76,14 @@ export interface PlanExtras {
   tools: { usage: string; label: string | null; provider: string; linked: boolean }[];
   /** The account's loops that watch this project: how many, at which level, how many signals open. */
   loops: { count: number; levels: Record<LoopLevel, number>; open: number };
+  /** 126: the project's goals, each with its progress and whether it keeps pace. */
+  goals: {
+    measure: string;
+    target: number;
+    dueOn: string;
+    progress: number | null;
+    status: string;
+  }[];
 }
 
 /** The six steps of the path, with their state now (one read of the database, one of the hosting). */
@@ -194,6 +203,13 @@ export async function projectPath(
       codingAgents,
       tools,
       loops: { count: watching.length, levels, open },
+      goals: (await goalsOf(client, deps.now(), projectId)).map((g) => ({
+        measure: g.measure,
+        target: g.target,
+        dueOn: g.dueOn,
+        progress: g.progress,
+        status: g.status,
+      })),
     };
   });
 
@@ -299,6 +315,7 @@ export async function projectPath(
     codingAgents: facts.codingAgents,
     tools: facts.tools,
     loops: facts.loops,
+    goals: facts.goals,
   };
 }
 

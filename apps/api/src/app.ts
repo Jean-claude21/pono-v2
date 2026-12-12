@@ -46,6 +46,7 @@ import { gatewayRoutes } from './features/gateway/index.js';
 import { keyRoutes, type KeyMinter } from './features/keys/index.js';
 import { taskSourceRoutes } from './features/tasks/source.js';
 import { loopRoutes } from './features/loops/index.js';
+import { goalRoutes } from './features/goals/index.js';
 import { businessRoutes, type SalesReader } from './features/business/index.js';
 import { incidentRoutes } from './features/incidents/index.js';
 import { policyRoutes } from './features/policy/index.js';
@@ -167,6 +168,7 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', taskSourceRoutes(deps));
   v1.route('/', measureRoutes(deps));
   v1.route('/', loopRoutes(deps));
+  v1.route('/', goalRoutes(deps));
   v1.route('/', businessRoutes(deps));
   v1.route('/', incidentRoutes(deps));
   v1.route('/', policyRoutes(deps));

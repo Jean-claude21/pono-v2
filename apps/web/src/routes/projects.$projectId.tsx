@@ -16,6 +16,7 @@ import { ProjectIncidents } from '@/features/projects/ProjectIncidents';
 import { TaskSource } from '@/features/tasks/TaskSource';
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
 import { ProjectBusiness } from '@/features/projects/ProjectBusiness';
+import { ProjectGoals } from '@/features/projects/ProjectGoals';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
 import { Releases } from '@/features/releases/Releases';
 import { TaskViews } from '@/features/tasks/TaskViews';
@@ -335,6 +336,7 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
         <TabsPanel value="visits" className="tab-panel">
           {tab === 'visits' && (
             <>
+              <ProjectGoals projectId={id} />
               <ProjectBusiness projectId={id} />
               <ProjectVisits projectId={id} />
             </>

@@ -2223,6 +2223,7 @@ select.rule-number { width: auto; text-align: left; }
 .quota-bar { display: inline-block; width: 112px; height: 6px; background: var(--paper-2); border: 1px solid var(--hairline); position: relative; }
 .quota-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--mark); }
 .quota-bar.is-bad > span { background: var(--failing); }
+.goal .quota-bar { width: min(100%, 360px); }
 .decide-detail .quota-bar { width: 220px; height: 8px; margin-bottom: 8px; }
 
 /* 098: the first day. One screen, the site to come, the next gesture, four true facts. */
@@ -2576,3 +2577,15 @@ select.rule-number { width: auto; text-align: left; }
 .loop-template-list > li.asked { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft, #fdeee6); }
 .loop-template-changes { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--hairline); display: grid; gap: 4px; color: var(--ink-soft); }
 .loop-template-changes b { color: var(--ink); font-weight: 600; }
+
+/* 126: a project's goals: one line each, its bar, its facts; the form under them. */
+.goals { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 14px; }
+.goal { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--hairline); }
+.goal:last-child { border-bottom: 0; padding-bottom: 0; }
+.goal-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.goal-facts { margin: 0; font-variant-numeric: tabular-nums; }
+.goal .link { justify-self: start; }
+.goal-new { display: grid; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hairline); }
+.goal-new > label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-soft); }
+.goal-new-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.goal-new-row > input[type='number'] { width: 8rem; }
