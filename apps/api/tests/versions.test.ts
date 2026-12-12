@@ -141,32 +141,37 @@ describe("a tool's free allowance at 80 % (098)", () => {
     expect(fullBy(reading({ periodEnd: null }), now)).toBeNull();
   });
 
-  it('shows an open quota alert as a decision', async () => {
+  it('shows an open quota alert as a decision, only for a database of a Pono project (109)', async () => {
     const cookie = await signIn(t, `q${randomUUID().slice(0, 8)}`);
     const me = await (await call(t, cookie, '/v1/me')).json();
     const org = me.organization.id as string;
-    await withOrganization(t.pool, org, (client) =>
-      client.query(
-        `INSERT INTO alerts (organization_id, key, kind, level, detail) VALUES ($1, 'quota:db:database.compute:shop', 'quota', 'warn', $2)`,
-        [
-          org,
-          {
-            provider: 'db',
-            meter: 'database.compute',
-            subject: 'shop',
-            used: 82,
-            quota: 100,
-            unit: 'h',
-            ratio: 0.82,
-            fullBy: '2026-12-21',
-            resetAt: '2027-01-01',
-          },
-        ],
-      ),
-    );
+    const alert = (subject: string) => ({
+      provider: 'db',
+      meter: 'database.compute',
+      subject,
+      used: 82,
+      quota: 100,
+      unit: 'h',
+      ratio: 0.82,
+      fullBy: '2026-12-21',
+      resetAt: '2027-01-01',
+    });
+    await withOrganization(t.pool, org, async (client) => {
+      await client.query(
+        `INSERT INTO projects (organization_id, name, repository, default_branch, hosting_status, database_status, link_status, state, state_reason)
+         VALUES ($1, 'shop', $2, 'main', 'missing', 'missing', 'missing', 'idle', 'no_recent_activity')`,
+        [org, `jc/shop-${randomUUID().slice(0, 6)}`],
+      );
+      for (const subject of ['shop', 'other-company'])
+        await client.query(
+          `INSERT INTO alerts (organization_id, key, kind, level, detail) VALUES ($1, $2, 'quota', 'warn', $3)`,
+          [org, `quota:db:database.compute:${subject}`, alert(subject)],
+        );
+    });
     const { decisions } = await (await call(t, cookie, '/v1/decisions')).json();
-    const quota = decisions.find((d: { kind: string }) => d.kind === 'quota_warning');
-    expect(quota).toMatchObject({
+    const quotas = decisions.filter((d: { kind: string }) => d.kind === 'quota_warning');
+    expect(quotas).toHaveLength(1);
+    expect(quotas[0]).toMatchObject({
       id: 'quota_warning::quota:db:database.compute:shop',
       detail: { provider: 'db', ratio: 0.82, fullBy: '2026-12-21', unit: 'h' },
     });

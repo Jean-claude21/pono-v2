@@ -1,0 +1,9 @@
+order: 2
+name: { fr: 'Déploiement en échec', en: 'Deploy failed' }
+says: { fr: 'la dernière construction de production échoue', en: 'the last production build fails' }
+test: { fr: 'La construction passe ?', en: 'Does the build pass?' }
+measure: deploys.failed
+when: { kind: event, signal: deploy_failed, count: 1 }
+rhythm: hourly
+action: task
+criteria: ['The production build succeeds again']

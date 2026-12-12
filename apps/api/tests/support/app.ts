@@ -36,6 +36,7 @@ import { ProviderError } from '../../src/platform/http.js';
 import type { Licence, LicenceProvider, StoreSale } from '../../src/features/billing/licences.js';
 import { verifyChariowSignature } from '../../src/infrastructure/providers/chariow.js';
 import { Sealer } from '../../src/platform/secrets.js';
+import { declaredConnectables } from '../../src/features/measures/tools.js';
 import { devBilling } from '../../src/infrastructure/providers/stripe.js';
 
 export const PUBLIC_URL = 'http://console.test';
@@ -335,6 +336,10 @@ export interface World {
   sites: Map<string, HostedSite & { repository: string }>;
   /** 093: how the hosting's picture CDN answers. */
   fetchPicture?: (url: string, init?: RequestInit) => Promise<Response>;
+  /** 118: the skills directory's answers. */
+  directory?: (url: string) => Promise<Response>;
+  /** 124: how a declared tool answers (its HTTP API or its MCP server). */
+  tool?: (url: string, init?: RequestInit) => Promise<Response>;
   deployments: Map<string, Deployment[]>;
   databases: Map<string, string>;
   links: Map<string, 'up' | 'down'>;
@@ -460,6 +465,13 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       return Object.keys(w.files.get(fullName) ?? {})
         .filter((f) => f.startsWith(prefix) && !f.slice(prefix.length).includes('/'))
         .map((f) => f.slice(prefix.length));
+    },
+    async listFolders(_c, fullName, path) {
+      const prefix = path ? `${path.replace(/\/$/, '')}/` : '';
+      const rest = Object.keys(w.files.get(fullName) ?? {})
+        .filter((f) => f.startsWith(prefix) && f.slice(prefix.length).includes('/'))
+        .map((f) => f.slice(prefix.length).split('/')[0]!);
+      return [...new Set(rest)];
     },
     gitAccess(credential, fullName) {
       return {
@@ -680,6 +692,10 @@ export function testApp(): TestApp {
   const pool = createPool(inject('appUrl'));
   const w = world();
   const now = { value: new Date('2026-11-12T12:00:00Z') };
+  const toolFetch = ((url: string | URL | Request, init?: RequestInit) =>
+    w.tool
+      ? w.tool(String(url instanceof Request ? url.url : url), init)
+      : Promise.reject(new Error('No tool in this test.'))) as typeof fetch;
   const deps: AppDeps = {
     pool,
     sealer: new Sealer(randomBytes(32).toString('base64')),
@@ -694,7 +710,10 @@ export function testApp(): TestApp {
       fakeConnectable('mail', 'mail'),
       fakeConnectable('tracker', 'tasks'),
       fakeConnectable('shop', 'sales'),
+      // 124: the declared tools, answering through the test's tool server.
+      ...declaredConnectables(toolFetch),
     ],
+    toolFetch,
     keyMinters: [fakeKeys(w, 'mail', 'MAIL_API_KEY'), fakeKeys(w, 'db', 'DB_API_KEY')],
     analytics: [fakeAnalytics(w)],
     adapters: fakeAdapters(w),
@@ -710,6 +729,8 @@ export function testApp(): TestApp {
       w.outside
         ? w.outside(url, init)
         : Promise.reject(new Error('No outside server in this test.')),
+    directoryFetch: (url: string) =>
+      w.directory ? w.directory(url) : Promise.reject(new Error('No directory in this test.')),
     networkBase: ['registry.npmjs.org'],
     serviceDomains: { code: ['code.test'], db: ['*.db.test'] },
     catalog: loadCatalog(),

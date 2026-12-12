@@ -218,9 +218,7 @@ describe('adopting any repository', () => {
     const view = await (await call(t, cookie, `/v1/projects/${projectId}/manifest`)).json();
     expect(view).toMatchObject({ status: 'present', origin: 'template', template: 'booking' });
     expect(view.manifest).not.toHaveProperty('release.mode');
-    expect(
-      view.skills.find((s: { name: string }) => s.name === 'feature-architecture').active,
-    ).toBe(true);
+    expect(view.skills.find((s: { name: string }) => s.name === 'app-shape').active).toBe(true);
   });
 });
 

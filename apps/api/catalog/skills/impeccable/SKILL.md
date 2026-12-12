@@ -4,6 +4,7 @@ description: 'Design a site or screen that looks made for its subject, not gener
 license: Apache-2.0 (references from Impeccable 4.10.0 by Paul Bakaus; see LICENSE)
 metadata:
   family: design
+  description-fr: 'Concevoir un site ou un écran fait pour son sujet, pas généré : un univers tiré du public, vraies polices et couleurs, contenu honnête, puis une relecture et des corrections. Avant tout changement visible.'
   author: pono
 ---
 

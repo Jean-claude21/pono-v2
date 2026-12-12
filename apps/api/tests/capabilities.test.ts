@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { visitsDrop } from '../src/features/analytics/index.js';
+import { catalogLoops } from '../src/features/loops/index.js';
+import { evaluate } from '../src/features/measures/index.js';
 import { ownerSkill } from '../src/features/capabilities/index.js';
 import { listSignals, raiseSignal, resolveSignal } from '../src/features/signals/index.js';
 import { withOrganization } from '../src/platform/db.js';
@@ -206,10 +207,16 @@ describe('signals (052)', () => {
     expect(listed[0]).toMatchObject({ resolved: true });
   });
 
-  it('calls a drop only above the noise floor', () => {
+  it('calls a drop only above the noise floor (123: the visits loop is a path)', async () => {
+    const loop = catalogLoops().find((l) => l.id === 'visits_drop')!;
+    const run = (day: number, eight: number) =>
+      evaluate(loop.condition, loop.measure, loop.windowDays, (_m, days) =>
+        Promise.resolve(days === 1 ? day : eight),
+      );
     // 7 days at 100 visitors, then 50: half lost.
-    expect(visitsDrop(50, 750)).toBeCloseTo(0.5);
+    expect(await run(50, 750)).toMatchObject({ holds: true, figures: { change: 50 } });
+    expect((await run(80, 780))!.holds).toBe(false);
     // A tiny site (5 a day) never signals.
-    expect(visitsDrop(0, 35)).toBeNull();
+    expect((await run(0, 35))!.holds).toBe(false);
   });
 });

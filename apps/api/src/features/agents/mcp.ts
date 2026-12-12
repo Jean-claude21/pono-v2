@@ -14,9 +14,11 @@ import {
   createTemplate,
   proposeSharing,
   skillInput,
+  suggestSkills,
   templateGallery,
   type Catalog,
 } from '../catalog/index.js';
+import { searchDirectory, type DirectoryFetch, type DirectorySkill } from '../catalog/directory.js';
 import { launchProject, type LaunchDeps } from '../launch/index.js';
 import { siteMetrics } from '../analytics/index.js';
 import {
@@ -42,7 +44,14 @@ import { verifyProject } from '../devloop/verify.js';
 import { checkSecrets, listVariables, requestVariable, variableName } from '../variables/index.js';
 import { activeCredentials, type Connectable } from '../connections/index.js';
 import { LEVEL_GUIDANCE, LEVELS, levelOf, setLevel } from '../identity/index.js';
-import { installSkills as writeSkills, manifestView, proposeSkills } from '../manifest/index.js';
+import {
+  installSkills as writeSkills,
+  manifestView,
+  projectFiles,
+  STARTER_DESIGN_NAME,
+  WORLDS,
+  proposeSkills,
+} from '../manifest/index.js';
 import { importProject, putOnline, refreshProject } from '../projects/application.js';
 import { projectPath } from '../handover/index.js';
 import {
@@ -85,10 +94,17 @@ import {
   CARD_VIEW_URI_OPENAI,
   decisionsCard,
   deskCard,
+  loopsCard,
+  pathProposalCard,
+  signalsCard,
   planningCard,
+  skillCard,
+  suggestionCard,
   taskCard,
   type Card,
 } from './cards.js';
+import { checkPath, listMeasures, pathInput } from '../measures/index.js';
+import { listLoops, loopTemplates } from '../loops/index.js';
 import { capabilitiesOf, mayGuide, ownerSkill } from '../capabilities/index.js';
 import { toolLines, toolsFor } from '../tools/index.js';
 import {
@@ -157,6 +173,8 @@ export interface McpDeps extends LaunchDeps, UsageDeps, GatewayDeps {
   errorTrackers?: ErrorTracker[];
   publicUrl: string;
   connectable: Connectable[];
+  /** 118: the public skills directory. */
+  directoryFetch?: DirectoryFetch;
 }
 
 const INSTRUCTIONS = `Pono is the person's workshop: their projects, what their services cost, a server for each
@@ -208,8 +226,8 @@ and verify again. Never say done on a red verdict.
 
 Quality (035). At launch, pass brief: a summary of the whole conversation, not only the last
 message; it becomes PRODUCT.md, and you read PRODUCT.md whenever you resume a project. Before any
-visible change, read the impeccable and frontend-design skills with get_skill (without a name it
-lists them all): real web fonts, a
+visible change, read the design-direction, impeccable and frontend-design skills with get_skill
+(without a name it lists them all): the direction written in DESIGN.md first, real web fonts, a
 palette and a layout specific to the subject, never the browser defaults. Replace all of a
 template's demonstration (its name, figures, examples) with what the person said; never invent
 figures, reviews, clients or promises. After a visible change, call review_design (desktop and
@@ -434,7 +452,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'resume_project',
     {
       description:
-        'Everything to continue a project: its state, its server, its release mode, the skills to follow.',
+        'Everything to continue a project: its state, its server, its release mode, the skills to follow, and its files — the brief (PRODUCT.md), the plan (.pono/plan.yaml: phases, tasks, criteria, dates) and AGENTS.md. Read the brief and the plan before working; propose a change of them only in a pull request.',
       inputSchema: { projectId: z.string() },
       annotations: read,
     },
@@ -442,6 +460,13 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       guard(async () => {
         const project = await projectStatus(deps, actor, projectId);
         const manifest = await manifestView(deps, actor, projectId);
+        // 115: the files of the project, read now (no connection: said, not fatal).
+        const files = await projectFiles(deps, actor, projectId).catch(() => null);
+        const fileOf = (kind: string) => files?.files.find((f) => f.kind === kind);
+        const plan = fileOf('plan');
+        const brief = fileOf('brief');
+        const agents = fileOf('agents');
+        const design = fileOf('design');
         const active = manifest.skills.filter((s) => s.active);
         const known = (await catalog()).skills;
         return {
@@ -457,7 +482,34 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             family: s.family,
             description: known.find((c) => c.name === s.name)?.description ?? '',
           })),
+          files: files && {
+            brief: brief?.exists ? brief.content : null,
+            plan: plan?.plan ?? null,
+            planProblems: plan?.problems ?? [],
+            agents: agents?.exists ? agents.content : null,
+            design: design?.exists ? design.content : null,
+            world: design?.design?.world ?? null,
+            designProblems: design?.design?.reading?.problems ?? [],
+          },
           next: [
+            files && design && !design.exists
+              ? 'There is no DESIGN.md: before changing how a page looks, write the design direction with the design-direction skill (Google format: tokens, then prose) and propose it in a pull request; read it before every visual change once it exists.'
+              : null,
+            files && design?.exists && design.design?.reading && !design.design.reading.tokens
+              ? "DESIGN.md is prose only: rewrite it in Google's format (YAML tokens at the top) with the design-direction skill, keeping what it says, in a pull request."
+              : null,
+            files && design?.design?.reading?.name === STARTER_DESIGN_NAME
+              ? `DESIGN.md is still the starter's « ${STARTER_DESIGN_NAME} »: write the project's own direction from PRODUCT.md with the design-direction skill, in a pull request.`
+              : null,
+            files && !plan?.exists
+              ? 'There is no .pono/plan.yaml yet: once the person agrees on the next steps, propose one (phases, tasks with criteria) in a pull request.'
+              : null,
+            files && plan?.problems.length
+              ? '.pono/plan.yaml does not read: fix the problems listed, in a pull request.'
+              : null,
+            files && !agents?.exists
+              ? 'There is no AGENTS.md: offer the person to add the one Pono writes (Project → Files), so every coding agent finds the context.'
+              : null,
             'Read PRODUCT.md first (read_file once dev runs): it is the brief of this project, from the person; when it is missing, ask them who it is for, what it must do and its tone, and write it.',
             'Read each active skill with get_skill before changing code; the repository’s own conventions (CLAUDE.md, AGENTS.md, the local skills folder) come first.',
             manifest.status === 'proposed'
@@ -962,7 +1014,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       inputSchema: {
         ...project,
         task: z.string().min(10).max(20_000),
-        agent: z.enum(CODING_AGENTS).optional(),
+        agent: z
+          .enum(CODING_AGENTS)
+          .optional()
+          .describe(
+            "Leave it out: the person's choice applies (this project's agent, else their default, page « Tes IA »). Name one only when they ask for it.",
+          ),
         minutes: z
           .number()
           .int()
@@ -1228,20 +1285,94 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'list_signals',
     {
       description:
-        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy, a serious flaw in a dependency, a task handed back), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project. detail.task is the task already added for a signal. When the person's instructions (get_capabilities) say to act on such a return, add_task with its signalId.",
-      inputSchema: { projectId: z.string().optional(), open: z.boolean().default(true) },
+        "What came back from the person's services (an error in production, a site down, a drop in visits, a failed deploy, a serious flaw in a dependency, a task handed back), grouped: one line per cause with its count, newest first, open ones on top. Give a projectId for one project. detail.task is the task already added for a signal. When the person's instructions (get_capabilities) say to act on such a return, add_task with its signalId. To set up a loop the person describes in their words (« préviens-moi si je ne vends rien en 7 jours »), pass propose: pick the measure from loops: true's measures, the condition, the window and the rhythm; Pono checks whether it can read it (yes, a tool to connect first, or no with the closest measures) and returns the link where the person validates or corrects it. Nothing is stored from the chat. With loops: true, the loops instead (119), and the measures a loop can read: what Pono watches, each as a sentence (when its source says what, then what Pono does, how far it may go, on which projects), as a card; and the loop templates the person can apply in Pono (propose one by its link when they ask for a loop that one of them covers; Pono never applies it from the chat); with loop (an id from that list), that loop's circuit (source, test, action, the person, the effect) with its last run and its last 30 days. The person changes a loop's level in the console.",
+      inputSchema: {
+        projectId: z.string().optional(),
+        open: z.boolean().default(true),
+        loops: z.boolean().optional(),
+        loop: z.string().optional(),
+        propose: z
+          .object({
+            name: z.string().describe("The loop's name, in the person's words."),
+            measure: z.string().describe('A measure id, e.g. sales.count.'),
+            op: z.enum(['eq', 'lt', 'lte', 'gt', 'gte']).optional(),
+            value: z.number().optional(),
+            condition: z
+              .record(z.string(), z.unknown())
+              .optional()
+              .describe(
+                'Instead of op and value: { kind: "change", direction: "down"|"up", percent, compare, min } for a change against the windows before; { kind: "event", signal, count } for an event a source raises (uptime, deploy_failed, dependency, error, ci_failed, release_broken, external); { kind: "all", of: [conditions] } for several at once.',
+              ),
+            windowDays: z.number().int().optional(),
+            rhythm: z.enum(['hourly', 'daily', 'weekly']).optional(),
+            projects: z.array(z.string()).optional(),
+            level: z.enum(['observe', 'propose', 'act_window']).optional(),
+            criteria: z.array(z.string()).optional(),
+            action: z
+              .enum(['task', 'call'])
+              .optional()
+              .describe('What Pono does when it fires: make a task (default), or call a tool.'),
+            call: z
+              .object({
+                server: z.string(),
+                tool: z.string(),
+                arguments: z.record(z.string(), z.unknown()).optional(),
+              })
+              .optional()
+              .describe(
+                "With action \"call\": a tool of one of the person's MCP servers (from Pono's outside tools). Arguments may use {project}, {site} and {title}. The server's right still applies.",
+              ),
+          })
+          .optional(),
+      },
       annotations: read,
+      _meta: cardMeta(),
     },
-    async ({ projectId, open }) =>
-      guard(async () => {
+    async ({ projectId, open, loops: wantLoops, loop, propose }) => {
+      if (propose)
+        return carded(async () => {
+          const f = await checkPath(deps, actor, propose);
+          const projects = await withOrganization(
+            deps.pool,
+            actor.organizationId,
+            async (client) =>
+              (await client.query<{ n: number }>('SELECT count(*)::int AS n FROM projects'))
+                .rows[0]!.n,
+          );
+          const input = pathInput.safeParse(propose);
+          return {
+            ...f,
+            card: pathProposalCard(f, input.success ? input.data : null, projects),
+          };
+        });
+      if (wantLoops || loop)
+        return carded(async () => {
+          const loops = await listLoops(deps, actor);
+          const projects = await withOrganization(
+            deps.pool,
+            actor.organizationId,
+            async (client) =>
+              (await client.query<{ n: number }>('SELECT count(*)::int AS n FROM projects'))
+                .rows[0]!.n,
+          );
+          if (loop && !loops.some((l) => l.id === loop))
+            throw new AppError('loops.not_found', 404, 'No such loop.');
+          return {
+            loops: loop ? loops.filter((l) => l.id === loop) : loops,
+            measures: loop ? undefined : await listMeasures(deps, actor),
+            projects,
+            card: loopsCard(loops, projects, deps.publicUrl, loop, loopTemplates()),
+          };
+        });
+      return carded(async () => {
         if (projectId && !z.uuid().safeParse(projectId).success)
           throw new AppError('project.not_found', 404, 'No such project.');
-        return {
-          signals: await withOrganization(deps.pool, actor.organizationId, (client) =>
-            listSignals(client, { projectId: projectId ?? null, open }),
-          ),
-        };
-      }),
+        const signals = await withOrganization(deps.pool, actor.organizationId, (client) =>
+          listSignals(client, { projectId: projectId ?? null, open }),
+        );
+        return { signals, card: signalsCard(signals, open, deps.publicUrl) };
+      });
+    },
   );
 
   server.registerTool(
@@ -1667,13 +1798,56 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'get_skill',
     {
       description:
-        "The skills this organization can use (Pono's, the operator's, its own). Without a name: every skill, its family and when to use it; read one only when its description fits the task. With a name: its instructions (SKILL.md) and the list of its other files (references, scripts, assets). With a name and a path: that file, as its text; read one only when the instructions point to it.",
-      inputSchema: { name: z.string().optional(), path: z.string().optional() },
+        "The skills this organization can use (Pono's, the operator's, its own). Without a name: every skill, its family and when to use it; read one only when its description fits the task. With a name: its instructions (SKILL.md) and the list of its other files (references, scripts, assets). With a name and a path: that file, as its text; read one only when the instructions point to it. With task (a few words of what you are about to do) and projectId: the skills that would help and are not on yet — Pono's, then the public directory's — as a card for the person to add or refuse. Propose them; never turn one on yourself: set_skills only after the person says yes. A directory skill is read in Pono before it is imported, and Pono never runs its scripts.",
+      inputSchema: {
+        name: z.string().optional(),
+        path: z.string().optional(),
+        task: z.string().max(200).optional(),
+        projectId: z.string().optional(),
+        declined: z.array(z.string()).max(20).optional(),
+      },
       annotations: read,
+      _meta: cardMeta(),
     },
-    async ({ name, path }) =>
-      guard(async () => {
+    async ({ name, path, task, projectId, declined }) =>
+      carded(async () => {
         const skills = (await catalog()).skills;
+        if (!name && task) {
+          const active = projectId
+            ? (await manifestView(deps, actor, projectId)).skills
+                .filter((s) => s.active)
+                .map((s) => s.name)
+            : [];
+          const fromPono = suggestSkills(skills, task, [...active, ...(declined ?? [])]);
+          let fromDirectory: DirectorySkill[] = [];
+          let directory = true;
+          try {
+            fromDirectory = (
+              await searchDirectory(deps.directoryFetch ?? fetch, task, { limit: 6 })
+            )
+              .filter((d) => !skills.some((s) => s.name === d.skill))
+              .filter((d) => !(declined ?? []).includes(d.id))
+              .slice(0, 3);
+          } catch {
+            directory = false;
+          }
+          return {
+            task,
+            pono: fromPono.map((s) => ({ name: s.name, description: s.description })),
+            directory: fromDirectory,
+            directoryAvailable: directory,
+            next: 'Show the card; add a skill only when the person says yes (set_skills). For a directory skill, give its review link: the person reads it in Pono, then imports it.',
+            card: suggestionCard({
+              task,
+              projectId: projectId ?? null,
+              pono: fromPono,
+              directory: fromDirectory,
+              directoryAvailable: directory,
+              declined: declined ?? [],
+              base: deps.publicUrl,
+            }),
+          };
+        }
         if (!name)
           return {
             skills: skills.map((s) => ({
@@ -1683,19 +1857,25 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
               scope: s.scope,
               files: Object.keys(s.files ?? {}),
             })),
+            card: skillCard(skills, deps.publicUrl),
           };
         const skill = skills.find((s) => s.name === name);
         if (!path) {
           if (!skill) throw new AppError('skill.not_found', 404, 'No such skill.');
           const { files, ...rest } = skill;
-          return { ...rest, files: Object.keys(files ?? {}) };
+          // 114: the card shows the skill to the person; the text keeps everything for the agent.
+          return {
+            ...rest,
+            files: Object.keys(files ?? {}),
+            card: skillCard(skills, deps.publicUrl, skill),
+          };
         }
         const content = skill?.files?.[path];
         if (content === undefined)
           throw new AppError('skill.file_not_found', 404, 'No such file in this skill.', {
             files: Object.keys(skill?.files ?? {}),
           });
-        return { name, path, content };
+        return { name, path, content, card: skillCard(skills, deps.publicUrl, skill) };
       }),
   );
 
@@ -1758,6 +1938,19 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           ),
         private: z.boolean().default(true),
         sleepServerId: z.string().optional(),
+        world: z
+          .enum(WORLDS)
+          .optional()
+          .describe(
+            "A starting world for a Pono starter: classique (sober, the default), nuancier (each product a colour swatch card), vitrine (a painted shop front, gold on bottle green). Only a starting point: the project's own direction goes in design.",
+          ),
+        design: z
+          .string()
+          .max(40000)
+          .optional()
+          .describe(
+            "The project's design direction: a whole DESIGN.md in Google's format (YAML tokens, then the prose sections), written from the brief with the design-direction skill (get_skill). Pono checks it (Google's lint, contrasts, two font families at most) and answers the problems before creating anything.",
+          ),
       },
       annotations: act,
     },
@@ -1770,6 +1963,8 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           private: input.private,
           ...(input.brief ? { brief: input.brief } : {}),
           ...(input.sleepServerId ? { sleepServerId: input.sleepServerId } : {}),
+          ...(input.world ? { world: input.world } : {}),
+          ...(input.design ? { design: input.design } : {}),
         }),
       ),
   );
@@ -2032,7 +2227,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'show_project',
     {
       description:
-        "Shows the person their project's path, live: their AI, the sandbox, their code, the release rule, their hosting and their database, each with its state now, and what needs them (a release waiting, production down). Use it when they ask where things stand.",
+        "Shows the person their project's plan, live: their coding agent, the sandbox, their code, the release rule, their hosting, their database, the project's other tools (linked or not) and the loops watching it, each with its state now, and the next step (a release waiting, production down). Use it when they ask where things stand.",
       inputSchema: { projectId: z.string() },
       annotations: read,
       _meta: {

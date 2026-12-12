@@ -2096,3 +2096,351 @@ Claude Code dans le sandbox.
 - **Un serveur officiel n'entre dans la liste qu'après le vrai parcours de Pono** (inscription
   acceptée, adresse de connexion reçue).
 - **Retirer un outil de partout ne coupe pas sa connexion** : deux gestes distincts.
+
+## D-113 — Ce que le Bureau montre est à toi, et l'agent se connecte de partout (109)
+
+**Tranché le 2026-12-10.** Premier lot de la refonte validée le même jour.
+
+- **Une alerte de base n'arrive dans À décider que pour une base d'un projet Pono** (par son nom ou
+  sa référence). Le compte du fournisseur peut porter d'autres projets : ils restent sur la page Usage.
+- **Sans projet ouvert, Pono choisit le sandbox de la connexion de l'agent** : l'éveillé d'abord,
+  sinon le plus récent, réveillé avec les mêmes règles de budget et de place. La connexion reste un
+  geste de console (D-073).
+- **Chaque code du journal a ses mots** : un test lit l'API et refuse un code sans libellé.
+- **Une seule liste de serveurs officiels**, dans « Tous les outils » (D-112).
+
+## D-114 — Le projet se lit comme un plan, et le menu dit où l'on est (110)
+
+**Tranché le 2026-12-10.** Deuxième lot de la refonte ; remplace le schéma à deux couloirs de D-036
+dans la console et dans le chat.
+
+- **Le menu a deux niveaux** : le projet (sélecteur et environnements), puis « Ce projet » et « Tout
+  le compte ». La liste des projets passe dans le sélecteur.
+- **L'accueil d'un projet est son plan** : des blocs et des liens nommés, tirés des vraies données ;
+  un outil choisi mais non relié se dessine en pointillé et le dit. Un détail s'ouvre dans un
+  panneau, jamais sur une autre page.
+- **Une prochaine étape, un bouton** : la ligne d'état du plan ; l'en-tête ne la répète pas.
+- **Le chat montre le même plan** (D-092) ; le texte reste suffisant.
+- **Pas de rond** : ports et états sont des carrés (règle de forme de la console).
+
+## D-115 — Tes IA : un agent par défaut, une exception par projet (111)
+
+**Tranché le 2026-12-10.** Troisième lot de la refonte.
+
+- **Deux blocs, deux rôles** : le chat parle à Pono (MCP), l'agent de code écrit dans le sandbox.
+  Les deux se connectent sur « Tes IA » ; « Outils » ne garde qu'un renvoi.
+- **Qui reçoit une tâche** : l'agent nommé dans la demande, sinon l'exception du projet, sinon le
+  défaut, sinon le premier connecté. Un choix dont l'agent n'est plus connecté est passé, jamais
+  bloquant.
+- **Choisir est un geste de console**, comme connecter (D-073).
+- **Chaque assistant porte son vrai logo** ; un nom inconnu a une icône neutre, jamais une initiale.
+
+## D-116 — Un assistant n'entre qu'après un vrai essai (112)
+
+**Tranché le 2026-12-10.** Quatrième lot de la refonte.
+
+- **Un assistant n'est proposé qu'une fois essayé avec un vrai compte** jusqu'à lister ses projets
+  par Pono. Le code des autres est prêt et caché ; qui a déjà gardé une clé voit son agent.
+- **Un agent par clé collée** (Gemini CLI, Copilot CLI) suit la règle de Claude Code : clé chiffrée,
+  posée dans sa seule variable pour le travail, jamais sur le disque du sandbox.
+- **Copilot CLI se relie par une clé Pono dans l'en-tête**, créée d'un bouton : c'est le chemin essayé.
+
+## D-117 — Outils : un outil, une carte, ses réglages dedans (113)
+
+**Tranché le 2026-12-10.** Cinquième lot de la refonte.
+
+- **Trois blocs** : ton chemin, tes outils, ajouter un outil.
+- **Un compte relié quitte « Ajouter »** et vit dans sa carte, avec ses réglages.
+- **Grille ou liste**, au choix de la personne, gardé sur l'appareil.
+
+## D-118 — Skills : une page par skill, sa version à soi, l'historique, l'import (114)
+
+**Tranché le 2026-12-10.** Sixième lot de la refonte.
+
+- **Une page par skill** : arbre des fichiers, Markdown rendu (nettoyé), code coloré.
+- **Ma version d'un skill de base** remplace celui de Pono pour l'organisation seule ; « Revenir au
+  skill de Pono » la retire. Même nom : les projets qui citent le skill prennent la version.
+- **Verrous** : l'opérateur verrouille des skills de base (`skills.locked`) ; un skill verrouillé
+  refuse une version (403) et une version faite avant cesse de s'appliquer. La sûreté est toujours
+  verrouillée.
+- **Historique** : chaque enregistrement est gardé (`catalog_versions`, RLS par organisation) ;
+  revenir à une version en crée une nouvelle, rien n'est réécrit.
+- **Import** : dossier et zip lus dans le navigateur (fichiers texte, 100 ko au plus, 400 au plus),
+  lien GitHub lu avec la connexion de la personne ; 30 skills et 40 fichiers par skill au plus.
+- **Descriptions françaises** dans `metadata.description-fr` du SKILL.md : l'IA lit l'anglais, la
+  personne lit le français.
+
+## D-119 — Les fichiers du projet : le plan, la fiche, AGENTS.md (115)
+
+**Tranché le 2026-12-10.** Premier pas de la suite décidée après 114.
+
+- **Le plan vit dans `.pono/plan.yaml`** : objectif, phases, jalons, tâches (critères, pas avant,
+  pour le, après, cas d'usage, ticket). Schéma public `plan-1.json`. Le travail reste discuté dans
+  les tickets ; l'exécution et les règles restent dans Pono.
+- **La fiche est `PRODUCT.md`**, déjà écrite au lancement et lue par Impeccable : pas de second
+  fichier.
+- **`AGENTS.md`** : court, il renvoie vers la fiche, le plan et `pono.yaml`, dit comment lancer le
+  projet. Tous les agents de code le lisent.
+- **Le dépôt peut durcir une règle, jamais l'assouplir** : `rules.release` (`ask` ou `auto`) plafonne
+  le mode de Pono. Un agent qui écrit dans le dépôt ne peut pas se donner plus de place.
+- **`stack:`** dans `pono.yaml` dit la technologie du projet.
+- **Lecture à la demande, écriture par PR** : Pono lit ces fichiers quand on ouvre la page ou que
+  l'agent reprend le projet, jamais sur minuterie ; chaque changement est vérifié puis proposé en PR,
+  jamais écrit sur la branche de production.
+
+## D-120 — Une forme d'app, un starter pour chaque template (116)
+
+**Tranché le 2026-12-11.** Suite de D-119.
+
+- **Un seul skill dit la forme** : `app-shape`. `pono-stack` et `feature-architecture` deviennent des
+  renvois, gardés pour les dépôts qui les citent déjà.
+- **La forme est indépendante de la stack** ; ses noms suivent les conventions de la stack.
+- **Chaque template a un code de départ** : les quinze sans starter partent de
+  `kete-africa/pono-starter-base`.
+- **La forme se vérifie dans le dépôt** (`scripts/check-shape.mjs`, CI `pnpm check`), pas par Pono à
+  distance : rien ne tourne en tâche de fond.
+- **Pono dit ce qu'il fait selon la stack**, sans annoncer ce qui n'existe pas encore (fonctionnalités
+  prêtes : 125+).
+
+## D-121 — Le kit de design des projets (117)
+
+**Tranché le 2026-12-11.**
+
+- **Les règles visuelles vivent dans le dépôt** (`DESIGN.md`), pas dans un skill ni dans Pono : tout
+  agent les lit.
+- **Un univers = un fichier**, choisi par une ligne (`src/design/world.css`). Changer d'univers ne
+  touche pas au code des pages ; Pono le propose en PR.
+- **Trois univers maison communs aux starters** : `classique` (le look d'avant, gardé et par défaut),
+  `nuancier`, `vitrine`. Aucun thème tiers copié.
+- **Jetons aux noms communs** (`--background`, `--surface`, `--text`, `--text-muted`, `--line`,
+  `--accent`, `--accent-text`), ceux que tous les assistants connaissent.
+- **La lisibilité se vérifie en CI** dans le dépôt (`check-design.mjs`, 4,5:1), pas à distance.
+- Pas de choix d'univers imposé à l'avance : la personne choisit au lancement ou plus tard.
+
+## D-122 — Une direction de design par projet, au format de Google (117b)
+
+**Tranché le 2026-12-11.** Complète D-121 sans rien retirer.
+
+- **DESIGN.md suit le format de Google** (jetons YAML en tête, sections dans l'ordre de la spec) :
+  c'est la seule source des couleurs, polices, formes et espacements. `src/design/tokens.css` en est
+  généré et n'est pas versionné.
+- **Un projet a sa direction**, écrite à partir de sa fiche par l'assistant (skill
+  `design-direction`), sur le modèle des outils qui réussissent : direction écrite d'abord, petit
+  système ensuite, vérification à l'écran. Les univers de D-121 deviennent des points de départ :
+  leurs jetons sont copiés dans DESIGN.md, la prose reste celle du projet.
+- **Le contrôle est celui de Google plus celui de Pono**, le même dans les starters
+  (`check-design.mjs`) et dans l'API (`readDesign`) : erreurs et avertissements bloquants du lint,
+  jetons communs, contrastes 4,5:1 en clair et en sombre, deux familles de polices au plus ; Inter,
+  Roboto, Arial et Space Grotesk signalés, pas interdits (la fiche peut les demander).
+- **`@google/design.md` est épinglé** (0.5.0, alpha, Apache-2.0) : relu à chaque montée.
+- **Une extension `fonts`** dit comment charger une police (axes Google Fonts, ou `local`) ; le lint
+  l'ignore sans avertissement.
+- **Images** : les photos de la personne d'abord, sinon une banque libre dont la licence est notée
+  dans `public/images/CREDITS.md`. Pono ne génère pas d'images pour l'instant.
+- **Au lancement**, une direction donnée (`design`) est vérifiée avant toute création ; refusée, rien
+  n'est créé.
+- **La planche des univers quitte la console** (décision de l'auteur) : une fois le projet doté de
+  sa direction, elle affichait un « univers actuel » faux et un bouton qui l'aurait écrasée. Les
+  univers restent dans les starters (`pnpm design:tokens --world`, `world` au lancement).
+- **Le skill donne des points de départ vérifiés** : douze palettes par sujet et douze paires de
+  polices libres, à ajuster au projet.
+
+## D-123 — D'où viennent les skills (118)
+
+**Tranché le 2026-12-11.** Complète D-118 (import) sans rien retirer.
+
+- **L'annuaire public skills.sh est une source**, à côté du dossier, du zip et du lien GitHub. Pono
+  l'interroge par sa recherche publique, sans compte, avec un cache de dix minutes par requête et un
+  délai de six secondes. Quand il ne répond pas, la console le dit et les autres sources restent.
+- **Un skill se lit avant d'être importé** : d'où il vient, ses fichiers, ses scripts, sa licence
+  (dans son dossier, son en-tête ou à la racine de son dépôt) et ses instructions. Pono ne lance
+  jamais ses scripts ; la lecture le dit. Importé, il est privé et sur aucun projet.
+- **Pono trouve le dossier du skill** dans les emplacements usuels d'un dépôt (`skills/`, la racine,
+  `.claude/skills/`, `.agents/skills/`, `plugins/<x>/skills/`), parce que l'annuaire ne le donne pas.
+- **Dans le chat, l'assistant propose, la personne décide** : `get_skill` avec `task` rend une carte
+  « Skills proposés » (ceux de Pono d'abord, puis ceux de l'annuaire). « Ajouter » passe par
+  `set_skills` (une PR), « Non » retire la proposition, un skill de l'annuaire ouvre sa lecture dans
+  Pono. Les skills de sûreté ne sont jamais proposés : ils sont déjà là.
+- **Ce que l'annuaire ne garantit pas**, Pono ne le promet pas : pas de note de sûreté, pas de
+  vérification du contenu au-delà de la lecture par la personne.
+
+## D-124 — La carte des boucles (119)
+
+**Tranché le 2026-12-12.** Complète D-087 (le moteur des boucles) sans rien retirer.
+
+- **Les boucles ont leur page**, `/loops`, sur le modèle validé : à gauche les sources (l'outil relié,
+  avec son logo, ou la sorte d'outil quand rien n'est relié), au milieu les boucles regroupées par
+  source, à droite les projets qu'elles surveillent. L'entrée « Boucles » du menu y mène ; la carte
+  « Boucles » des Règles reste en place.
+- **Une boucle se lit comme une phrase** : Quand (l'outil et ce qu'il dit), Alors (ce que Pono fait à
+  ce niveau), Jusqu'où (le niveau, réglable là), Sur (tous les projets).
+- **Son circuit** suit le plan : source, test, action, toi, effet mesuré. Le dernier passage s'allume
+  quand il date de moins de 30 jours ; l'effet dit « réglé » ou « pas encore réglé ».
+- **Les 30 derniers jours** sont rejoués à partir des signaux réellement reçus : combien de fois la
+  boucle s'est déclenchée, sur combien de projets, et ses huit derniers passages. Pono n'invente pas
+  ce qui se serait passé à un autre niveau.
+- **Le rythme de lecture est dit, pas réglable** : chaque source au plus une fois par heure, les
+  webhooks d'abord (règle des bases qui dorment). Le régler par compte viendra si un besoin réel le
+  demande.
+- **Dans le chat, pas de nouvel outil** : `list_signals` avec `loops: true` rend les boucles en
+  phrases, avec `loop: <id>` le circuit et les 30 jours, en carte. Le plafond d'outils MCP (058)
+  reste à 64. `list_signals` rend aussi désormais ses signaux en carte.
+
+## D-125 — Les modèles de boucles (120)
+
+**Tranché le 2026-12-12.** Complète D-087 et D-124 sans rien retirer.
+
+- **Le bilan de la semaine devient quatre boucles** : « Ventes à zéro 7 jours », « Ventes en
+  baisse », « Ventes en hausse », « Visites de la semaine ». Elles lisent l'outil de paiement et les
+  statistiques le lundi matin. Leur niveau par défaut est « Proposer », ce qu'elles faisaient déjà ;
+  « Observer » les fait taire, « Agir dans un créneau » crée la tâche tout de suite. « Agir seul »
+  leur est fermé : une tâche ne se défait pas.
+- **Un modèle de boucles est un fichier YAML** (`catalog/loops/`) qu'on lit, partage et importe :
+  un nom, une description, le niveau de chaque boucle et parfois son seuil. Pono en livre quatre
+  (Observer seulement, Réparer la nuit, Tout me proposer, Ventes à zéro). Le compte s'exporte dans
+  le même format. Un modèle ne règle que ce qu'une personne pourrait régler à la main, et chaque
+  changement est au journal.
+- **« Toujours faire ça »** dans À décider, sur une proposition de boucle ou du bilan : la tâche
+  maintenant, et la boucle passe à « Agir dans un créneau ». Ça se défait dans Boucles.
+- **Depuis le chat, l'assistant propose un modèle** par son lien ; la personne l'applique dans Pono.
+  Les boucles restent réglées par la personne, dans la console (D-087).
+- **Pas encore** : les boucles d'objectif (un chiffre à atteindre) et la mesure de l'accessibilité et
+  de la lenteur en production. Pono ne les lit pas aujourd'hui ; les promettre serait faux. Chacune
+  demande sa propre source et sa spec.
+
+## D-126 — Une boucle est une donnée : mesures, chemins, moteur (121)
+
+**Tranché le 2026-12-12.** Complète D-087, D-124 et D-125 sans rien retirer.
+
+- **Les mesures sont un catalogue** : chaque chiffre qu'une boucle peut lire est déclaré une fois,
+  avec la sorte d'outil qu'il demande (sa source), la façon de le lire (MCP de l'outil d'abord, son
+  API ensuite, un agrégateur en dernier, ou les propres relevés de Pono) et son unité. Huit au
+  départ : ventes, visites, erreurs, site injoignable, déploiements échoués, vérifications échouées,
+  failles des dépendances, tâches à valider. `GET /v1/measures` dit lesquelles ce compte peut lire.
+- **Un chemin est une boucle écrite par la personne** : une mesure, des projets (ou tous), une
+  fenêtre en jours, une condition (vaut, passe sous, est au plus, dépasse, atteint), un rythme
+  (heure, jour, semaine) et des critères de fin. Pono vérifie qu'il sait lire la mesure avant de
+  l'enregistrer ; sinon il refuse et dit quel outil relier. Au plus 50 chemins par compte.
+- **Un moteur, sans IA** : à chaque passage horaire, chaque chemin dû lit sa mesure une fois par
+  projet, ouvre son signal tant que la condition tient et le ferme seul quand elle ne tient plus
+  (l'effet mesuré). Ensuite, c'est le niveau de la boucle qui décide, comme pour toutes les boucles :
+  observer, proposer dans À décider, faire une tâche au prochain créneau. Un chemin proposé est à
+  « Proposer » par défaut : la personne l'a demandé.
+- **Les sortes de signal et de connexion sont ouvertes** : un nouvel outil ou un nouveau chemin
+  ajoute la sienne par son nom, sans migration.
+- **Ce qui agit a une classe** : une tâche ne se défait pas (au plus « Agir dans un créneau ») ; un
+  retour arrière se défait. Ce qui est lu à travers un agrégateur ne dépasse jamais « Proposer » :
+  c'est un tiers qui lit, Pono n'agit pas sur sa seule parole. Un agrégateur n'est jamais la source
+  de l'hébergement, du code, des paiements ou des mises en ligne, et il reste le compte de la
+  personne.
+- **Restent fixes, exprès** : les garde-fous des mises en ligne, les critères de l'opérateur et les
+  quatre niveaux. Les onze boucles de Pono gardent leurs lecteurs éprouvés.
+- **Pas encore** : écrire une boucle avec ses mots depuis le chat ou la console (122), les mesures
+  lues par le MCP de chaque outil, la vitesse, l'accessibilité et les objectifs chiffrés (123).
+
+## D-127 — Écrire sa boucle (122)
+
+**Tranché le 2026-12-12.** Complète D-126 sans rien retirer.
+
+- **Dans Pono, « Écrire une boucle »** ouvre la phrase de la boucle, mot par mot, dans la même
+  grille que sa fiche : Nom, Quand (mesure, condition, valeur, fenêtre), Alors, Jusqu'où, Sur, Rythme,
+  Fini quand. Les mesures que Pono ne lit pas encore restent choisissables mais disent l'outil à
+  relier ; Valider reste fermé tant qu'il manque. La phrase complète se relit avant Valider.
+- **Dans le chat, l'assistant de la personne traduit sa phrase en chemin**, une seule fois :
+  `list_signals` avec `propose`. Pono répond oui, outil à relier (avec la source), ou non (avec les
+  mesures lisibles les plus proches). Rien n'est enregistré depuis le chat : le lien ouvre la boucle
+  remplie dans Pono, où la personne corrige un mot si besoin et valide. Pas de nouvel outil MCP : le
+  plafond de 64 est gardé.
+- **Pono ne comprend pas la phrase lui-même** : pas d'IA côté Pono, ni à l'écriture ni à chaque
+  passage. C'est l'assistant de la personne qui traduit ; dans la console, on remplit les mots.
+
+## D-128 — Les boucles sont des données (123)
+
+**Tranché le 2026-12-12.** Complète D-126 et D-127 sans rien retirer.
+
+- **Les 11 boucles de Pono sont des fichiers** (`apps/api/catalog/paths/*.yaml`) : nom, phrase et
+  test en fr et en, mesure, condition, fenêtre, rythme et heure, seuil réglable, niveau par défaut,
+  action, critères. Elles et les boucles de la personne (`loop_paths`) deviennent le même type.
+- **Quatre sortes de condition** : une valeur ; un changement (baisse ou hausse d'un pourcentage par
+  rapport à la moyenne des fenêtres d'avant, avec un plancher) ; un événement (n occurrences d'un
+  signal levé par une source) ; toutes de plusieurs (sans événement dedans).
+- **Un seul moteur horaire** lit toutes les boucles dues. Mesure illisible : rien n'est levé ni
+  fermé. Les dernières lectures vivent dans `loop_runs` (RLS).
+- **Le seuil réglable est le nombre de la condition** (pourcentage, nombre d'occurrences ou valeur),
+  borné par le fichier.
+- **Chaque boucle dit ce qu'elle lève en deux langues** ; la console affiche la langue de la
+  personne, le chat garde l'anglais.
+- **Les anciennes propositions de la semaine restent lisibles** : leur historique rejoint celui de
+  la boucle, leurs gestes marchent encore.
+
+## D-129 — Les outils sont des données (124)
+
+**Tranché le 2026-12-12.** Complète D-128 sans rien retirer.
+
+- **Un outil lu par Pono peut être un fichier** (`apps/api/catalog/tools/*.yaml`) : son nom, son rôle,
+  sa sorte, son logo, les champs que la personne donne, l'appel qui vérifie la clé, et ses mesures.
+  Les connecteurs codés restent ; un nouvel outil s'ajoute par fichier.
+- **Chaque mesure déclare sa lecture** : un appel HTTP ou un outil du serveur MCP de l'outil, et le
+  chemin du nombre dans la réponse. `{site}` est l'adresse de production du projet, les autres
+  `{champ}` viennent de la clé de la personne. Le même appel n'est fait qu'une fois par passage.
+- **Vitesse et accessibilité : PageSpeed Insights**, chaque personne avec sa propre clé Google.
+  Pono n'installe pas de serveur d'audit pour l'instant (Lighthouse CI, sitespeed.io écartés).
+- **La console ne connaît aucun outil déclaré** : noms des mesures, rôles, sortes et logos viennent
+  de Pono.
+- **Deux boucles de Pono** lisent ces mesures : « Site lent » (sous 50 sur 100) et « Accessibilité
+  faible » (sous 90), en observation par défaut, seuil réglable.
+
+## D-130 — Des actions ouvertes (125)
+
+**Tranché le 2026-12-12.** Complète D-128 et D-129 sans rien retirer.
+
+- **Une boucle peut appeler un outil** d'un des serveurs MCP que la personne a reliés (078), en plus
+  de faire une tâche ou de revenir en arrière. L'appel (serveur, outil, arguments) vit avec la
+  boucle ; les arguments peuvent écrire `{project}`, `{site}` et `{title}`.
+- **Les règles ne font que se resserrer** : l'outil est vérifié avant d'enregistrer ; le droit du
+  serveur (lire, proposer, agir) s'applique encore à l'appel ; un appel n'est pas réversible, donc
+  « agir dans un créneau » au plus ; un signal n'est appelé qu'une fois, et l'appel est journalisé.
+- **Un geste commun** (`act`) répond à toute boucle par sa propre action ; les gestes d'avant
+  restent.
+
+## D-131 — Des objectifs chiffrés (126)
+
+**Tranché le 2026-12-12.** Complète D-129 sans rien retirer.
+
+- **Un objectif** est un chiffre à atteindre d'ici une date, sur une mesure du catalogue (123, 124) :
+  au moins ou au plus, une cible, une fenêtre si la mesure en a une, une date de fin. Aucune liste
+  d'objectifs dans le code : toute mesure que Pono sait lire peut en porter un.
+- **Pono le lit une fois par jour**, au passage horaire, avec les mêmes lectures que les boucles. Le
+  point de départ est lu à la création ; le jour où la cible est tenue est écrit et journalisé
+  (`goal.reached`).
+- **Cinq états** : pas encore lu, dans les temps, en retard (le temps passé dépasse le chemin fait
+  de plus d'un quart), atteint, manqué.
+- **Seule la personne fixe un objectif** : le chat peut en parler, pas l'enregistrer. Le plan remis
+  aux assistants les porte.
+
+## D-132 — Un seul format pour À décider (127)
+
+**Tranché le 2026-12-12.** Complète D-130 sans rien retirer.
+
+- **Chaque décision porte un bloc unique** : sa sorte, sa ligne, pourquoi elle attend, les faits à
+  lire, l'outil dont elle parle, une vue plus riche quand elle en a une (les deux images d'une mise
+  en ligne, le verdict d'une tâche, la barre d'un palier), et ses gestes.
+- **Un geste est une donnée** : un appel que la console envoie, ou une page qu'elle ouvre, avec ce
+  qu'il dit une fois fait ; l'outil Pono qu'un chat appelle pour lui, quand un chat peut le faire.
+  Une mise en ligne ne se décide depuis un chat que si la personne l'a permis (D-093).
+- **La console, la carte du chat et la phrase de l'assistant lisent ce même bloc**, en français et
+  en anglais. Il n'y a plus de cas par sorte dans les écrans ; 89 messages propres à chaque sorte
+  ont été retirés. Aucun geste n'a été retiré.
+
+## D-133 — Le Plan déduit des outils réels (128)
+
+**Tranché le 2026-12-12.** Complète D-114 (110) et D-129 sans rien retirer.
+
+- **Les blocs d'outils du Plan viennent de ce que le projet utilise vraiment** : les outils en
+  vigueur pour lui, puis ceux que ses boucles lisent. Pour chaque mesure d'une boucle, Pono nomme
+  l'outil déclaré qui l'apporte (PageSpeed…), sinon les outils reliés de cette sorte, sinon la sorte
+  seule, à relier.
+- **Plus de liste fixe** des usages qui « nourrissent » les boucles : un outil nourrit les boucles
+  qui le lisent, et son panneau les nomme. L'hébergement et la base restent des étapes du chemin.
+- **Le bloc Boucles nomme chaque boucle avec son niveau**, et les objectifs du projet (126). La
+  surface grandit d'une rangée quand il y a plus d'outils. La carte du chat suit la même règle.

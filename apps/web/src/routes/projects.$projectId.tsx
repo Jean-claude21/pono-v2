@@ -1,11 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { ProjectDev } from '@/features/projects/ProjectDev';
+import { ProjectFiles } from '@/features/projects/ProjectFiles';
 import { ProjectManifest } from '@/features/projects/ProjectManifest';
 import { ProjectServices, SignalsCard } from '@/features/capabilities/Uses';
 import { ErrorsLink } from '@/features/capabilities/ErrorsLink';
 import { InstructionsCard } from '@/features/rules/Rules';
-import { ProjectPath } from '@/features/projects/ProjectPath';
+import { ProjectPlan, type PlanPart } from '@/features/projects/ProjectPlan';
 import { RemoveProject } from '@/features/projects/RemoveProject';
 import { ProjectServer } from '@/features/projects/ProjectServer';
 import { ProjectAgent } from '@/features/projects/ProjectAgent';
@@ -15,6 +16,7 @@ import { ProjectIncidents } from '@/features/projects/ProjectIncidents';
 import { TaskSource } from '@/features/tasks/TaskSource';
 import { ProjectVariables } from '@/features/projects/ProjectVariables';
 import { ProjectBusiness } from '@/features/projects/ProjectBusiness';
+import { ProjectGoals } from '@/features/projects/ProjectGoals';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
 import { Releases } from '@/features/releases/Releases';
 import { TaskViews } from '@/features/tasks/TaskViews';
@@ -98,6 +100,8 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
   const reveal = (next: Tab) => {
     setTab(next);
     window.history.replaceState(null, '', `#${next}`);
+    // 110: the rail's « Ce projet » follows (replaceState fires no hashchange).
+    window.dispatchEvent(new Event('pono:part'));
   };
   if (!detail.result) return <Loading />;
   if (!detail.result.ok)
@@ -189,7 +193,8 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
         actions={
           <>
             {open}
-            {primary}
+            {/* 110: on the plan, the next step is said in its status line, not twice. */}
+            {tab !== 'overview' && primary}
             <details className="more">
               <summary
                 className="btn btn-ghost btn-sm more-btn"
@@ -221,8 +226,8 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
       {onlineNote && <p className="notice">{onlineNote}</p>}
 
       <Tabs value={tab} onValueChange={(v) => v && reveal(v as Tab)} className="project-tabs">
-        <TabsList aria-label={m.project_tabs()}>
-          <TabsTab value="overview">{m.tab_overview()}</TabsTab>
+        <TabsList aria-label={m.project_tabs()} className="project-tablist">
+          <TabsTab value="overview">{m.nav_plan()}</TabsTab>
           <TabsTab value="tasks">{m.tab_tasks()}</TabsTab>
           <TabsTab value="releases">{m.tab_releases()}</TabsTab>
           <TabsTab value="sandbox">{m.tab_sandbox()}</TabsTab>
@@ -233,15 +238,26 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
         </TabsList>
         <TabsPanel value="overview" className="tab-panel">
           {tab === 'overview' && (
-            <ProjectVersions projectId={id} onAll={() => reveal('releases')} />
+            <>
+              <ProjectPlan
+                projectId={id}
+                onPart={(part: PlanPart) => reveal(part)}
+                onAsk={() => window.dispatchEvent(new Event(ADD_EVENT))}
+                status={
+                  <StateDot
+                    state={project.state}
+                    text={
+                      project.productionUrl
+                        ? `${label('state', project.state)} · ${project.productionUrl.replace(/^https?:\/\//u, '')}`
+                        : label('state', project.state)
+                    }
+                  />
+                }
+              />
+              <ProjectVersions projectId={id} onAll={() => reveal('releases')} />
+            </>
           )}
           <SignalsCard projectId={id} />
-          <ProjectPath
-            projectId={id}
-            onOpen={(t) =>
-              reveal(t === 'dev' ? 'sandbox' : t === 'variables' ? 'settings' : 'releases')
-            }
-          />
         </TabsPanel>
         <TabsPanel value="tasks" className="tab-panel">
           {tab === 'tasks' && <TaskViews projectId={id} />}
@@ -313,12 +329,14 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
               <ProjectServices projectId={id} />
               <ErrorsLink projectId={id} />
               <ProjectManifest projectId={id} />
+              <ProjectFiles projectId={id} />
             </>
           )}
         </TabsPanel>
         <TabsPanel value="visits" className="tab-panel">
           {tab === 'visits' && (
             <>
+              <ProjectGoals projectId={id} />
               <ProjectBusiness projectId={id} />
               <ProjectVisits projectId={id} />
             </>

@@ -3,6 +3,7 @@ name: payments
 description: 'Take payments safely. Use when the app charges money (deposit, cart, subscription).'
 metadata:
   family: opinion
+  description-fr: 'Encaisser sans risque. Quand l’app fait payer (acompte, panier, abonnement).'
   author: pono
 ---
 

@@ -3,6 +3,7 @@ name: seo
 description: 'Make public pages findable and quick: titles and descriptions, structure, sharing previews, sitemap, local business data, speed. Use for showcase sites, shops and every public page.'
 metadata:
   family: opinion
+  description-fr: 'Rendre les pages publiques trouvables et rapides : titres et descriptions, structure, aperçus de partage, plan du site, données d’entreprise locale, vitesse. Pour vitrines, boutiques et toute page publique.'
   author: pono
 ---
 

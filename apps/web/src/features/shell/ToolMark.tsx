@@ -27,6 +27,8 @@ const NAMES: Record<string, string> = {
   chatgpt: 'ChatGPT',
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  gemini: 'Gemini',
+  copilot: 'Copilot',
   monday: 'monday.com',
   webflow: 'Webflow',
   canva: 'Canva',
@@ -47,6 +49,12 @@ const ALIASES: Record<string, string> = {
   'monday-com': 'monday',
   mondaycom: 'monday',
   atlassian: 'jira',
+  mistral: 'le-chat',
+  'mistral-ai': 'le-chat',
+  lechat: 'le-chat',
+  'github-copilot': 'copilot',
+  githubcopilot: 'copilot',
+  'google-gemini': 'gemini',
 };
 
 /** « Resend », « resend.com », « Google Analytics » → the id the marks are filed under. */
@@ -66,10 +74,27 @@ export function toolName(name: string): string {
   return NAMES[id] ?? BRANDS[id]?.title ?? name.trim();
 }
 
+/**
+ * A tool declared as a file at Pono (124) brings its name and mark: once the console has read them,
+ * every place that names the tool draws it.
+ */
+export function rememberTool(t: {
+  id: string;
+  name: string;
+  mark: { viewBox: string; d: string; fill: string } | null;
+}): void {
+  if (BRANDS[t.id]) return;
+  BRANDS[t.id] = {
+    title: t.name,
+    hex: t.mark ? t.mark.fill.replace('#', '') : '000000',
+    path: t.mark?.d ?? '',
+  };
+}
+
 /** Whether Pono draws this tool's own mark. */
 export function hasMark(name: string): boolean {
   const id = toolId(name);
-  return !!LOGO_OF[id] || !!BRANDS[id];
+  return !!LOGO_OF[id] || !!BRANDS[id]?.path;
 }
 
 function hueOf(text: string): number {
@@ -95,7 +120,7 @@ export function ToolMark({ name, size = 18 }: Readonly<{ name: string; size?: nu
       </span>
     );
   const brand = BRANDS[id];
-  if (brand)
+  if (brand?.path)
     return (
       <span className="tool-mark" style={{ width: size, height: size }} aria-hidden="true">
         <svg viewBox="0 0 24 24" focusable="false">
@@ -133,3 +158,22 @@ export const KNOWN_TOOLS: string[] = [
     ...['postmark', 'chariow', 'glitchtip', 'monday', 'webflow', 'canva', 'paypal'],
   ]),
 ].filter((id) => !['claude', 'chatgpt', 'claude-code', 'codex', 'umami-self'].includes(id));
+
+/** Which assistant an access is for, from the name it was given: its real mark, never a letter. */
+const ASSISTANTS: readonly [RegExp, string][] = [
+  [/claude[\s-]?code/i, 'claude-code'],
+  [/codex/i, 'codex'],
+  [/chatgpt|openai/i, 'chatgpt'],
+  [/claude/i, 'claude'],
+  [/cursor/i, 'cursor'],
+  [/copilot|vs\s?code/i, 'copilot'],
+  [/gemini/i, 'gemini'],
+  [/le\s?chat|mistral/i, 'le-chat'],
+  [/windsurf/i, 'windsurf'],
+];
+
+/** The assistant an access or a chat is for, from the name it was given (111); null if unknown. */
+export function assistantId(name: string | null | undefined): string | null {
+  if (!name) return null;
+  return ASSISTANTS.find(([re]) => re.test(name))?.[1] ?? (hasMark(name) ? name : null);
+}

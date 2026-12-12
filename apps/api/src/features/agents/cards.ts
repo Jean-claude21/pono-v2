@@ -1,8 +1,9 @@
 import type { DeskView } from '../desk/index.js';
+import { measureOf } from '../measures/catalog.js';
 import type { PlanningView } from '../planning/index.js';
 import type { TaskView } from '../tasks/index.js';
 import type { TodoItem } from '../todo/index.js';
-import { sayItem } from '../todo/index.js';
+import { decisionOf } from '../todo/decision.js';
 
 /**
  * Cards in the chat (086, D-092): one view for the desk, what waits, a task and the plan. Hosts that
@@ -37,97 +38,23 @@ export interface Card {
   open?: { label: string; href: string };
 }
 
-const KIND_TONE: Partial<Record<TodoItem['kind'], Tone>> = {
-  release_not_live: 'failing',
-  rollback_requested: 'failing',
-  production_rolled_back: 'failing',
-  launch_paused: 'failing',
-  minutes_reached: 'failing',
-};
-
-/** A decision in the person's words, for the card (the text keeps the assistant's sentence). */
+/** A decision in the person's words, for the card (127: read from the decision itself). */
 export function phrase(i: TodoItem): string {
-  const p = i.projectName ?? 'Ton compte';
-  const d = i.detail as Record<string, unknown>;
-  const n = String(d.number ?? '');
-  const title = d.title ? ` « ${String(d.title)} »` : '';
-  switch (i.kind) {
-    case 'release_waiting':
-      return `${p} : la mise en ligne n° ${n} attend ta validation`;
-    case 'release_not_live':
-      return `${p} : la dernière mise en ligne n'est pas servie en production`;
-    case 'rollback_requested':
-      return `${p} : un retour arrière est demandé`;
-    case 'production_rolled_back':
-      return `${p} : la production est revenue à la version d'avant`;
-    case 'task_to_decide':
-      return `${p} : la tâche n° ${n}${title} est faite, à toi de décider`;
-    case 'task_handed_back':
-      return `${p} : la tâche n° ${n}${title} t'a été rendue`;
-    case 'task_due_soon':
-      return `${p} : la tâche n° ${n}${title} est pour bientôt et n'est pas finie`;
-    case 'launch_paused':
-      return `${p} : Pono a arrêté les lancements après plusieurs échecs`;
-    case 'key_missing':
-      return `${p} : une clé manque dans les variables du projet`;
-    case 'minutes_warning':
-      return 'Tes minutes de sandbox sont bientôt épuisées';
-    case 'minutes_reached':
-      return 'Tes minutes de sandbox sont épuisées ce mois-ci';
-    case 'agent_stale':
-      return `${String(d.agent ?? 'Ton IA')} utilise une ancienne liste d'outils de Pono`;
-    case 'outside_proposal':
-      return `${p} : un appel à ${String(d.server ?? 'un outil')} attend ton accord`;
-    case 'loop_proposal':
-      return d.action === 'rollback'
-        ? `${p} : la mise en ligne n° ${String(d.release ?? '')} a cassé la production`
-        : `${p} : ${String(d.title ?? '')}`;
-    case 'business_proposal':
-      return `${p} : une proposition de la semaine`;
-    case 'note_proposal':
-      return `${p} : note proposée pour les consignes, « ${String(d.text ?? '')} »`;
-    case 'quota_warning':
-      return `${String(d.provider ?? '')} à ${Math.round(Number(d.ratio ?? 0) * 100)} % du palier gratuit${d.subject ? ` (${String(d.subject)})` : ''}`;
-    default:
-      return sayItem(i);
-  }
+  return (i.decision ?? decisionOf(i)).title.fr;
 }
 
 /** A decision as a card line: its sentence, and the buttons a chat may press for it. */
 function decisionItem(i: TodoItem, base: string, chatRelease = false): CardItem {
-  const d = i.detail as Record<string, unknown>;
-  const actions: CardAction[] =
-    // 087: a waiting release, once the person lets a chat decide it (D-093).
-    i.kind === 'release_waiting' && chatRelease && i.projectId
-      ? [
-          {
-            label: 'Mettre en ligne',
-            tool: 'decide_release',
-            args: { projectId: i.projectId, number: d.number, verdict: 'approve' },
-          },
-          {
-            label: 'Refuser',
-            tool: 'decide_release',
-            args: { projectId: i.projectId, number: d.number, verdict: 'decline' },
-          },
-        ]
-      : i.kind === 'task_to_decide' && i.projectId
-        ? [
-            {
-              label: 'Accepter',
-              tool: 'decide_task',
-              args: { projectId: i.projectId, number: d.number, verdict: 'accept' },
-            },
-            {
-              label: 'Plus tard',
-              tool: 'decide_task',
-              args: { projectId: i.projectId, number: d.number, verdict: 'later' },
-            },
-          ]
-        : [];
+  const d = i.decision ?? decisionOf(i);
+  // 087: a release is decided from a chat only once the person allowed it (D-093).
+  const actions: CardAction[] = d.gestures.flatMap((g) =>
+    g.tool && (!g.chatNeedsLeave || chatRelease)
+      ? [{ label: g.label.fr, tool: g.tool.name, args: g.tool.args }]
+      : [],
+  );
   return {
-    text: phrase(i),
-    tone: KIND_TONE[i.kind] ?? 'warning',
+    text: d.title.fr,
+    tone: d.tone,
     href: `${base}${i.href}`,
     ...(actions.length ? { actions } : {}),
   };
@@ -280,6 +207,126 @@ export function taskCard(task: TaskView, base: string): Card {
   };
 }
 
+const FAMILY: Record<string, string> = {
+  safety: 'Sûreté',
+  opinion: 'Architecture et stack',
+  design: 'Design',
+};
+
+export interface SkillPreview {
+  name: string;
+  family: string;
+  description: string;
+  descriptionFr?: string | undefined;
+  scope?: string | undefined;
+  basedOn?: string | undefined;
+  files?: Record<string, string> | undefined;
+}
+
+/**
+ * A skill in the chat (114): what it is for, its files, the way to open it in Pono. Without a skill,
+ * every skill by family, each one opening its page.
+ */
+export function skillCard(skills: SkillPreview[], base: string, one?: SkillPreview): Card {
+  const open = (name: string) => `${base}/skills/${encodeURIComponent(name)}`;
+  if (one) {
+    const files = ['SKILL.md', ...Object.keys(one.files ?? {}).sort()];
+    return {
+      title: one.name,
+      lead: one.descriptionFr ?? one.description,
+      tone: 'active',
+      sections: [
+        {
+          title: `${FAMILY[one.family] ?? one.family} · ${one.basedOn ? 'ta version' : one.scope === 'private' ? 'privé' : 'Pono'}`,
+          items: files.slice(0, 12).map((f) => ({ text: f, href: open(one.name) })),
+          ...(files.length > 12 ? { empty: '' } : {}),
+        },
+      ],
+      open: { label: 'Ouvrir le skill dans Pono', href: open(one.name) },
+    };
+  }
+  const families = [...new Set(skills.map((s) => s.family))];
+  return {
+    title: 'Skills',
+    lead: `${skills.length} skills que ton IA peut suivre`,
+    sections: families.map((f) => ({
+      title: FAMILY[f] ?? f,
+      items: skills
+        .filter((s) => s.family === f)
+        .map((s) => ({ text: s.name, sub: s.descriptionFr ?? s.description, href: open(s.name) })),
+    })),
+    open: { label: 'Ouvrir les skills dans Pono', href: `${base}/catalog#skills` },
+  };
+}
+
+/**
+ * Skills that would help with a task (118), for the person to decide: Pono's ones turn on in a pull
+ * request with « Ajouter », « Non » drops one from the card; a directory one opens its review page in
+ * Pono, where it is read before it is imported. Nothing is added without a click.
+ */
+export function suggestionCard(input: {
+  task: string;
+  projectId: string | null;
+  pono: SkillPreview[];
+  directory: { id: string; name: string; source: string; skill: string; installs: number }[];
+  directoryAvailable: boolean;
+  declined: string[];
+  base: string;
+}): Card {
+  const again = (name: string): CardAction => ({
+    label: 'Non',
+    tool: 'get_skill',
+    args: {
+      task: input.task,
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+      declined: [...input.declined, name],
+    },
+  });
+  const installs = (n: number) =>
+    n >= 1000 ? `${Math.round(n / 1000)} k installations` : `${n} installations`;
+  return {
+    title: 'Skills proposés',
+    lead: `Pour « ${input.task} ». Rien n'est ajouté sans ton accord.`,
+    tone: 'active',
+    sections: [
+      {
+        title: 'Dans Pono',
+        items: input.pono.map((s) => ({
+          text: s.name,
+          sub: s.descriptionFr ?? s.description,
+          href: `${input.base}/skills/${encodeURIComponent(s.name)}`,
+          ...(input.projectId
+            ? {
+                actions: [
+                  {
+                    label: 'Ajouter',
+                    tool: 'set_skills',
+                    args: { projectId: input.projectId, use: [s.name], off: [] },
+                  },
+                  again(s.name),
+                ],
+              }
+            : {}),
+        })),
+        empty: 'Aucun skill de Pono ne correspond.',
+      },
+      {
+        title: 'Annuaire public (skills.sh)',
+        items: input.directory.map((d) => ({
+          text: d.name,
+          sub: `${d.source} · ${installs(d.installs)} · à lire dans Pono avant de l'importer`,
+          href: `${input.base}/catalog?skill=${encodeURIComponent(d.id)}#skills`,
+          actions: [again(d.id)],
+        })),
+        empty: input.directoryAvailable
+          ? 'Rien de proche dans l’annuaire.'
+          : 'L’annuaire ne répond pas pour l’instant.',
+      },
+    ],
+    open: { label: 'Ouvrir les skills dans Pono', href: `${input.base}/catalog#skills` },
+  };
+}
+
 /** The next seven days of the plan: what is due or starts, the windows, the pauses. */
 export function planningCard(p: PlanningView, base: string): Card {
   const end = new Date(`${p.today}T00:00:00Z`);
@@ -404,3 +451,398 @@ send("ui/initialize",{appInfo:{name:"pono",version:"1"},appCapabilities:{},proto
 if(window.openai&&window.openai.toolOutput)render(window.openai.toolOutput);
 window.addEventListener("openai:set_globals",function(){if(window.openai)render(window.openai.toolOutput)});
 </script></body></html>`;
+
+const OP_FR: Record<string, string> = {
+  eq: 'vaut',
+  lt: 'passe sous',
+  lte: 'est au plus',
+  gt: 'dépasse',
+  gte: 'atteint',
+};
+
+type LoopCondition =
+  | { kind: 'value'; measure?: string | undefined; op: string; value: number }
+  | {
+      kind: 'change';
+      measure?: string | undefined;
+      direction: 'down' | 'up';
+      percent: number;
+      compare: number;
+    }
+  | { kind: 'event'; signal: string; count: number }
+  | { kind: 'all'; of: LoopCondition[] };
+
+const measureFr = (id: string) => `« ${measureOf(id)?.name.fr ?? id} »`;
+const days = (n: number) => `${n} jour${n > 1 ? 's' : ''}`;
+
+/** A condition in words (123): the same sentence for every loop, from its path alone. */
+export function conditionFr(
+  c: LoopCondition,
+  own: string,
+  windowDays: number,
+  windowed: boolean,
+): string {
+  if (c.kind === 'all')
+    return c.of.map((x) => conditionFr(x, own, windowDays, windowed)).join(' et ');
+  if (c.kind === 'event')
+    return `${measureFr(own)} arrive${c.count > 1 ? ` ${c.count} fois ou plus` : ''}`;
+  const m = measureFr(c.measure ?? own);
+  const over = windowed ? ` sur ${days(windowDays)}` : '';
+  if (c.kind === 'value') return `${m} ${OP_FR[c.op] ?? c.op} ${c.value}${over}`;
+  const against =
+    c.compare === 1 ? 'la période d’avant' : `la moyenne des ${c.compare} périodes d’avant`;
+  return `${m}${over} ${c.direction === 'down' ? 'baisse' : 'monte'} de ${c.percent} % ou plus par rapport à ${against}`;
+}
+
+/** A loop's name, sentence and test in French: Pono's from its file, the person's from its path. */
+function loopFr(l: LoopCardInput): { name: string; when: string; test: string } {
+  const n = l.threshold ? String(l.threshold.value) : '';
+  const when = l.says
+    ? l.says.fr.replace('{n}', n)
+    : conditionFr(l.path.condition, l.path.measure, l.path.windowDays, l.path.windowed);
+  return { name: l.name.fr, when, test: l.test?.fr ?? `${when} ?` };
+}
+
+const LEVEL_FR: Record<string, string> = {
+  observe: 'Observer',
+  propose: 'Proposer',
+  act_window: 'Agir dans un créneau',
+  act_alone: 'Agir seul',
+};
+const RHYTHM_FR: Record<string, string> = {
+  hourly: 'lu chaque heure',
+  daily: 'lu chaque jour',
+  webhook: 'dès que la source le dit',
+  weekly: 'lu le lundi matin',
+};
+
+export interface LoopCardInput {
+  id: string;
+  name: { fr: string; en: string };
+  says: { fr: string; en: string } | null;
+  test: { fr: string; en: string } | null;
+  path: {
+    measure: string;
+    windowed: boolean;
+    windowDays: number;
+    condition: LoopCondition;
+    projects: string[] | null;
+  };
+  threshold?: { value: number } | null;
+  source?: string;
+  trigger: string;
+  action: string;
+  /** 125: the tool it calls. */
+  call?: { server: string; tool: string } | null;
+  level: string;
+  providers: string[];
+  history: { at: string; project: string | null; title: string; resolved: boolean }[];
+  month: { fired: number; projects: number };
+}
+
+/** Whether a loop reads something now: a linked tool, or Pono's own records (121). */
+const watches = (l: LoopCardInput) => l.providers.length > 0 || l.source === 'pono';
+
+/** The loop's « then », by level: what Pono does when it fires. */
+function loopThen(l: LoopCardInput): string {
+  const rollback = l.action === 'rollback';
+  if (l.action === 'call' && l.call) {
+    const what = `« ${l.call.tool} » sur ${l.call.server}`;
+    if (l.level === 'propose') return `propose d’appeler ${what}, dans À décider`;
+    if (l.level === 'act_window')
+      return `appelle ${what} ; le droit de ce serveur décide (proposer attend ton accord)`;
+  }
+  switch (l.level) {
+    case 'propose':
+      return rollback
+        ? 'propose de revenir à la version précédente, dans À décider'
+        : 'propose d’en faire une tâche, dans À décider';
+    case 'act_window':
+      return rollback
+        ? 'revient à la version précédente si un créneau est ouvert'
+        : 'en fait une tâche, faite au prochain créneau';
+    case 'act_alone':
+      return 'revient seul à la version précédente, une fois, et te le dit';
+    default:
+      return 'le note : tu le vois dans les signaux et tes chats';
+  }
+}
+
+const SOURCE_FR: Record<string, string> = {
+  hosting: 'ton hébergeur',
+  code_host: 'ton hébergeur de code',
+  analytics: 'ton outil de statistiques',
+  errors: 'ton outil de suivi des erreurs',
+  sales: 'ton outil de paiement',
+  pono: 'Pono',
+};
+
+/**
+ * A loop drawn from the person's words, checked by Pono (122): yes with its sentence and the link to
+ * validate it in Pono; a tool to connect first; or no, with the closest measures Pono can read.
+ */
+export function pathProposalCard(
+  f:
+    | {
+        verdict: 'yes' | 'missing_tool';
+        measure: { id: string; source: string; providers: string[] };
+        link: string;
+        connect?: string | undefined;
+      }
+    | { verdict: 'no'; reason: string; closest: { id: string; name: { fr: string } }[] },
+  input: {
+    name: string;
+    measure: string;
+    condition: LoopCondition;
+    windowDays: number;
+    rhythm: string;
+    projects?: string[] | null | undefined;
+    level?: string | undefined;
+    action?: string | undefined;
+    call?: { server: string; tool: string } | undefined;
+  } | null,
+  projects: number,
+): Card {
+  // 125: the tool to call is missing, or its server lets Pono only read.
+  const CALL_NO: Record<string, string> = {
+    call_server: 'Ce serveur MCP n’est pas relié à Pono : ajoute-le dans Outils, puis redemande.',
+    call_tool: 'Ce serveur n’a pas cet outil : choisis un outil qu’il propose.',
+    call_refused:
+      'Ce serveur ne laisse que lire : cet outil change quelque chose. Donne-lui le droit de proposer ou d’agir dans Outils.',
+  };
+  if (f.verdict === 'no' && CALL_NO[f.reason])
+    return {
+      title: 'Pono ne peut pas appeler cet outil',
+      lead: CALL_NO[f.reason]!,
+      tone: 'idle',
+      sections: [],
+    };
+  if (f.verdict === 'no')
+    return {
+      title: 'Pono ne sait pas lire ça',
+      lead:
+        f.reason === 'invalid'
+          ? 'La boucle est incomplète : il faut une mesure, une condition et une valeur.'
+          : 'Aucune mesure de Pono ne correspond. Voici les plus proches qu’il sait lire.',
+      tone: 'idle',
+      sections: [
+        {
+          title: 'Mesures lisibles',
+          items: f.closest.slice(0, 6).map((m) => ({ text: m.name.fr, sub: m.id })),
+          empty: 'Relie un outil pour que Pono lise ses chiffres.',
+        },
+      ],
+    };
+  const one: LoopCardInput = {
+    id: 'new',
+    name: { fr: input!.name, en: input!.name },
+    says: null,
+    test: null,
+    source: f.measure.source,
+    path: {
+      measure: input!.measure,
+      windowed: measureOf(input!.measure)?.windowed ?? true,
+      windowDays: input!.windowDays,
+      condition: input!.condition,
+      projects: input!.projects ?? null,
+    },
+    trigger: input!.rhythm,
+    action: input!.action ?? 'task',
+    call: input!.call ?? null,
+    level: input!.level ?? 'propose',
+    providers: f.measure.providers,
+    history: [],
+    month: { fired: 0, projects: 0 },
+  };
+  const fr = loopFr(one);
+  const scope = one.path.projects
+    ? `${one.path.projects.length} projet${one.path.projects.length > 1 ? 's' : ''}`
+    : `tous les projets (${projects})`;
+  const lines: CardItem[] = [
+    { text: `Quand ${fr.when}`, sub: RHYTHM_FR[one.trigger] ?? one.trigger },
+    { text: `Alors Pono ${loopThen(one)}` },
+    { text: `Jusqu’où : ${LEVEL_FR[one.level] ?? one.level}` },
+    { text: `Sur : ${scope}` },
+  ];
+  if (f.verdict === 'missing_tool')
+    return {
+      title: `Boucle possible : ${fr.name}`,
+      lead: `Pono saura la lire dès que ${SOURCE_FR[f.measure.source] ?? f.measure.source} sera relié. Relie-le, puis valide la boucle dans Pono.`,
+      tone: 'warning',
+      sections: [
+        { title: 'La boucle', items: lines },
+        {
+          title: 'Avant',
+          items: [
+            {
+              text: 'Relier l’outil',
+              sub: 'MCP officiel d’abord, sinon une clé',
+              href: f.connect ?? '/connections',
+              tone: 'warning',
+            },
+          ],
+        },
+      ],
+      open: { label: 'Vérifier et valider dans Pono', href: f.link },
+    };
+  return {
+    title: `Boucle proposée : ${fr.name}`,
+    lead: 'Pono sait la lire. Rien n’est enregistré : vérifie-la dans Pono, corrige un mot si besoin, puis valide.',
+    tone: 'active',
+    sections: [{ title: 'La boucle', items: lines }],
+    open: { label: 'Vérifier et valider dans Pono', href: f.link },
+  };
+}
+
+/**
+ * The loops as cards (119): without an id, every loop as its sentence; with one, its sentence, its
+ * circuit with the last run lit, and its last 30 days. Changing a level stays in the console.
+ */
+export function loopsCard(
+  loops: LoopCardInput[],
+  projects: number,
+  base: string,
+  id?: string,
+  templates: { id: string; name: { fr: string }; description: { fr: string } }[] = [],
+): Card {
+  const sentence = (l: LoopCardInput) => {
+    const fr = loopFr(l);
+    const from = l.providers.length
+      ? l.providers.join(', ')
+      : watches(l)
+        ? 'Pono'
+        : 'sa source (pas reliée)';
+    const scope = l.path.projects
+      ? `${l.path.projects.length} projet${l.path.projects.length > 1 ? 's' : ''}`
+      : `tous les projets (${projects})`;
+    return `Quand ${from} dit que ${fr.when}, alors Pono ${loopThen(l)}. Jusqu’où : ${LEVEL_FR[l.level] ?? l.level}. Sur : ${scope}.`;
+  };
+  const one = id ? loops.find((l) => l.id === id) : undefined;
+  if (!one)
+    return {
+      title: 'Boucles',
+      lead: `${loops.length} boucles · ${loops.filter(watches).length} surveillent · ${loops.filter((l) => !watches(l)).length} attendent leur source.`,
+      tone: 'active',
+      sections: [
+        {
+          title: 'Ce que Pono surveille',
+          items: loops.map((l) => ({
+            text: loopFr(l).name,
+            sub: sentence(l),
+            tone: watches(l) ? ('healthy' as const) : ('idle' as const),
+            href: `${base}/loops?loop=${l.id}`,
+          })),
+        },
+        // 120: a template proposed in the chat opens in Pono, where the person applies it.
+        ...(templates.length
+          ? [
+              {
+                title: 'Modèles à appliquer dans Pono',
+                items: templates.map((t) => ({
+                  text: t.name.fr,
+                  sub: t.description.fr,
+                  href: `${base}/loops?template=${t.id}#loop-templates-title`,
+                })),
+              },
+            ]
+          : []),
+      ],
+      open: { label: 'Ouvrir la carte des boucles', href: `${base}/loops` },
+    };
+  const fr = loopFr(one);
+  const last = one.history[0];
+  const lit = (on: boolean): Tone => (on ? 'active' : 'idle');
+  return {
+    title: `Boucle : ${fr.name}`,
+    lead: sentence(one),
+    tone: watches(one) ? 'healthy' : 'idle',
+    sections: [
+      {
+        title: last
+          ? `Le circuit · dernier passage le ${last.at.slice(0, 10)}`
+          : 'Le circuit · jamais déclenchée',
+        items: [
+          {
+            text: `Source : ${one.providers.join(', ') || (watches(one) ? 'Pono' : 'pas reliée')}`,
+            sub: RHYTHM_FR[one.trigger] ?? one.trigger,
+            tone: watches(one) ? 'healthy' : 'idle',
+          },
+          {
+            text: `Test : ${fr.test}`,
+            sub: last ? 'non, la dernière fois' : 'oui jusqu’ici',
+            tone: lit(!!last),
+          },
+          {
+            text:
+              one.action === 'rollback'
+                ? 'Action : retour arrière'
+                : one.action === 'call' && one.call
+                  ? `Action : appeler « ${one.call.tool} » (${one.call.server})`
+                  : 'Action : une tâche',
+            sub: loopThen(one),
+            tone: lit(!!last && one.level !== 'observe'),
+          },
+          {
+            text: 'Toi',
+            sub: one.level === 'propose' ? 'tu décides dans À décider' : 'tu le vois au journal',
+            tone: lit(!!last && one.level === 'propose'),
+          },
+          {
+            text: 'Effet mesuré',
+            sub: last ? (last.resolved ? 'réglé' : 'pas encore réglé') : 'rien à mesurer',
+            tone: last ? (last.resolved ? 'healthy' : 'warning') : 'idle',
+          },
+        ],
+      },
+      {
+        title: 'Les 30 derniers jours',
+        items: [
+          {
+            text: one.month.fired
+              ? `Déclenchée ${one.month.fired} fois sur ${one.month.projects} projet(s)`
+              : 'Jamais déclenchée',
+          },
+          ...one.history.slice(0, 5).map((h) => ({
+            text: h.title,
+            sub: `${h.project ?? 'compte'} · ${h.at.slice(0, 10)} · ${h.resolved ? 'réglé' : 'ouvert'}`,
+            tone: h.resolved ? ('healthy' as const) : ('warning' as const),
+          })),
+        ],
+      },
+    ],
+    open: { label: 'Régler cette boucle dans Pono', href: `${base}/loops?loop=${one.id}` },
+  };
+}
+
+/** What came back from the person's services, as a card (119: the same tool shows the loops). */
+export function signalsCard(
+  signals: {
+    title: string;
+    level: string;
+    occurrences: number;
+    lastSeen: string;
+    resolved: boolean;
+  }[],
+  open: boolean,
+  base: string,
+): Card {
+  return {
+    title: open ? 'Signaux ouverts' : 'Signaux',
+    lead: signals.length
+      ? `${signals.length} retour(s) de tes services.`
+      : 'Rien n’est revenu de tes services.',
+    tone: signals.some((s) => !s.resolved && s.level === 'bad') ? 'failing' : 'healthy',
+    sections: [
+      {
+        title: 'Les plus récents',
+        items: signals.slice(0, 12).map((s) => ({
+          text: s.title,
+          sub: `${s.occurrences > 1 ? `${s.occurrences} fois · ` : ''}vu le ${s.lastSeen.slice(0, 10)}${s.resolved ? ' · réglé' : ''}`,
+          tone: s.resolved ? ('healthy' as const) : s.level === 'bad' ? 'failing' : 'warning',
+        })),
+        empty: 'Aucun signal.',
+      },
+    ],
+    open: { label: 'Voir ce que Pono surveille', href: `${base}/loops` },
+  };
+}

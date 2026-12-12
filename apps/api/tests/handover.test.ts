@@ -139,9 +139,23 @@ describe('the path, live (036)', () => {
       name: 'show_project',
       arguments: { projectId: p.id },
     })) as unknown as {
-      structuredContent: { steps: unknown[] };
+      structuredContent: {
+        steps: unknown[];
+        codingAgents: unknown[];
+        tools: unknown[];
+        loops: { count: number; levels: Record<string, number>; open: number };
+      };
     };
     expect(r.structuredContent.steps).toHaveLength(6);
+    // 110: the plan beside the path — the coding agent, the project's tools, its loops.
+    expect(r.structuredContent.codingAgents).toEqual([]);
+    expect(Array.isArray(r.structuredContent.tools)).toBe(true);
+    // 124: 13 loops of Pono's, the two quality loops observing too.
+    expect(r.structuredContent.loops).toMatchObject({ count: 13, open: 0 });
+    expect(r.structuredContent.loops.levels.observe).toBe(9);
+    const html = (view.contents[0] as { text: string }).text;
+    expect(html).toContain('Prochaine étape');
+    expect(html).not.toMatch(/<circle|rx="/u);
   });
 });
 

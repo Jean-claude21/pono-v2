@@ -1,0 +1,18 @@
+name:
+  fr: 'Observer seulement'
+  en: 'Observe only'
+description:
+  fr: 'Pono note tout et ne propose rien ; tu lis les signaux et le résumé quand tu veux.'
+  en: 'Pono notes everything and proposes nothing; you read the signals and the summary when you want.'
+loops:
+  site_down: observe
+  deploy_failed: observe
+  dependency: observe
+  visits_drop: observe
+  error: observe
+  ci_failed: observe
+  post_release: observe
+  no_sales: observe
+  sales_drop: observe
+  sales_up: observe
+  visits_week: observe

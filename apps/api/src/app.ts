@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { adminRoutes } from './features/admin/index.js';
+import { measureRoutes } from './features/measures/index.js';
 import { analyticsRoutes, type SiteAnalytics } from './features/analytics/index.js';
 import { billingWebhook, planRoutes, type BillingProvider } from './features/billing/index.js';
 import type { LicenceProvider } from './features/billing/licences.js';
@@ -45,6 +46,7 @@ import { gatewayRoutes } from './features/gateway/index.js';
 import { keyRoutes, type KeyMinter } from './features/keys/index.js';
 import { taskSourceRoutes } from './features/tasks/source.js';
 import { loopRoutes } from './features/loops/index.js';
+import { goalRoutes } from './features/goals/index.js';
 import { businessRoutes, type SalesReader } from './features/business/index.js';
 import { incidentRoutes } from './features/incidents/index.js';
 import { policyRoutes } from './features/policy/index.js';
@@ -96,6 +98,10 @@ export interface AppDeps {
   /** Services that make one key per project (079). */
   keyMinters?: KeyMinter[];
   outsideFetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
+  /** How Pono calls the tools declared as files (124). */
+  toolFetch?: typeof fetch;
+  /** 118: the public skills directory (a fake one in tests). */
+  directoryFetch?: (url: string, init?: RequestInit) => Promise<Response>;
   /** 093: reads the pictures a hosting takes of sites; the global fetch by default. */
   fetchPicture?: typeof fetch;
   /** Requests per minute and per caller; tests raise them. */
@@ -160,7 +166,9 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', gatewayRoutes(deps));
   v1.route('/', keyRoutes(deps));
   v1.route('/', taskSourceRoutes(deps));
+  v1.route('/', measureRoutes(deps));
   v1.route('/', loopRoutes(deps));
+  v1.route('/', goalRoutes(deps));
   v1.route('/', businessRoutes(deps));
   v1.route('/', incidentRoutes(deps));
   v1.route('/', policyRoutes(deps));

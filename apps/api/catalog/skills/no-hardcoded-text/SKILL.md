@@ -3,6 +3,7 @@ name: no-hardcoded-text
 description: 'Keep every visible text in the message catalog, never in a component, with each language side by side. Use whenever you add or change text a person sees.'
 metadata:
   family: opinion
+  description-fr: 'Garder chaque texte visible dans le catalogue de messages, jamais dans un composant, chaque langue côte à côte. Dès qu’on ajoute ou change un texte vu par une personne.'
   author: pono
 ---
 

@@ -1,0 +1,13 @@
+order: 3
+name: { fr: 'Dépendance à jour', en: 'Dependency update' }
+says:
+  {
+    fr: 'une faille grave ou critique touche une dépendance',
+    en: 'a high or critical flaw hits a dependency',
+  }
+test: { fr: 'Une faille grave ?', en: 'A serious flaw?' }
+measure: dependencies.flaws
+when: { kind: event, signal: dependency, count: 1 }
+rhythm: daily
+action: task
+criteria: ['The vulnerable package is updated or removed', 'The checks are green']

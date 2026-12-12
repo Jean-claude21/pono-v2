@@ -3,6 +3,7 @@ import { Card, Icon, StateDot } from '@/features/shell/ui';
 import { api, useApi, type ConnectionView } from '@/lib/api';
 import { ago } from '@/lib/labels';
 import { nameOf } from '@/lib/providers';
+import { saidOr } from '@/lib/todo';
 import * as m from '@/paraglide/messages.js';
 
 /**
@@ -210,6 +211,8 @@ interface SignalView {
 
 /** A signal in the person's language: Pono's own kinds are translated, an error keeps its message. */
 function titleOf(s: SignalView): string {
+  // A loop's engine says what it raised in both languages (123).
+  if (s.detail.said) return `${String(s.detail.project ?? '')}: ${saidOr(s.detail.said, s.title)}`;
   if (s.kind === 'visits_drop' && typeof s.detail.drop === 'number')
     return m.signal_visits_drop({
       project: String(s.detail.project ?? ''),

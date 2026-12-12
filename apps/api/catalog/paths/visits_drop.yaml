@@ -1,0 +1,21 @@
+# Yesterday's visitors against the average of the 7 days before; under 20 a day it is noise.
+order: 4
+name: { fr: 'Visites en baisse', en: 'Visits dropping' }
+says:
+  {
+    fr: "les visiteurs d'hier baissent de {n} % ou plus",
+    en: "yesterday's visitors drop {n} % or more",
+  }
+test: { fr: 'Baisse au-delà du seuil ?', en: 'Drop past the threshold?' }
+measure: visitors.count
+window: 1
+when: { kind: change, direction: down, percent: 40, compare: 7, min: 20 }
+adjust: { unit: percent, min: 10, max: 95 }
+rhythm: daily
+at: { hour: 6 }
+signal: visits_drop
+# Only where the person let the analytics tool signal (052).
+opt_in: true
+title: { fr: 'visiteurs en baisse de {change} % hier', en: 'visitors down {change} % yesterday' }
+action: task
+criteria: ['The cause of the drop is found and written in the task']

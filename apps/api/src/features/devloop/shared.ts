@@ -5,6 +5,8 @@ import { record } from '../journal/index.js';
 import {
   CLAUDE_TOKEN,
   CODING_AGENTS,
+  KEY_AGENTS,
+  type KeyAgent,
   codexSignIn,
   installCodexCommand,
   markCodexCommand,
@@ -27,11 +29,21 @@ export interface SharedAccount {
   agent: CodingAgent;
   method: string | null;
   since: string;
+  /** The agent that gets the tasks of every project without an exception (111). */
+  isDefault: boolean;
+}
+
+/** A project whose tasks go to another agent than the default (111). */
+export interface AgentException {
+  projectId: string;
+  name: string;
+  agent: CodingAgent;
 }
 
 interface Row {
   agent: CodingAgent;
   method: string | null;
+  is_default: boolean;
   sealed_credential: string;
   refreshed_at: Date | null;
   created_at: Date;
@@ -44,7 +56,7 @@ const rows = (deps: DevLoopDeps, organizationId: string) =>
     async (client) =>
       (
         await client.query<Row>(
-          'SELECT agent, method, sealed_credential, refreshed_at, created_at FROM agent_accounts',
+          'SELECT agent, method, is_default, sealed_credential, refreshed_at, created_at FROM agent_accounts',
         )
       ).rows,
   );
@@ -61,7 +73,12 @@ const consoleOnly = (actor: Actor) => {
 /** What is connected for every project: never the sign-in itself. */
 export async function sharedAccounts(deps: DevLoopDeps, actor: Actor): Promise<SharedAccount[]> {
   return (await rows(deps, actor.organizationId))
-    .map((r) => ({ agent: r.agent, method: r.method, since: r.created_at.toISOString() }))
+    .map((r) => ({
+      agent: r.agent,
+      method: r.method,
+      since: r.created_at.toISOString(),
+      isDefault: r.is_default,
+    }))
     .sort((a, b) => CODING_AGENTS.indexOf(a.agent) - CODING_AGENTS.indexOf(b.agent));
 }
 
@@ -127,6 +144,37 @@ export async function pasteClaudeToken(
   return sharedAccounts(deps, actor);
 }
 
+/** 112: how each pasted key reads for the person (« clé API », « jeton GitHub »). */
+const KEY_METHOD: Record<Exclude<KeyAgent, 'claude-code'>, string> = {
+  'gemini-cli': 'Gemini API',
+  'copilot-cli': 'GitHub',
+};
+
+/**
+ * A key pasted once for Gemini CLI (a Gemini API key) or Copilot CLI (a fine-grained GitHub token
+ * with the « Copilot Requests » permission), 112. Kept sealed; put in the agent's environment only
+ * for the work, like Claude Code's token.
+ */
+export async function pasteAgentKey(
+  deps: DevLoopDeps,
+  actor: Actor,
+  agent: Exclude<KeyAgent, 'claude-code'>,
+  key: string,
+): Promise<SharedAccount[]> {
+  consoleOnly(actor);
+  const pasted = key.trim();
+  if (!KEY_AGENTS[agent].shape.test(pasted))
+    throw new AppError(
+      'agent.bad_key',
+      400,
+      agent === 'gemini-cli'
+        ? 'Paste the whole Gemini API key: it starts with AIza.'
+        : 'Paste a fine-grained GitHub token (github_pat_…) with the Copilot Requests permission.',
+    );
+  await keepShared(deps, actor, { agent, credential: pasted, method: KEY_METHOD[agent] });
+  return sharedAccounts(deps, actor);
+}
+
 /**
  * Forgets a sign-in: no sandbox gets it any more, and the sandboxes awake now lose Pono's copy of
  * Codex's file at once; a sleeping one loses it the next time Pono uses it.
@@ -185,6 +233,15 @@ export async function readyAgents(
     env.CLAUDE_CODE_OAUTH_TOKEN = token;
     accounts['claude-code'] = { connected: true, method: claude.method, shared: true };
   }
+  // 112: the keys pasted for Gemini CLI and Copilot CLI, in their own variables.
+  for (const agent of ['gemini-cli', 'copilot-cli'] as const) {
+    const row = kept.find((r) => r.agent === agent);
+    const key = row ? deps.sealer.open(row.sealed_credential) : null;
+    if (row && key) {
+      env[KEY_AGENTS[agent].env] = key;
+      accounts[agent] = { connected: true, method: row.method, shared: true };
+    }
+  }
   const codex = kept.find((r) => r.agent === 'codex');
   const file = codex ? deps.sealer.open(codex.sealed_credential) : null;
   const run = (command: string) =>
@@ -237,4 +294,99 @@ export async function shareCodexFrom(
   });
   await deps.serverHost.run(server.externalId, markCodexCommand(), { timeoutMs: 30_000 });
   return true;
+}
+
+/**
+ * The agent a task goes to (111): the project's exception, else the default, else the first one
+ * connected. A choice whose agent is not connected any more is passed over, never blocking.
+ */
+export function chooseAgent(
+  connected: (agent: CodingAgent) => boolean,
+  choice: { exception: CodingAgent | null; default: CodingAgent | null },
+): CodingAgent | undefined {
+  for (const agent of [choice.exception, choice.default])
+    if (agent && connected(agent)) return agent;
+  return CODING_AGENTS.find(connected);
+}
+
+/** The project's exception and the default, as kept (111). */
+export async function agentChoice(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ exception: CodingAgent | null; default: CodingAgent | null }> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const p = await client.query<{ coding_agent: CodingAgent | null }>(
+      'SELECT coding_agent FROM projects WHERE id = $1',
+      [projectId],
+    );
+    const d = await client.query<{ agent: CodingAgent }>(
+      'SELECT agent FROM agent_accounts WHERE is_default',
+    );
+    return { exception: p.rows[0]?.coding_agent ?? null, default: d.rows[0]?.agent ?? null };
+  });
+}
+
+/** Makes a connected agent the default for every project (111). */
+export async function setDefaultAgent(
+  deps: DevLoopDeps,
+  actor: Actor,
+  agent: CodingAgent,
+): Promise<SharedAccount[]> {
+  consoleOnly(actor);
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rowCount } = await client.query('SELECT 1 FROM agent_accounts WHERE agent = $1', [
+      agent,
+    ]);
+    if (!rowCount)
+      throw new AppError('agent.not_connected', 409, 'Connect this agent before choosing it.');
+    await client.query('UPDATE agent_accounts SET is_default = false WHERE is_default');
+    await client.query('UPDATE agent_accounts SET is_default = true WHERE agent = $1', [agent]);
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId: null,
+      action: 'agent.default_changed',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { agent },
+    });
+  });
+  return sharedAccounts(deps, actor);
+}
+
+/** The projects that name their own agent (111). */
+export async function agentExceptions(deps: DevLoopDeps, actor: Actor): Promise<AgentException[]> {
+  return withOrganization(deps.pool, actor.organizationId, async (client) =>
+    (
+      await client.query<{ id: string; name: string; coding_agent: CodingAgent }>(
+        'SELECT id, name, coding_agent FROM projects WHERE coding_agent IS NOT NULL ORDER BY name',
+      )
+    ).rows.map((r) => ({ projectId: r.id, name: r.name, agent: r.coding_agent })),
+  );
+}
+
+/** Names the project's own agent, or gives it back to the default with null (111). */
+export async function setProjectAgent(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+  agent: CodingAgent | null,
+): Promise<AgentException[]> {
+  consoleOnly(actor);
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rowCount } = await client.query('UPDATE projects SET coding_agent = $2 WHERE id = $1', [
+      projectId,
+      agent,
+    ]);
+    if (!rowCount) throw new AppError('project.not_found', 404, 'No such project.');
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'agent.exception_changed',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { agent },
+    });
+  });
+  return agentExceptions(deps, actor);
 }

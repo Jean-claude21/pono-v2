@@ -7,6 +7,7 @@ import { ago, label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 import { ProjectMark, Segments } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
+import { say, type Words } from '@/features/loops/words';
 
 export const Route = createFileRoute('/journal')({
   component: () => (
@@ -32,24 +33,15 @@ interface Line {
 
 const PAGE = 50;
 
-const LOOP_NAME: Record<string, () => string> = {
-  site_down: m.loop_name_site_down,
-  deploy_failed: m.loop_name_deploy_failed,
-  dependency: m.loop_name_dependency,
-  visits_drop: m.loop_name_visits_drop,
-  error: m.loop_name_error,
-  ci_failed: m.loop_name_ci_failed,
-  post_release: m.loop_name_post_release,
-};
-
 /** Where a line comes from, in words (088): the chat's own name, the agent, the loop, Pono. */
-function originText(l: Line): string {
+function originText(l: Line, loops: Map<string, Words>): string {
   if (l.from === 'chat')
     return m.journal_by_chat({ name: l.origin?.slice(5) || label('channel', l.channel) });
   if (l.from === 'agent') return m.journal_by_agent();
   if (l.from === 'loop') {
     const id = l.origin?.slice(5) ?? '';
-    return m.journal_by_loop({ name: LOOP_NAME[id]?.() ?? id });
+    const name = loops.get(id);
+    return m.journal_by_loop({ name: name ? say(name) : id });
   }
   return l.from === 'console' ? m.journal_by_console() : m.journal_by_pono();
 }
@@ -57,6 +49,10 @@ function originText(l: Line): string {
 /** Journal (065, 088): every gesture, newest first, with where it came from; filters and pages. */
 function Journal() {
   const projects = useApi<{ projects: { id: string; name: string }[] }>('/v1/projects');
+  const loopList = useApi<{ loops: { id: string; name: Words }[] }>('/v1/loops');
+  const loops = new Map(
+    (loopList.result?.ok ? loopList.result.data.loops : []).map((l) => [l.id, l.name]),
+  );
   const [from, setFrom] = useState<Filter>('gestures');
   const [project, setProject] = useState('');
   const [lines, setLines] = useState<Line[] | null>(null);
@@ -125,7 +121,7 @@ function Journal() {
             <li key={j.id}>
               <span className="figures">{ago(j.createdAt)}</span>
               <span>
-                {label('action', j.action)} <span className="mute">· {originText(j)}</span>
+                {label('action', j.action)} <span className="mute">· {originText(j, loops)}</span>
               </span>
               {j.project && j.projectId && (
                 <a className="journal-project" href={`/projects/${j.projectId}`}>

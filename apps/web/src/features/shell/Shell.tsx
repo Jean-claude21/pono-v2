@@ -2,8 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api, useApi, type Me, type ProjectView } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
-import { ProjectMark, StateDot, type Tone } from '@/ui/kit';
-import { projectHue } from '@/ui/hue';
 import {
   Dialog,
   DialogBackdrop,
@@ -18,6 +16,7 @@ import {
 import { Home } from '@/features/home/Home';
 import { LocaleSwitch } from './LocaleSwitch';
 import { Palette, type Destination, type PaletteAction } from './Palette';
+import { currentProjectId, ProjectSwitch } from './ProjectSwitch';
 import { QuickAdd } from './QuickAdd';
 import { useShortcuts } from './shortcuts';
 import { SignIn } from './SignIn';
@@ -37,6 +36,8 @@ export type Section =
   | 'new'
   | 'assistants'
   | 'connections'
+  | 'skills'
+  | 'loops'
   | 'account'
   | 'admin';
 
@@ -49,6 +50,17 @@ interface Item {
   count?: number | undefined;
 }
 
+/** The project's own entries (110): each opens a part of the project page, by its address. */
+const PROJECT_PARTS: { tab: string; icon: IconName; label: () => string }[] = [
+  { tab: 'overview', icon: 'grid', label: () => m.nav_plan() },
+  { tab: 'tasks', icon: 'list', label: () => m.tab_tasks() },
+  { tab: 'releases', icon: 'rocket', label: () => m.tab_releases() },
+  { tab: 'visits', icon: 'chart', label: () => m.fold_visits() },
+  { tab: 'sandbox', icon: 'server', label: () => m.tab_sandbox() },
+  { tab: 'settings', icon: 'settings', label: () => m.tab_settings() },
+  { tab: 'journal', icon: 'book', label: () => m.project_journal() },
+];
+
 interface Slots {
   active: number;
   limit: number;
@@ -56,7 +68,6 @@ interface Slots {
 
 type Theme = 'light' | 'dark' | 'system';
 const THEME_KEY = 'pono-theme';
-const PROJECTS_SHOWN = 8;
 
 function readStored(key: string): string | null {
   try {
@@ -213,10 +224,20 @@ function Frame({
   const [adding, setAdding] = useState(false);
   const [help, setHelp] = useState(false);
   const [path, setPath] = useState('');
+  const [hash, setHash] = useState('');
 
   useEffect(() => {
     setCollapsed(readStored('pono-rail') === 'collapsed');
     setPath(window.location.pathname);
+    // 110: the rail's « Ce projet » follows the part open on the project page.
+    const follow = () => setHash(window.location.hash.slice(1));
+    follow();
+    window.addEventListener('hashchange', follow);
+    window.addEventListener('pono:part', follow);
+    return () => {
+      window.removeEventListener('hashchange', follow);
+      window.removeEventListener('pono:part', follow);
+    };
   }, []);
   // 098: a page's own « Ask for a change » opens the same quick add as « C ».
   useEffect(() => {
@@ -289,10 +310,15 @@ function Frame({
     },
     { label: m.nav_journal(), href: '/journal', section: 'journal', icon: 'book', keys: 'g j' },
   ];
-  const lower: Item[] = [
+  // 110: the account's own pages follow the four entries, under « Tout le compte ».
+  const account: Item[] = [
     // 095: connecting an assistant is the first gesture; it has its own entry, apart from tools.
     { label: m.nav_assistants(), href: '/agents', section: 'assistants', icon: 'bot' },
     { label: m.nav_tools(), href: '/connections', section: 'connections', icon: 'plug' },
+    { label: m.nav_skills(), href: '/catalog', section: 'skills', icon: 'file' },
+    { label: m.nav_loops(), href: '/loops', section: 'loops', icon: 'gauge' },
+  ];
+  const lower: Item[] = [
     { label: m.nav_settings(), href: '/settings', section: 'account', icon: 'settings' },
     ...(isAdmin
       ? [
@@ -307,6 +333,7 @@ function Frame({
   ];
   const all = [
     ...main,
+    ...account,
     ...lower,
     { label: m.new_title(), href: '/new', section: 'new' as const, icon: 'plus' as const },
   ];
@@ -330,6 +357,9 @@ function Frame({
     { id: 'help', label: m.help_title(), icon: 'help', shortcut: '?', run: () => setHelp(true) },
   ];
   const currentProject = inProject ? path.split('/')[2] : undefined;
+  const railProjectId = path ? currentProjectId(path, recent) : null;
+  const railProject = recent.find((p) => p.id === railProjectId) ?? null;
+  const part = inProject ? hash || 'overview' : null;
   const initials = (person.name ?? person.login)
     .split(/[\s-]+/)
     .map((w) => w[0] ?? '')
@@ -353,37 +383,33 @@ function Frame({
           <b>P</b>
           <span className="rail-text">Pono</span>
         </a>
-        <nav aria-label={m.rail_main()}>
+        {railProject && <ProjectSwitch projects={recent} current={railProject} />}
+        {railProject && (
+          <nav className="rail-group" aria-label={m.rail_this_project()}>
+            <span className="rail-label rail-text">{m.rail_this_project()}</span>
+            {PROJECT_PARTS.map((p) => (
+              <NavLink
+                key={p.tab}
+                item={{
+                  label: p.label(),
+                  href: `/projects/${railProject.id}#${p.tab}`,
+                  section: 'home',
+                  icon: p.icon,
+                }}
+                current={inProject && currentProject === railProject.id && part === p.tab}
+              />
+            ))}
+          </nav>
+        )}
+        <nav className="rail-group" aria-label={m.rail_main()}>
+          <span className="rail-label rail-text">{m.rail_account()}</span>
           {main.map((item) => (
             <NavLink key={item.href} item={item} current={item.section === section && !inProject} />
           ))}
+          {account.map((item) => (
+            <NavLink key={item.href} item={item} current={item.section === section} />
+          ))}
         </nav>
-        {projects.length > 0 && (
-          <nav className="rail-projects" aria-label={m.rail_projects()}>
-            <span className="rail-label rail-text">{m.rail_projects()}</span>
-            {recent.slice(0, PROJECTS_SHOWN).map((p) => (
-              <a
-                key={p.id}
-                href={`/projects/${p.id}`}
-                title={p.name}
-                aria-current={p.id === currentProject ? 'page' : undefined}
-              >
-                <ProjectMark name={p.name} hue={projectHue(p.id)} small />
-                <span className="rail-text rail-name">{p.name}</span>
-                <span className="rail-text">
-                  <StateDot tone={p.state as Tone} />
-                </span>
-              </a>
-            ))}
-            {projects.length > PROJECTS_SHOWN && (
-              <a href="/projects" className="rail-more">
-                <span className="rail-text">
-                  {m.rail_all_projects({ count: String(projects.length) })}
-                </span>
-              </a>
-            )}
-          </nav>
-        )}
         <div className="foot">
           {slots && (
             <PlanRing
@@ -510,8 +536,9 @@ function Frame({
         </header>
         <div className="content">{children}</div>
       </main>
+      {/* 110: on a phone, the desk, what waits, the project and the whole menu (the mockup). */}
       <nav className="tabbar" aria-label={m.rail_main()}>
-        {main.map((item) => (
+        {main.slice(0, 2).map((item) => (
           <a
             key={item.href}
             href={item.href}
@@ -522,6 +549,22 @@ function Frame({
             {item.count ? <b className="tab-count">{item.count}</b> : null}
           </a>
         ))}
+        {railProject && (
+          <a href={`/projects/${railProject.id}`} aria-current={inProject ? 'page' : undefined}>
+            <Icon name="grid" />
+            <span>{m.tabbar_project()}</span>
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setMenu(true);
+          }}
+        >
+          <Icon name="menu" />
+          <span>{m.tabbar_menu()}</span>
+        </button>
       </nav>
       <Palette
         open={palette}

@@ -3,6 +3,7 @@ name: spec-driven
 description: 'Turn a request into a spec, a plan and tasks before writing code, one branch and one pull request per spec. Use when a request is more than a one-line fix.'
 metadata:
   family: opinion
+  description-fr: 'Transformer une demande en spec, plan et tâches avant de coder, une branche et une PR par spec. Quand une demande dépasse une correction d’une ligne.'
   author: pono
 ---
 

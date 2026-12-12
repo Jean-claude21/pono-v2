@@ -31,4 +31,15 @@ export interface Connectable {
    * fields, encoded). Throws a ProviderError when the provider refuses.
    */
   verify(fields: Record<string, string>): Promise<{ account: string; credential: string }>;
+  /**
+   * A tool declared as a file (124): its name, role, kind and mark travel with it, so the console
+   * shows it without knowing it.
+   */
+  readonly about?: {
+    name: string;
+    role: { fr: string; en: string };
+    kindName: { fr: string; en: string };
+    why: { fr: string; en: string };
+    mark: { viewBox: string; d: string; fill: string } | null;
+  };
 }

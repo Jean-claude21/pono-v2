@@ -5,28 +5,28 @@ import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 import { Button, Segments } from '@/ui/kit';
+import { callThen, pathCondition, say, useMeasures, type LoopPathView, type Words } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
 
 interface LoopView {
   id: string;
+  name: Words;
+  says: Words | null;
+  path: LoopPathView;
+  ceiling: Level;
   level: Level;
-  threshold: { value: number; unit: 'percent' | 'count'; min: number; max: number } | null;
-  action: 'task' | 'rollback';
+  threshold: {
+    value: number;
+    unit: 'percent' | 'count' | 'score';
+    min: number;
+    max: number;
+  } | null;
+  action: 'task' | 'rollback' | 'call';
+  call: { server: string; tool: string } | null;
   reversible: boolean;
   open: number;
 }
-
-/** « When … » for each loop: where it reads and when, with its threshold in the sentence. */
-const WHEN: Record<string, (n: string) => string> = {
-  site_down: () => m.loop_when_site_down(),
-  deploy_failed: () => m.loop_when_deploy_failed(),
-  dependency: () => m.loop_when_dependency(),
-  visits_drop: (n) => m.loop_when_visits_drop({ n }),
-  error: (n) => m.loop_when_error({ n }),
-  ci_failed: () => m.loop_when_ci_failed(),
-  post_release: () => m.loop_when_post_release(),
-};
 
 const THEN: Record<Level, () => string> = {
   observe: m.loop_then_observe,
@@ -48,6 +48,8 @@ const THEN_ROLLBACK: Record<Level, () => string> = {
  * what Pono did before; « act alone » is offered only where the action can be undone.
  */
 export function Loops() {
+  // The measures' names, for every loop's sentence (124).
+  useMeasures();
   const data = useApi<{ loops: LoopView[] }>('/v1/loops');
   if (!data.result?.ok) return null;
   return (
@@ -75,15 +77,22 @@ function LoopRow({ loop, onChange }: Readonly<{ loop: LoopView; onChange: () => 
     onChange();
   };
   const dirty = loop.threshold !== null && threshold !== String(loop.threshold.value);
-  const levels: Level[] = loop.reversible
-    ? ['observe', 'propose', 'act_window', 'act_alone']
-    : ['observe', 'propose', 'act_window'];
+  const order: Level[] = ['observe', 'propose', 'act_window', 'act_alone'];
+  const levels = order.slice(0, order.indexOf(loop.ceiling) + 1);
   return (
     <li className="loop-row">
       <p className="loop-sentence">
-        {WHEN[loop.id]?.(threshold || String(loop.threshold?.value ?? '')) ?? loop.id}
+        {m.loop_path_when({
+          condition: loop.says
+            ? say(loop.says).replace('{n}', threshold || String(loop.threshold?.value ?? ''))
+            : pathCondition(loop.path),
+          rhythm: RHYTHM[loop.path.rhythm](),
+        })}
         {', '}
-        <strong>{(loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}</strong>
+        <strong>
+          {(loop.call ? callThen(loop.level, loop.call) : null) ??
+            (loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}
+        </strong>
       </p>
       <div className="loop-controls">
         <Segments<Level>
@@ -94,7 +103,13 @@ function LoopRow({ loop, onChange }: Readonly<{ loop: LoopView; onChange: () => 
         />
         {loop.threshold && (
           <label className="loop-threshold small">
-            <span>{loop.threshold.unit === 'percent' ? m.loops_percent() : m.loops_count()}</span>
+            <span>
+              {loop.threshold.unit === 'percent'
+                ? m.loops_percent()
+                : loop.threshold.unit === 'score'
+                  ? m.loops_score()
+                  : m.loops_count()}
+            </span>
             <input
               type="number"
               inputMode="numeric"
@@ -115,6 +130,13 @@ function LoopRow({ loop, onChange }: Readonly<{ loop: LoopView; onChange: () => 
     </li>
   );
 }
+
+const RHYTHM: Record<LoopPathView['rhythm'], () => string> = {
+  hourly: m.loopmap_rhythm_hourly,
+  daily: m.loopmap_rhythm_daily,
+  weekly: m.loopmap_rhythm_weekly,
+  event: m.loopmap_rhythm_webhook,
+};
 
 const LEVEL: Record<Level, () => string> = {
   observe: m.loops_level_observe,

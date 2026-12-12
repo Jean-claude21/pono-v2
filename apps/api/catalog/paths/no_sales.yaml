@@ -1,0 +1,27 @@
+# Monday morning: a week with visits and no sale.
+order: 8
+name: { fr: 'Ventes à zéro 7 jours', en: 'No sales for 7 days' }
+says:
+  {
+    fr: 'la semaine a eu au moins 50 visites et aucune vente',
+    en: 'the week had 50 visits or more and no sale',
+  }
+test: { fr: 'Une vente cette semaine ?', en: 'A sale this week?' }
+measure: sales.count
+window: 7
+when:
+  kind: all
+  of:
+    - { kind: value, measure: sales.count, op: eq, value: 0 }
+    - { kind: value, measure: visits.count, op: gte, value: 50 }
+rhythm: weekly
+at: { weekday: 1, hour: 6 }
+level: propose
+proposal: no_sales
+title:
+  {
+    fr: "Vérifier le parcours d'achat de bout en bout : {visits.count} visites, aucune vente la semaine dernière",
+    en: 'Check the buying path end to end: {visits.count} visits, no sale last week',
+  }
+action: task
+criteria: ['A test purchase goes through', 'What blocked buyers, if anything, is fixed']

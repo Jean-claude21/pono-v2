@@ -11,7 +11,7 @@ import { Loops } from '@/features/loops/Loops';
 
 export const Route = createFileRoute('/rules')({
   component: () => (
-    <Shell section="account">
+    <Shell section="loops">
       <SubNav group="account" current="rules" />
       <Rules />
     </Shell>

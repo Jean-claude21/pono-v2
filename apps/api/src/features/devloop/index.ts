@@ -7,7 +7,7 @@ import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import { readManifest } from '../manifest/domain.js';
 import type { ProjectsDeps } from '../projects/application.js';
-import { blockedByNetwork, type ServersDeps } from '../servers/index.js';
+import { blockedByNetwork, wakeServer, type ServersDeps } from '../servers/index.js';
 import { checkSecrets } from '../variables/index.js';
 import {
   devPlan,
@@ -57,6 +57,7 @@ import {
   readLogin,
   taskCommand,
   type AgentAccounts,
+  envFor,
   type AgentLogin,
   type CodingAgent,
   type LoginMode,
@@ -79,6 +80,12 @@ import {
   readyAgents,
   shareCodexFrom,
   sharedAccounts,
+  setDefaultAgent,
+  pasteAgentKey,
+  agentChoice,
+  chooseAgent,
+  agentExceptions,
+  setProjectAgent,
 } from './shared.js';
 
 export type DevLoopDeps = ProjectsDeps &
@@ -673,6 +680,36 @@ export async function startAgentLogin(
   return login;
 }
 
+/**
+ * The agent's sign-in from anywhere (109): Pono picks a sandbox itself, the awake one first, else
+ * the most recent, wakes it if it sleeps, and opens the sign-in there. The sign-in is then shared
+ * with every project (100), so which sandbox served it does not matter to the person.
+ */
+export async function startSharedLogin(
+  deps: DevLoopDeps,
+  actor: Actor,
+  agent: CodingAgent,
+  mode: LoginMode,
+): Promise<AgentLogin & { projectId: string }> {
+  consoleOnly(actor);
+  const rows = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const r = await client.query<{ id: string; project_id: string; status: string }>(
+      `SELECT id, project_id, status FROM project_servers
+       WHERE status IN ('running', 'waking', 'sleeping', 'stopped')
+       ORDER BY (status = 'running') DESC, status_at DESC LIMIT 1`,
+    );
+    return r.rows;
+  });
+  const server = rows[0];
+  if (!server)
+    throw new AppError('agent.no_sandbox', 409, 'No project has a sandbox to sign in on yet.');
+  if (server.status !== 'running') await wakeServer(deps, actor, server.id);
+  return {
+    ...(await startAgentLogin(deps, actor, server.project_id, agent, mode)),
+    projectId: server.project_id,
+  };
+}
+
 /** Hands Claude Code the code its sign-in page showed the person (063). Console only. */
 export async function finishAgentLogin(
   deps: DevLoopDeps,
@@ -750,12 +787,15 @@ export async function handTask(
       (await deps.serverHost.run(t.externalId, accountsCommand(), { timeoutMs: 30_000 })).stdout,
     ),
   );
-  const agent = input.agent ?? CODING_AGENTS.find((a) => accounts[a].connected);
+  // 111: an agent named in the request, else the project's exception, the default, the first one.
+  const agent =
+    input.agent ??
+    chooseAgent((a) => accounts[a].connected, await agentChoice(deps, actor, projectId));
   if (!agent || !accounts[agent].connected)
     throw new AppError(
       'agent.not_connected',
       409,
-      "No coding agent is connected. The person connects theirs once, in the console (on any project's page, Sandbox tab), with their own account (Claude or ChatGPT); it then works on every project. Never ask for it in the conversation.",
+      'No coding agent is connected. The person connects theirs once, in the console (page « Tes IA »), with their own account (Claude or ChatGPT); it then works on every project. Never ask for it in the conversation.',
       { connectAt: `${deps.publicUrl ?? ''}/projects/${projectId}`, accounts },
     );
   const out = await deps.serverHost.run(
@@ -765,7 +805,7 @@ export async function handTask(
       agent,
       input.task,
       input.minutes,
-      agent === 'claude-code' ? env : {},
+      envFor(agent, env),
       input.skills ?? [],
     ),
     { timeoutMs: 30_000 },
@@ -863,15 +903,54 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
         accounts: await agentLogout(deps, c.var.actor, c.req.param('id'), body.data.agent),
       });
     })
+    .post('/agent-accounts/login', async (c) => {
+      const body = z
+        .object({
+          agent: z.enum(CODING_AGENTS),
+          mode: z.enum(['subscription', 'console']).default('subscription'),
+        })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected an agent.');
+      return c.json(await startSharedLogin(deps, c.var.actor, body.data.agent, body.data.mode));
+    })
     .get('/agent-accounts', async (c) =>
-      c.json({ accounts: await sharedAccounts(deps, c.var.actor) }),
+      c.json({
+        accounts: await sharedAccounts(deps, c.var.actor),
+        exceptions: await agentExceptions(deps, c.var.actor),
+      }),
     )
+    .put('/agent-accounts/default', async (c) => {
+      const body = z
+        .object({ agent: z.enum(CODING_AGENTS) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected an agent.');
+      return c.json({ accounts: await setDefaultAgent(deps, c.var.actor, body.data.agent) });
+    })
+    .put('/projects/:id/coding-agent', async (c) => {
+      const body = z
+        .object({ agent: z.enum(CODING_AGENTS).nullable() })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected an agent or null.');
+      return c.json({
+        exceptions: await setProjectAgent(deps, c.var.actor, c.req.param('id'), body.data.agent),
+      });
+    })
     .post('/agent-accounts/claude-code', async (c) => {
       const body = z
         .object({ token: z.string().min(1).max(400) })
         .safeParse(await c.req.json().catch(() => null));
       if (!body.success) throw new AppError('request.invalid', 400, 'Expected the token.');
       return c.json({ accounts: await pasteClaudeToken(deps, c.var.actor, body.data.token) });
+    })
+    .post('/agent-accounts/:agent{gemini-cli|copilot-cli}', async (c) => {
+      const body = z
+        .object({ token: z.string().min(1).max(400) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) throw new AppError('request.invalid', 400, 'Expected the key.');
+      const agent = c.req.param('agent') as 'gemini-cli' | 'copilot-cli';
+      return c.json({
+        accounts: await pasteAgentKey(deps, c.var.actor, agent, body.data.token),
+      });
     })
     .delete('/agent-accounts/:agent', async (c) => {
       const agent = z.enum(CODING_AGENTS).safeParse(c.req.param('agent'));

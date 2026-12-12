@@ -81,6 +81,8 @@ export interface CodeHost {
   ): Promise<Repository>;
   /** The file names of a folder at a ref; empty when the folder does not exist. */
   listDirectory(credential: string, fullName: string, path: string, ref: string): Promise<string[]>;
+  /** The folders directly inside a path (114: a pack of skills, one folder each). */
+  listFolders(credential: string, fullName: string, path: string, ref: string): Promise<string[]>;
   /**
    * How a server reaches the repository with git, for one command at a time (D-020): its address
    * and an HTTP header to pass with `git -c http.extraHeader=…`. Never written into a git config.

@@ -10,7 +10,8 @@ import { ToolMark } from '@/features/shell/ToolMark';
 import { DecideTask } from '@/features/tasks/DecideTask';
 import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
-import { say, toolOf, TONE, type TodoItem } from '@/lib/todo';
+import type { Gesture, TodoItem } from '@/lib/todo';
+import { say } from '@/features/loops/words';
 import * as m from '@/paraglide/messages.js';
 import { Button, ProjectMark, StateDot, StateText } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
@@ -23,263 +24,121 @@ export const Route = createFileRoute('/decide')({
   ),
 });
 
-const KIND: Record<TodoItem['kind'], () => string> = {
-  release_waiting: m.decide_kind_release_waiting,
-  release_not_live: m.decide_kind_release_not_live,
-  rollback_requested: m.decide_kind_rollback_requested,
-  production_rolled_back: m.decide_kind_production_rolled_back,
-  agent_stale: m.decide_kind_agent_stale,
-  key_missing: m.decide_kind_key_missing,
-  task_handed_back: m.decide_kind_task_handed_back,
-  task_to_decide: m.decide_kind_task_to_decide,
-  launch_paused: m.decide_kind_launch_paused,
-  minutes_warning: m.decide_kind_minutes_warning,
-  minutes_reached: m.decide_kind_minutes_reached,
-  task_due_soon: m.decide_kind_task_due_soon,
-  outside_proposal: m.decide_kind_outside_proposal,
-  loop_proposal: m.decide_kind_loop_proposal,
-  business_proposal: m.decide_kind_business_proposal,
-  note_proposal: m.decide_kind_note_proposal,
-  quota_warning: m.decide_kind_quota_warning,
-};
-const WHY: Record<TodoItem['kind'], () => string> = {
-  release_waiting: m.decide_why_release_waiting,
-  release_not_live: m.decide_why_release_not_live,
-  rollback_requested: m.decide_why_rollback_requested,
-  production_rolled_back: m.decide_why_production_rolled_back,
-  agent_stale: m.decide_why_agent_stale,
-  key_missing: m.decide_why_key_missing,
-  task_handed_back: m.decide_why_task_handed_back,
-  task_to_decide: m.decide_why_task_to_decide,
-  launch_paused: m.decide_why_launch_paused,
-  minutes_warning: m.decide_why_minutes_warning,
-  minutes_reached: m.decide_why_minutes_reached,
-  task_due_soon: m.decide_why_task_due_soon,
-  outside_proposal: m.decide_why_outside_proposal,
-  loop_proposal: m.decide_why_loop_proposal,
-  business_proposal: m.decide_why_business_proposal,
-  note_proposal: m.decide_why_note_proposal,
-  quota_warning: m.decide_why_quota_warning,
-};
-
-/** 098: a free tier already past says so. */
-function kindOf(item: TodoItem): string {
-  return item.kind === 'quota_warning' && Number(item.detail.ratio ?? 0) >= 1
-    ? m.decide_kind_quota_over()
-    : KIND[item.kind]();
-}
-
 function typing(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 }
 
+/** One gesture (127): a page to open, or a POST the decision names, then its own words. */
+function GestureButton({
+  gesture,
+  busy,
+  run,
+}: Readonly<{ gesture: Gesture; busy: boolean; run: (g: Gesture) => void }>) {
+  const cls = gesture.primary ? 'btn btn-primary' : 'btn btn-secondary';
+  if (gesture.href)
+    return (
+      <a
+        className={cls}
+        href={gesture.href}
+        {...(gesture.external ? { target: '_blank', rel: 'noreferrer' } : {})}
+      >
+        {say(gesture.label)}
+      </a>
+    );
+  return (
+    <Button
+      variant={gesture.primary ? 'primary' : 'secondary'}
+      onClick={() => run(gesture)}
+      disabled={busy}
+      {...(gesture.hint ? { title: say(gesture.hint) } : {})}
+    >
+      {say(gesture.label)}
+    </Button>
+  );
+}
+
+/**
+ * A decision, whatever its kind (127, D-132): its kind, its line, the project, why it waits, the
+ * facts, a richer picture when it has one, and its gestures. Every word comes from the decision.
+ */
 function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () => void }>) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const { what, action } = say(item);
-  const d = item.detail;
-  const retry = async () => {
+  const d = item.decision;
+  const run = async (g: Gesture) => {
+    if (!g.post) return;
     setBusy(true);
-    const r = await api(`/v1/projects/${item.projectId}/tasks/${d.number}/retry`, {
+    const r = await api<{ status?: string }>(g.post, {
       method: 'POST',
+      ...(g.body ? { body: g.body } : {}),
     });
     setBusy(false);
     if (!r.ok) return toast(label('error', r.error.code));
-    toast(m.drawer_retried());
-    onChanged();
-  };
-  const resume = async () => {
-    setBusy(true);
-    const r = await api(`/v1/projects/${item.projectId}/launch/resume`, { method: 'POST' });
-    setBusy(false);
-    if (!r.ok) return toast(label('error', r.error.code));
-    toast(m.decide_launch_resumed());
-    onChanged();
-  };
-  // 078: a call to one of the person's own tools, proposed by the agent or a chat.
-  const answer = async (verdict: 'approve' | 'decline') => {
-    setBusy(true);
-    const r = await api<{ status: string }>(`/v1/outside/proposals/${d.proposal}/${verdict}`, {
-      method: 'POST',
-    });
-    setBusy(false);
-    if (!r.ok) return toast(label('error', r.error.code));
-    toast(
-      verdict === 'decline'
-        ? m.decide_outside_declined()
-        : r.data.status === 'done'
-          ? m.decide_outside_done()
-          : m.decide_outside_failed(),
-    );
-    onChanged();
-  };
-  // 081: a loop proposes a task from a signal; the person makes it, or lets it go this time.
-  // 083: the « after » loop proposes going back to the previous version instead.
-  const loop = async (gesture: 'task' | 'rollback' | 'dismiss') => {
-    setBusy(true);
-    const r = await api(`/v1/loops/signals/${d.signal}/${gesture}`, { method: 'POST' });
-    setBusy(false);
-    if (!r.ok) return toast(label('error', r.error.code));
-    toast(
-      gesture === 'task'
-        ? m.decide_loop_made()
-        : gesture === 'rollback'
-          ? m.decide_loop_rolled_back()
-          : m.decide_loop_dismissed(),
-    );
-    onChanged();
-  };
-  // 084: a proposal of the week becomes a task; a note joins the project's instructions.
-  const business = async (gesture: 'task' | 'dismiss') => {
-    setBusy(true);
-    const r = await api(`/v1/business/proposals/${d.proposal}/${gesture}`, { method: 'POST' });
-    setBusy(false);
-    if (!r.ok) return toast(label('error', r.error.code));
-    toast(gesture === 'task' ? m.decide_loop_made() : m.business_let_go_done());
-    onChanged();
-  };
-  const note = async (gesture: 'accept' | 'dismiss') => {
-    setBusy(true);
-    const r = await api(`/v1/notes/${d.note}/${gesture}`, { method: 'POST' });
-    setBusy(false);
-    if (!r.ok) return toast(label('error', r.error.code));
-    toast(gesture === 'accept' ? m.decide_note_added() : m.business_let_go_done());
+    const failed = g.failed && r.data && r.data.status === 'failed';
+    const words = failed ? g.failed : g.done;
+    if (words) toast(say(words));
     onChanged();
   };
   return (
     <article className="decide-detail" aria-live="polite">
-      <StateText tone={TONE[item.kind]}>{kindOf(item)}</StateText>
-      <h2>{what}</h2>
+      <StateText tone={d.tone}>{say(d.kind)}</StateText>
+      <h2>{say(d.title)}</h2>
       {item.projectName && item.projectId && (
         <a className="decide-project" href={`/projects/${item.projectId}`}>
           <ProjectMark name={item.projectName} hue={projectHue(item.projectId)} />
           {item.projectName}
         </a>
       )}
-      <p className="soft">
-        {item.kind === 'loop_proposal' && d.action === 'rollback'
-          ? m.decide_why_loop_rollback()
-          : WHY[item.kind]()}
-      </p>
-      {item.kind === 'quota_warning' && (
+      <p className="soft">{say(d.why)}</p>
+      {d.view === 'quota' && (
         <section className="drawer-note">
           <QuotaBar item={item} />
           <p className="small">{quotaFacts(item)}</p>
         </section>
       )}
-      {item.kind === 'outside_proposal' && (
-        <section className="drawer-note">
-          <h3>{m.decide_outside_arguments()}</h3>
-          <pre className="outside-args">{String(d.arguments ?? '{}')}</pre>
-          {d.task !== null && d.task !== undefined && (
-            <p className="small soft">{m.decide_outside_task({ number: String(d.task) })}</p>
-          )}
+      {d.notes.map((n) => (
+        <section key={n.label.en} className="drawer-note">
+          <h3>{say(n.label)}</h3>
+          {n.mono ? <pre className="outside-args">{n.text}</pre> : <p>{n.text}</p>}
         </section>
-      )}
-      {(item.kind === 'task_handed_back' || item.kind === 'task_to_decide') && d.note && (
-        <section className="drawer-note">
-          <h3>{m.drawer_note()}</h3>
-          <p>{String(d.note)}</p>
-        </section>
-      )}
-      {item.kind === 'task_to_decide' && d.doubts && (
-        <section className="drawer-note">
-          <h3>{m.task_report_doubts()}</h3>
-          <p>{String(d.doubts)}</p>
-        </section>
-      )}
-      {item.kind === 'release_waiting' && item.projectId ? (
+      ))}
+      {d.view === 'release' && item.projectId ? (
         // 094: the release as two pictures, what moved outlined, a refusal with a remark.
         <ReleaseCompare
           key={item.id}
           projectId={item.projectId}
           projectName={item.projectName ?? ''}
-          number={Number(d.number ?? 0)}
-          before={typeof d.before === 'string' ? d.before : null}
-          after={typeof d.after === 'string' ? d.after : null}
+          number={Number(item.detail.number ?? 0)}
+          before={typeof item.detail.before === 'string' ? item.detail.before : null}
+          after={typeof item.detail.after === 'string' ? item.detail.after : null}
           onDone={onChanged}
           headless
         />
-      ) : item.kind === 'task_to_decide' && item.projectId ? (
+      ) : d.view === 'task' && item.projectId ? (
+        // 068: accept, send back with a word, or later, with the A, R and L keys.
         <>
           <DecideTask
             projectId={item.projectId}
-            number={Number(d.number)}
+            number={Number(item.detail.number)}
             onDone={onChanged}
             keys
           />
-          <a className="link small" href={`?tache=${item.projectId}-${d.number}`}>
-            {m.decide_open_task()}
-          </a>
+          {d.gestures
+            .filter((g) => g.href)
+            .map((g) => (
+              <a key={g.id} className="link small" href={g.href}>
+                {say(g.label)}
+              </a>
+            ))}
         </>
+      ) : d.view === 'quota' ? (
+        <QuotaChoices item={item} />
       ) : (
         <div className="row">
-          {item.kind === 'task_handed_back' ? (
-            <>
-              <Button variant="primary" onClick={retry} disabled={busy}>
-                {m.task_retry()}
-              </Button>
-              <a className="btn btn-secondary" href={`?tache=${item.projectId}-${d.number}`}>
-                {m.decide_open_task()}
-              </a>
-            </>
-          ) : item.kind === 'outside_proposal' ? (
-            <>
-              <Button variant="primary" onClick={() => void answer('approve')} disabled={busy}>
-                {action}
-              </Button>
-              <Button onClick={() => void answer('decline')} disabled={busy}>
-                {m.decide_outside_decline()}
-              </Button>
-            </>
-          ) : item.kind === 'loop_proposal' ? (
-            <>
-              <Button
-                variant="primary"
-                onClick={() => void loop(d.action === 'rollback' ? 'rollback' : 'task')}
-                disabled={busy}
-              >
-                {action}
-              </Button>
-              <Button onClick={() => void loop('dismiss')} disabled={busy}>
-                {m.decide_loop_dismiss()}
-              </Button>
-            </>
-          ) : item.kind === 'business_proposal' ? (
-            <>
-              <Button variant="primary" onClick={() => void business('task')} disabled={busy}>
-                {action}
-              </Button>
-              <Button onClick={() => void business('dismiss')} disabled={busy}>
-                {m.business_let_go()}
-              </Button>
-            </>
-          ) : item.kind === 'note_proposal' ? (
-            <>
-              <Button variant="primary" onClick={() => void note('accept')} disabled={busy}>
-                {action}
-              </Button>
-              <Button onClick={() => void note('dismiss')} disabled={busy}>
-                {m.business_let_go()}
-              </Button>
-            </>
-          ) : item.kind === 'quota_warning' ? (
-            <QuotaChoices item={item} />
-          ) : item.kind === 'launch_paused' ? (
-            <>
-              <Button variant="primary" onClick={resume} disabled={busy}>
-                {action}
-              </Button>
-              <a className="btn btn-secondary" href={`/projects/${item.projectId}#journal`}>
-                {m.decide_open_journal()}
-              </a>
-            </>
-          ) : (
-            <a className="btn btn-primary" href={item.href}>
-              {action}
-            </a>
-          )}
+          {d.gestures.map((g) => (
+            <GestureButton key={g.id} gesture={g} busy={busy} run={(x) => void run(x)} />
+          ))}
         </div>
       )}
     </article>
@@ -288,7 +147,7 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
 
 /** What leads a row (094): the draft's picture for a release, a tool's mark, else its state. */
 function Thumb({ item }: Readonly<{ item: TodoItem }>) {
-  if (item.kind === 'release_waiting' && item.projectId)
+  if (item.decision.view === 'release' && item.projectId)
     return (
       <span className="decide-thumb">
         <SitePicture
@@ -300,10 +159,10 @@ function Thumb({ item }: Readonly<{ item: TodoItem }>) {
         />
       </span>
     );
-  const tool = toolOf(item);
+  const tool = item.decision.tool;
   return (
     <span className="decide-mark">
-      {tool ? <ToolMark name={tool} size={16} /> : <StateDot tone={TONE[item.kind]} />}
+      {tool ? <ToolMark name={tool} size={16} /> : <StateDot tone={item.decision.tone} />}
     </span>
   );
 }
@@ -375,8 +234,8 @@ function Decide() {
                     </span>
                     <Thumb item={d} />
                     <span className="decide-line">
-                      <span className="decide-what">{say(d).what}</span>
-                      <span className="decide-kind">{KIND[d.kind]()}</span>
+                      <span className="decide-what">{say(d.decision.title)}</span>
+                      <span className="decide-kind">{say(d.decision.kind)}</span>
                     </span>
                   </button>
                 </li>

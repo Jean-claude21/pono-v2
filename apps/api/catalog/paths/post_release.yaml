@@ -1,0 +1,15 @@
+# In the hour after a merge, production down or new errors. Its answer, a rollback, is undone by a
+# later release: this loop alone may act without asking.
+order: 7
+name: { fr: 'Après la mise en ligne', en: 'After a release' }
+says:
+  {
+    fr: "dans l'heure après une mise en ligne, la production tombe ou des erreurs arrivent",
+    en: 'in the hour after a release, production falls or errors arrive',
+  }
+test: { fr: 'La production tient ?', en: 'Does production hold?' }
+measure: releases.broken
+when: { kind: event, signal: release_broken, count: 1 }
+rhythm: hourly
+action: rollback
+criteria: ['The previous version is back online', 'The cause is fixed in a new release']

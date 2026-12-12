@@ -324,8 +324,9 @@ describe('each waiting item in one sentence (051)', () => {
       detail: { need: 'emails', example: 'RESEND_API_KEY' },
       href: '/projects/p#variables',
     });
+    // 127: the sentence is read from the decision, the same block the console shows.
     expect(said).toBe(
-      "site-cabinet: the emails key is missing (for example RESEND_API_KEY); set it in the project's variables in the console.",
+      'site-cabinet: the contact form is waiting for an email key. For example: RESEND_API_KEY. The project needs it to work in production. Set it in its variables. The person does it in the console.',
     );
   });
 });

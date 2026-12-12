@@ -183,6 +183,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'outside.declined': m.action_outside_declined,
     'outside.removed': m.action_outside_removed,
     'tool.chosen': m.action_tool_chosen,
+    'tool.dropped': m.action_tool_dropped,
     'window.added': m.action_window_added,
     'window.opened': m.action_window_opened,
     'window.closed': m.action_window_closed,
@@ -192,6 +193,10 @@ const tables: Record<string, Record<string, () => string>> = {
     'agent.connected': m.action_agent_connected,
     'agent.disconnected': m.action_agent_disconnected,
     'agent.task': m.action_agent_task,
+    'agent.shared': m.action_agent_shared,
+    'agent.forgotten': m.action_agent_forgotten,
+    'agent.default_changed': m.action_agent_default_changed,
+    'agent.exception_changed': m.action_agent_exception_changed,
     'summary.set': m.action_summary_set,
     'task.done': m.action_task_done,
     'task.failed': m.action_task_failed,
@@ -243,6 +248,9 @@ const tables: Record<string, Record<string, () => string>> = {
     'server.budget_reached': m.action_server_budget_reached,
     'admin.offer_changed': m.action_admin_offer_changed,
     'admin.setting_changed': m.action_admin_setting_changed,
+    'admin.skills_locked': m.action_admin_skills_locked,
+    'files.proposed': m.action_files_proposed,
+    'design.proposed': m.action_design_proposed,
     'server.woken': m.action_server_woken,
     'server.released': m.action_server_released,
     'project.launched': m.action_project_launched,
@@ -255,6 +263,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'release.auto_merged': m.action_release_auto_merged,
     'release.declined': m.action_release_declined,
     'release.mode_changed': m.action_release_mode_changed,
+    'release.branch_changed': m.action_release_branch_changed,
     'release.protected': m.action_release_protected,
     'release.rolled_back': m.action_release_rolled_back,
     'release.restored': m.action_release_restored,
@@ -269,6 +278,13 @@ const tables: Record<string, Record<string, () => string>> = {
     'tasks.source_changed': m.action_tasks_source_changed,
     'loop.set': m.action_loop_set,
     'loop.acted': m.action_loop_acted,
+    'loop.called': m.action_loop_called,
+    'goal.created': m.action_goal_created,
+    'goal.deleted': m.action_goal_deleted,
+    'goal.reached': m.action_goal_reached,
+    'loop.template_applied': m.action_loop_template_applied,
+    'loop.path_created': m.action_loop_path_created,
+    'loop.path_deleted': m.action_loop_path_deleted,
     'loop.dismissed': m.action_loop_dismissed,
     'business.task': m.action_business_task,
     'business.dismissed': m.action_business_dismissed,
@@ -366,6 +382,25 @@ const tables: Record<string, Record<string, () => string>> = {
     'catalog.safety_reserved': m.error_catalog_safety_reserved,
     'catalog.name_taken': m.error_catalog_name_taken,
     'catalog.unreadable': m.error_catalog_unreadable,
+    'catalog.locked': m.error_catalog_locked,
+    'loops.template_invalid': m.error_loops_template_invalid,
+    'loops.measure_unknown': m.error_loops_measure_unknown,
+    'loops.measure_unavailable': m.error_loops_measure_unavailable,
+    'loops.paths_limit': m.error_loops_paths_limit,
+    'loops.level_capped': m.error_loops_level_capped,
+    'loops.template_not_found': m.error_loops_template_not_found,
+    'loops.not_reversible': m.error_loops_not_reversible,
+    'loops.call_server': m.error_loops_call_server,
+    'loops.call_tool': m.error_loops_call_tool,
+    'loops.call_refused': m.error_loops_call_refused,
+    'goals.person_only': m.error_goals_person_only,
+    'goals.due_past': m.error_goals_due_past,
+    'goals.limit': m.error_goals_limit,
+    'goals.not_found': m.error_goals_not_found,
+    'catalog.skill_not_found_in_repository': m.error_catalog_skill_not_found_in_repository,
+    'files.invalid': m.error_files_invalid,
+    'design.invalid': m.error_design_invalid,
+    'catalog.bad_link': m.error_catalog_bad_link,
     'catalog.not_found': m.error_catalog_not_found,
     'skill.not_found': m.error_skill_not_found,
     'connection.rejected': m.error_connection_rejected,
@@ -402,12 +437,23 @@ const tables: Record<string, Record<string, () => string>> = {
     'agent.bad_code': m.error_agent_bad_code,
     'agent.no_login': m.error_agent_no_login,
     'agent.not_connected': m.error_agent_not_connected,
+    'agent.no_sandbox': m.error_agent_no_sandbox,
+    'agent.bad_token': m.error_agent_bad_token,
+    'agent.bad_key': m.error_agent_bad_key,
   },
 };
+
+/** The kinds a tool declared as a file brings (124), named by its file once the console read it. */
+const declaredKinds = new Map<string, { fr: string; en: string }>();
+export function rememberKind(kind: string, name: { fr: string; en: string }): void {
+  declaredKinds.set(kind, name);
+}
 
 export function label(table: keyof typeof tables | string, code: string): string {
   const message = tables[table]?.[code];
   if (message) return message();
+  const declared = table === 'kind' ? declaredKinds.get(code) : undefined;
+  if (declared) return getLocale() === 'en' ? declared.en : declared.fr;
   return table === 'error' ? m.error_generic({ code }) : code;
 }
 

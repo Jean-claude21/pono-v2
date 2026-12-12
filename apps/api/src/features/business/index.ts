@@ -8,6 +8,7 @@ import { siteMetrics, type MetricsDeps } from '../analytics/index.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/index.js';
+import { loopOfWeekly, setLoop } from '../loops/index.js';
 import { addTask } from '../tasks/index.js';
 import { toolsFor } from '../tools/index.js';
 import type { SalesPeriod, SalesReader } from './ports.js';
@@ -24,6 +25,10 @@ export type { SalesPeriod, SalesReader } from './ports.js';
 
 export interface BusinessDeps extends ProjectsDeps, Partial<Pick<MetricsDeps, 'analytics'>> {
   sales?: SalesReader[];
+  /** How Pono calls the tools declared as files (124); none, and their measures are not read. */
+  toolFetch?: typeof fetch;
+  /** How Pono reaches the person's MCP servers (125: a loop that calls a tool). */
+  outsideFetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
 }
 
 export type SalesView =
@@ -46,51 +51,6 @@ export function lastWeek(now: Date): { from: Date; to: Date } {
   const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   to.setUTCDate(to.getUTCDate() - ((to.getUTCDay() + 6) % 7));
   return { from: new Date(to.getTime() - 7 * 86_400_000), to };
-}
-
-const percent = (now: number, before: number) =>
-  Math.round((Math.abs(now - before) / before) * 100);
-
-/**
- * At most three proposals, from the figures alone, the most pressing first. A change counts from
- * 30 % and from enough to mean something: three sales, fifty visits.
- */
-export function proposalsOf(
-  s: WeekSummary,
-): { kind: ProposalKind; detail: Record<string, number> }[] {
-  const out: { kind: ProposalKind; detail: Record<string, number> }[] = [];
-  const sales = s.sales.state === 'measured' ? s.sales : null;
-  const visits = s.visits.state === 'measured' ? s.visits : null;
-  if (sales && sales.previous.count >= 3 && sales.week.count <= sales.previous.count * 0.7)
-    out.push({
-      kind: 'sales_drop',
-      detail: {
-        count: sales.week.count,
-        previous: sales.previous.count,
-        percent: percent(sales.week.count, sales.previous.count),
-      },
-    });
-  if (sales && sales.week.count === 0 && visits && visits.visits >= 50)
-    out.push({ kind: 'no_sales', detail: { visits: visits.visits } });
-  if (visits && visits.previous >= 50 && visits.visits <= visits.previous * 0.7)
-    out.push({
-      kind: 'visits_drop',
-      detail: {
-        visits: visits.visits,
-        previous: visits.previous,
-        percent: percent(visits.visits, visits.previous),
-      },
-    });
-  if (sales && sales.previous.count >= 3 && sales.week.count >= sales.previous.count * 1.3)
-    out.push({
-      kind: 'sales_up',
-      detail: {
-        count: sales.week.count,
-        previous: sales.previous.count,
-        percent: percent(sales.week.count, sales.previous.count),
-      },
-    });
-  return out.slice(0, 3);
 }
 
 /** The task a proposal becomes, in the agent's words (English, like Pono's other tasks). */
@@ -176,6 +136,28 @@ async function readSales(
   }
 }
 
+/**
+ * 121: the number of sales of a project over a range, for the measures catalogue; null when its
+ * sales cannot be read (no payment tool, an account shared by several projects, a refusal).
+ */
+export async function salesCount(
+  deps: BusinessDeps,
+  organizationId: string,
+  projectId: string,
+  range: { from: Date; to: Date },
+): Promise<number | null> {
+  const source = await withOrganization(deps.pool, organizationId, (client) =>
+    salesSource(client, deps, projectId),
+  );
+  if ('state' in source) return null;
+  try {
+    return (await source.reader.sales(source.credential, range)).count;
+  } catch (error) {
+    if (error instanceof ProviderError) return null;
+    throw error;
+  }
+}
+
 async function readVisits(
   deps: BusinessDeps,
   actor: Actor,
@@ -195,7 +177,8 @@ async function readVisits(
 
 /**
  * The weekly pass, Monday at 6 UTC in the hourly cycle: one summary per project and week, written
- * once; its proposals wait in À décider. Projects with neither sales nor visits get none.
+ * once. Projects with neither sales nor visits get none. Since 123 the week's proposals are the
+ * weekly loops', raised by the engine like every loop.
  */
 export async function businessWeek(deps: BusinessDeps, organizationId: string): Promise<number> {
   const actor = systemActor(organizationId);
@@ -221,20 +204,15 @@ export async function businessWeek(deps: BusinessDeps, organizationId: string): 
       })),
     };
     if (summary.sales.state !== 'measured' && summary.visits.state !== 'measured') continue;
+    // 123: what the week calls for is no longer decided here: the weekly loops (catalog/paths)
+    // read the same figures in the engine, and their level says what happens.
     await withOrganization(deps.pool, organizationId, async (client) => {
       const { rowCount } = await client.query(
         `INSERT INTO business_weeks (organization_id, project_id, week, summary)
          VALUES ($1, $2, $3, $4) ON CONFLICT (project_id, week) DO NOTHING`,
         [organizationId, projectId, day, summary],
       );
-      if (!rowCount) return;
-      written++;
-      for (const p of proposalsOf(summary))
-        await client.query(
-          `INSERT INTO business_proposals (organization_id, project_id, week, kind, detail)
-           VALUES ($1, $2, $3, $4, $5) ON CONFLICT (project_id, week, kind) DO NOTHING`,
-          [organizationId, projectId, day, p.kind, p.detail],
-        );
+      if (rowCount) written++;
     });
   }
   return written;
@@ -340,7 +318,7 @@ export function businessRoutes(deps: BusinessDeps): Hono<AppEnv> {
           }),
         );
       })
-      .post('/business/proposals/:id/:gesture{task|dismiss}', async (c) => {
+      .post('/business/proposals/:id/:gesture{task|dismiss|always}', async (c) => {
         const actor = c.var.actor;
         personOnly(actor);
         uuid(c.req.param('id'), 'business.not_found');
@@ -357,7 +335,7 @@ export function businessRoutes(deps: BusinessDeps): Hono<AppEnv> {
         );
         if (!p) throw new AppError('business.not_found', 404, 'No such proposal waiting.');
         let number: number | null = null;
-        if (c.req.param('gesture') === 'task') {
+        if (c.req.param('gesture') !== 'dismiss') {
           const t = taskOf(p.kind, p.detail);
           number = (await addTask(deps, actor, p.projectId, { ...t, source: 'person' })).number;
         }
@@ -376,6 +354,10 @@ export function businessRoutes(deps: BusinessDeps): Hono<AppEnv> {
             detail: { kind: p.kind, ...(number === null ? {} : { task: number }) },
           });
         });
+        // 120: « Toujours faire ça »: the proposal's loop acts in a window from now on.
+        const loop = loopOfWeekly(p.kind);
+        if (c.req.param('gesture') === 'always' && loop)
+          await setLoop(deps, actor, loop.id, { level: 'act_window', threshold: null });
         return number === null ? c.body(null, 204) : c.json({ number }, 201);
       })
       // A note accepted joins the project's instructions: the next task reads it.

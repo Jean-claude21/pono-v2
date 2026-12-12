@@ -1,4 +1,11 @@
-import { useContext, useEffect, useState, type FormEvent } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { AskTool } from './AllTools';
 import { Icon } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
@@ -82,6 +89,12 @@ interface Save {
  * instruction; uses not chosen yet wait as suggestions; the person adds their own. A change here is
  * what the agent reads with its next task, in every assistant.
  */
+/**
+ * 113: what a linked tool's card opens under « Réglages »: its account, what it may do (guide,
+ * signal) and its instructions. Given by the page that knows the connections.
+ */
+export const ToolSettings = createContext<((connectionId: string) => ReactNode) | null>(null);
+
 export function ToolsByUse() {
   const data = useApi<ToolsView>('/v1/tools');
   const toast = useToast();
@@ -472,6 +485,7 @@ function ToolCard({
       ? m.tools_right_outside()
       : m.tools_right_none();
   const projectNames = tool.projects.map((id) => names.get(id) ?? '');
+  const settings = useContext(ToolSettings);
   return (
     <article className="card tool-card">
       <header className="tool-head">
@@ -508,6 +522,12 @@ function ToolCard({
         <dt>{m.tools_fact_last()}</dt>
         <dd>{tool.lastUsedAt ? when(tool.lastUsedAt) : m.never()}</dd>
       </dl>
+      {tool.connectionId && settings && (
+        <details className="fold-inline tool-settings">
+          <summary>{m.tools_settings()}</summary>
+          {settings(tool.connectionId)}
+        </details>
+      )}
       {confirming ? (
         <div className="tool-cut">
           <span className="small">

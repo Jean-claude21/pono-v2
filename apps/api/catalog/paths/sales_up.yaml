@@ -1,0 +1,23 @@
+order: 10
+name: { fr: 'Ventes en hausse', en: 'Sales rising' }
+says:
+  {
+    fr: 'les ventes de la semaine montent de {n} % ou plus',
+    en: "the week's sales rise {n} % or more",
+  }
+test: { fr: 'Ventes en hausse ?', en: 'Sales rising?' }
+measure: sales.count
+window: 7
+when: { kind: change, direction: up, percent: 30, compare: 1, min: 3 }
+adjust: { unit: percent, min: 10, max: 500 }
+rhythm: weekly
+at: { weekday: 1, hour: 6 }
+level: propose
+proposal: sales_up
+title:
+  {
+    fr: 'Trouver ce qui a apporté {change} % de ventes en plus la semaine dernière',
+    en: 'Find what brought {change} % more sales last week',
+  }
+action: task
+criteria: ['What worked is written in the task', 'One next step is proposed']

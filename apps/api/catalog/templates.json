@@ -14,8 +14,8 @@
     "skills": [
       "pono-basics",
       "no-secrets",
-      "pono-stack",
-      "feature-architecture",
+      "app-shape",
+      "design-direction",
       "impeccable",
       "seo",
       "emails",
@@ -49,7 +49,8 @@
       "en": "Your work in a gallery, a page per project, a way to reach you."
     },
     "stack": [],
-    "skills": []
+    "skills": [],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "site-event",
@@ -65,7 +66,8 @@
     },
     "stack": [],
     "skills": [],
-    "needs": ["database"]
+    "needs": ["database"],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "launch-page",
@@ -82,8 +84,8 @@
     "skills": [
       "pono-basics",
       "no-secrets",
-      "pono-stack",
-      "feature-architecture",
+      "app-shape",
+      "design-direction",
       "impeccable",
       "safe-migrations",
       "seo",
@@ -101,7 +103,8 @@
       "sleeping-database"
     ],
     "needs": ["hosting", "database", "analytics", "emails"],
-    "levels": ["guided", "choosing"]
+    "levels": ["guided", "choosing"],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "shop",
@@ -118,8 +121,8 @@
     "skills": [
       "pono-basics",
       "no-secrets",
-      "pono-stack",
-      "feature-architecture",
+      "app-shape",
+      "design-direction",
       "impeccable",
       "safe-migrations",
       "auth",
@@ -158,7 +161,8 @@
       "en": "Courses, ebooks, files: payment, then a download link."
     },
     "stack": [],
-    "skills": []
+    "skills": [],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "shop-restaurant",
@@ -173,7 +177,8 @@
       "en": "Menu, take-away or delivered orders, kitchen tracking."
     },
     "stack": [],
-    "skills": []
+    "skills": [],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "pos",
@@ -190,8 +195,8 @@
     "skills": [
       "pono-basics",
       "no-secrets",
-      "pono-stack",
-      "feature-architecture",
+      "app-shape",
+      "design-direction",
       "impeccable",
       "safe-migrations",
       "auth",
@@ -207,7 +212,8 @@
       "ci-and-branches",
       "sleeping-database"
     ],
-    "needs": ["hosting", "database"]
+    "needs": ["hosting", "database"],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "pos-depot",
@@ -222,7 +228,8 @@
       "en": "Batches, expiry dates, several points of sale."
     },
     "stack": [],
-    "skills": []
+    "skills": [],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "booking",
@@ -239,8 +246,8 @@
     "skills": [
       "pono-basics",
       "no-secrets",
-      "pono-stack",
-      "feature-architecture",
+      "app-shape",
+      "design-direction",
       "impeccable",
       "safe-migrations",
       "auth",
@@ -259,7 +266,8 @@
       "ci-and-branches",
       "sleeping-database"
     ],
-    "needs": ["hosting", "database", "payments", "emails"]
+    "needs": ["hosting", "database", "payments", "emails"],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "booking-salon",
@@ -274,7 +282,8 @@
       "en": "Services, staff, durations, deposit."
     },
     "stack": [],
-    "skills": []
+    "skills": [],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "booking-practice",
@@ -289,7 +298,8 @@
       "en": "Health or advice: consultations, client record, reminders."
     },
     "stack": [],
-    "skills": []
+    "skills": [],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "booking-classes",
@@ -304,7 +314,8 @@
       "en": "Sessions, limited places, session passes."
     },
     "stack": [],
-    "skills": []
+    "skills": [],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "internal",
@@ -321,8 +332,8 @@
     "skills": [
       "pono-basics",
       "no-secrets",
-      "pono-stack",
-      "feature-architecture",
+      "app-shape",
+      "design-direction",
       "impeccable",
       "safe-migrations",
       "auth",
@@ -337,7 +348,8 @@
       "ci-and-branches",
       "sleeping-database"
     ],
-    "needs": ["hosting", "database"]
+    "needs": ["hosting", "database"],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "dashboard",
@@ -370,8 +382,8 @@
     "skills": [
       "pono-basics",
       "no-secrets",
-      "pono-stack",
-      "feature-architecture",
+      "app-shape",
+      "design-direction",
       "impeccable",
       "safe-migrations",
       "auth",
@@ -389,7 +401,8 @@
       "ci-and-branches",
       "sleeping-database"
     ],
-    "needs": ["hosting", "database", "payments", "emails"]
+    "needs": ["hosting", "database", "payments", "emails"],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "saas-teams",
@@ -404,7 +417,8 @@
       "en": "Organisations, invitations, roles, billing per team."
     },
     "stack": [],
-    "skills": []
+    "skills": [],
+    "starter": "kete-africa/pono-starter-base"
   },
   {
     "id": "blank",
@@ -421,8 +435,8 @@
     "skills": [
       "pono-basics",
       "no-secrets",
-      "pono-stack",
-      "feature-architecture",
+      "app-shape",
+      "design-direction",
       "impeccable",
       "safe-migrations",
       "supabase-postgres-best-practices",
@@ -436,6 +450,7 @@
       "sleeping-database"
     ],
     "needs": ["hosting"],
-    "levels": ["choosing", "expert"]
+    "levels": ["choosing", "expert"],
+    "starter": "kete-africa/pono-starter-base"
   }
 ]
