@@ -3,7 +3,7 @@ import { measureOf } from '../measures/catalog.js';
 import type { PlanningView } from '../planning/index.js';
 import type { TaskView } from '../tasks/index.js';
 import type { TodoItem } from '../todo/index.js';
-import { sayItem } from '../todo/index.js';
+import { decisionOf } from '../todo/decision.js';
 
 /**
  * Cards in the chat (086, D-092): one view for the desk, what waits, a task and the plan. Hosts that
@@ -38,99 +38,23 @@ export interface Card {
   open?: { label: string; href: string };
 }
 
-const KIND_TONE: Partial<Record<TodoItem['kind'], Tone>> = {
-  release_not_live: 'failing',
-  rollback_requested: 'failing',
-  production_rolled_back: 'failing',
-  launch_paused: 'failing',
-  minutes_reached: 'failing',
-};
-
-/** A decision in the person's words, for the card (the text keeps the assistant's sentence). */
+/** A decision in the person's words, for the card (127: read from the decision itself). */
 export function phrase(i: TodoItem): string {
-  const p = i.projectName ?? 'Ton compte';
-  const d = i.detail as Record<string, unknown>;
-  const n = String(d.number ?? '');
-  const title = d.title ? ` « ${String(d.title)} »` : '';
-  switch (i.kind) {
-    case 'release_waiting':
-      return `${p} : la mise en ligne n° ${n} attend ta validation`;
-    case 'release_not_live':
-      return `${p} : la dernière mise en ligne n'est pas servie en production`;
-    case 'rollback_requested':
-      return `${p} : un retour arrière est demandé`;
-    case 'production_rolled_back':
-      return `${p} : la production est revenue à la version d'avant`;
-    case 'task_to_decide':
-      return `${p} : la tâche n° ${n}${title} est faite, à toi de décider`;
-    case 'task_handed_back':
-      return `${p} : la tâche n° ${n}${title} t'a été rendue`;
-    case 'task_due_soon':
-      return `${p} : la tâche n° ${n}${title} est pour bientôt et n'est pas finie`;
-    case 'launch_paused':
-      return `${p} : Pono a arrêté les lancements après plusieurs échecs`;
-    case 'key_missing':
-      return `${p} : une clé manque dans les variables du projet`;
-    case 'minutes_warning':
-      return 'Tes minutes de sandbox sont bientôt épuisées';
-    case 'minutes_reached':
-      return 'Tes minutes de sandbox sont épuisées ce mois-ci';
-    case 'agent_stale':
-      return `${String(d.agent ?? 'Ton IA')} utilise une ancienne liste d'outils de Pono`;
-    case 'outside_proposal':
-      return `${p} : un appel à ${String(d.server ?? 'un outil')} attend ton accord`;
-    case 'loop_proposal':
-      if (d.action === 'call')
-        return `${p} : ${String(d.title ?? '')} (appeler « ${String(d.callTool ?? '')} »)`;
-      return d.action === 'rollback'
-        ? `${p} : la mise en ligne n° ${String(d.release ?? '')} a cassé la production`
-        : `${p} : ${String(d.title ?? '')}`;
-    case 'business_proposal':
-      return `${p} : une proposition de la semaine`;
-    case 'note_proposal':
-      return `${p} : note proposée pour les consignes, « ${String(d.text ?? '')} »`;
-    case 'quota_warning':
-      return `${String(d.provider ?? '')} à ${Math.round(Number(d.ratio ?? 0) * 100)} % du palier gratuit${d.subject ? ` (${String(d.subject)})` : ''}`;
-    default:
-      return sayItem(i);
-  }
+  return (i.decision ?? decisionOf(i)).title.fr;
 }
 
 /** A decision as a card line: its sentence, and the buttons a chat may press for it. */
 function decisionItem(i: TodoItem, base: string, chatRelease = false): CardItem {
-  const d = i.detail as Record<string, unknown>;
-  const actions: CardAction[] =
-    // 087: a waiting release, once the person lets a chat decide it (D-093).
-    i.kind === 'release_waiting' && chatRelease && i.projectId
-      ? [
-          {
-            label: 'Mettre en ligne',
-            tool: 'decide_release',
-            args: { projectId: i.projectId, number: d.number, verdict: 'approve' },
-          },
-          {
-            label: 'Refuser',
-            tool: 'decide_release',
-            args: { projectId: i.projectId, number: d.number, verdict: 'decline' },
-          },
-        ]
-      : i.kind === 'task_to_decide' && i.projectId
-        ? [
-            {
-              label: 'Accepter',
-              tool: 'decide_task',
-              args: { projectId: i.projectId, number: d.number, verdict: 'accept' },
-            },
-            {
-              label: 'Plus tard',
-              tool: 'decide_task',
-              args: { projectId: i.projectId, number: d.number, verdict: 'later' },
-            },
-          ]
-        : [];
+  const d = i.decision ?? decisionOf(i);
+  // 087: a release is decided from a chat only once the person allowed it (D-093).
+  const actions: CardAction[] = d.gestures.flatMap((g) =>
+    g.tool && (!g.chatNeedsLeave || chatRelease)
+      ? [{ label: g.label.fr, tool: g.tool.name, args: g.tool.args }]
+      : [],
+  );
   return {
-    text: phrase(i),
-    tone: KIND_TONE[i.kind] ?? 'warning',
+    text: d.title.fr,
+    tone: d.tone,
     href: `${base}${i.href}`,
     ...(actions.length ? { actions } : {}),
   };

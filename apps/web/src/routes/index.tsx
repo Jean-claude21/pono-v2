@@ -11,7 +11,7 @@ import { FirstDay } from '@/features/start/Start';
 import { PageHead, Loading } from '@/features/shell/ui';
 import { api, useApi, type ConnectionView } from '@/lib/api';
 import { ago, hour, label } from '@/lib/labels';
-import { say, toolOf, TONE, type TodoItem } from '@/lib/todo';
+import { say, toolOf, toneOf, type TodoItem } from '@/lib/todo';
 import * as m from '@/paraglide/messages.js';
 import { ProjectMark, StateDot, StateText, type Tone } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
@@ -252,14 +252,14 @@ function Desk() {
                   return (
                     <li key={item.id}>
                       <span className="ask-mark">
-                        {tool ? <ToolMark name={tool} /> : <StateDot tone={TONE[item.kind]} />}
+                        {tool ? <ToolMark name={tool} /> : <StateDot tone={toneOf(item)} />}
                       </span>
                       <span className="ask-body">
                         <a href={`/decide?d=${encodeURIComponent(item.id)}`}>
                           {!item.seen && <span className="ui-unseen" title={m.decide_unseen()} />}
                           {say(item).what}
                         </a>
-                        {item.kind === 'quota_warning' && (
+                        {item.decision.view === 'quota' && (
                           // 098: a tool near its free allowance, with its pace.
                           <span className="ask-quota">
                             <span className="small mute">{quotaFacts(item)}</span>

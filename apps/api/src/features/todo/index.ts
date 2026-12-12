@@ -11,6 +11,7 @@ import { resolveTemplate, catalogFor, type Catalog } from '../catalog/index.js';
 import { minutesView } from '../minutes/index.js';
 import { dueSoon } from '../tasks/index.js';
 import { waitingProposals } from '../gateway/index.js';
+import { decisionOf, sentenceOf, type Decision } from './decision.js';
 
 /**
  * What waits for the person now (042), in one place: the console's first card. Each item says
@@ -67,6 +68,8 @@ export interface TodoItem {
   detail: Record<string, string | number | null>;
   /** Where the gesture is, in the console. */
   href: string;
+  /** 127: the one block every screen and chat reads the decision from. */
+  decision?: Decision;
 }
 
 export async function todo(
@@ -386,7 +389,7 @@ export async function todo(
       });
 
     return items
-      .map((item) => ({ ...item, id: todoId(item) }))
+      .map((item) => ({ ...item, id: todoId(item), decision: decisionOf(item) }))
       .sort((a, b) => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind));
   });
 }
@@ -437,51 +440,8 @@ export function todoRoutes(deps: { pool: Pool; catalog: Catalog; now?: () => Dat
 
 /**
  * Each item in one plain sentence, with its gesture (051): an assistant relays it as it is, so a
- * missing key is never dropped as « not a decision ». English: the assistant speaks the person's
- * language.
+ * missing key is never dropped as « not a decision ». Read from the decision itself (127).
  */
 export function sayItem(item: TodoItem): string {
-  const p = item.projectName ?? 'A project';
-  const d = item.detail;
-  const why = typeof d.reason === 'string' && d.reason ? ` (${d.reason})` : '';
-  switch (item.kind) {
-    case 'release_waiting':
-      return `${p}: release #${d.number} waits for your approval in the console.`;
-    case 'release_not_live':
-      return `${p}: release #${d.number} is merged, but production does not serve it yet.`;
-    case 'rollback_requested':
-      return `${p}: a rollback was requested${why}; you decide it in the console.`;
-    case 'production_rolled_back':
-      return `${p}: production was rolled back automatically${why}.`;
-    case 'agent_stale':
-      return `${String(d.agent)} uses an old list of Pono's tools: remove it in your AI and add it again with the same address.`;
-    case 'task_to_decide':
-      return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} is done and checked; the person accepts it or sends it back with a word (decide_task).`;
-    case 'task_handed_back':
-      return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} was handed back${d.note ? `: ${String(d.note)}` : ''}; unblock it, then give it back to the routine.`;
-    case 'launch_paused':
-      return `${p}: Pono stopped launching tasks after ${String(d.failures)} failed runs in a row; look at the journal, then resume launches in the console.`;
-    case 'task_due_soon':
-      return `${p}: task #${d.number}${d.title ? ` « ${String(d.title)} »` : ''} is due on ${String(d.due)} and is not done yet; move its date (plan_task) or give it priority.`;
-    case 'minutes_warning':
-      return `${item.projectName ?? 'The account'}: ${String(d.used)} of ${String(d.limit)} sandbox minutes used this month (80 % reached).`;
-    case 'minutes_reached':
-      return d.tokens !== undefined
-        ? `The account reached its token budget this month (${String(d.tokens)} of ${String(d.limit)}): Pono launches nothing more; raise the budget in the console, or wait for next month.`
-        : `${item.projectName ?? 'The account'}: this month's ${String(d.limit)} sandbox minutes are spent; Pono launches nothing more and puts the sandboxes to sleep. Raise the budget in the console, or wait for next month.`;
-    case 'outside_proposal':
-      return `${item.projectName ?? 'The account'}: a call to ${String(d.tool)} on the person's ${String(d.server)} waits for their approval in the console.`;
-    case 'loop_proposal':
-      return d.action === 'rollback'
-        ? `${p}: release #${String(d.release)} broke production in the hour after it went live. The person goes back to the previous version or dismisses it in the console.`
-        : `${p}: ${String(d.title)} (seen ${String(d.occurrences)} time(s)). The person makes it a task or dismisses it in the console.`;
-    case 'business_proposal':
-      return `${p}: last week's figures suggest « ${String(d.kind)} »; the person makes it a task or lets it go in the console. Pono never launches it alone.`;
-    case 'note_proposal':
-      return `${p}: after task #${String(d.number)}, the agent proposes a note for the project's instructions: « ${String(d.text)} ». The person accepts it or lets it go in the console.`;
-    case 'quota_warning':
-      return `${String(d.provider)}${d.subject ? ` (${String(d.subject)})` : ''}: ${Math.round(Number(d.ratio) * 100)} % of the free allowance used (${String(d.used)} of ${String(d.quota)} ${String(d.unit)})${d.fullBy ? `; at this pace it is full around ${String(d.fullBy)}` : ''}. The person chooses: a paid plan at ${String(d.provider)}, or less use.`;
-    case 'key_missing':
-      return `${p}: the ${String(d.need)} key is missing (for example ${String(d.example)}); set it in the project's variables in the console.`;
-  }
+  return sentenceOf(item);
 }
