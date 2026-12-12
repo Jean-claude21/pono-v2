@@ -2533,3 +2533,16 @@ main contre la décision de généricité ; garde tout ce qu'elles montrent.
 - **Dates facultatives dans le plan** : `milestone` par phase, `not_before` et `due` par tâche.
 - **Agenda par abonnement** : une adresse secrète par projet, dont seul le condensé est gardé ; une
   nouvelle coupe l'ancienne. Lue à la demande par l'agenda, jamais par une tâche planifiée.
+
+## D-140 — Ce que le test réel du chat a corrigé (135)
+
+**Tranché le 2026-12-12**, après un test avec un vrai assistant relié à Pono et une personne simulée.
+
+- **Un test réel avant chaque mise en production importante** : un assistant installé sur la machine,
+  relié par MCP, et une personne jouée par un agent qui ne connaît pas le code. Les tests
+  automatiques ne suffisent pas : le faux dépôt répond tout de suite, le vrai non.
+- **La parole de la personne démarre le plan, partout** : `add_task` avec `phase` démarre le dernier
+  plan proposé. Jamais de renvoi vers la console pour valider (D-137).
+- **Un seul plan par projet** : valider un plan écarte les autres propositions.
+- **Pono s'adapte à l'assistant** : le nom du projet est pris comme la personne le dit ; la
+  conversation gardée revient à la reprise ; ce que l'assistant oublie lui est dit, sans refus.

@@ -270,7 +270,12 @@ const phasedPlan = z.object({
       outcome: z.string().optional().describe('What changes for the person once it is done.'),
       features: z.array(z.string()).optional().describe('« Quand … alors l’app … », one each.'),
       exit: z.array(z.string()).optional().describe('Measurable, checked before moving on.'),
-      tools: z.array(z.string()).optional().describe('Services to link in this phase.'),
+      tools: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Services to link in this phase, one short name each (« SMS », « Paiement mobile »), never a sentence.',
+        ),
       milestone: z.string().optional().describe('134: the day it should be done, YYYY-MM-DD.'),
       tasks: z
         .array(
@@ -2005,8 +2010,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         template: z.string().optional(),
         name: z
           .string()
-          .regex(/^[a-z0-9][a-z0-9-]{1,38}$/)
-          .optional(),
+          .min(1)
+          .max(80)
+          .optional()
+          .describe(
+            'The project name, as the person says it (« Mon Pressing »): Pono turns it into the repository name (mon-pressing).',
+          ),
         frame: z
           .object({
             idea: z.string().describe('The idea, in the person’s words.'),
@@ -2098,8 +2107,10 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       },
       annotations: act,
     },
-    async (input) =>
+    async (raw) =>
       acting(async () => {
+        // 134, real test: assistants pass the name as the person says it; Pono makes it a slug.
+        const input = raw.name === undefined ? raw : { ...raw, name: repositoryName(raw.name) };
         const drafting = input.draft ?? input.frame;
         const launching = !!(input.template && input.name);
         // 132: a reframe of a launched project, validated on the person's word in the chat.
@@ -2137,9 +2148,23 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             missing: saved.coverage.missing,
             assumptions: saved.coverage.assumptions,
             draft: saved.brief,
+            conversation: saved.conversation,
             knownNeeds: (await withOrganization(deps.pool, actor.organizationId, needCatalog)).map(
               (n) => n.id,
             ),
+            // 134, real test: what the assistant forgot to keep, said to the assistant only.
+            keep: [
+              ...(saved.brief.needs.length
+                ? []
+                : [
+                    'needs is empty: set it from knownNeeds for the services the uses call for (sms, payments, mail…), so Pono proposes the loops that watch them.',
+                  ]),
+              ...(saved.conversation
+                ? []
+                : [
+                    'No conversation kept: pass conversation (what the person said, in their words) so another chat can take this draft up.',
+                  ]),
+            ],
             next: saved.brief.projectId
               ? 'Show the person the brief in the chat. On their word, call again with briefId and launch: true; a pull request then proposes PRODUCT.md.'
               : input.launch
@@ -2491,7 +2516,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-12T12:00:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-12T16:00:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {
@@ -2567,4 +2592,19 @@ export function mcpHandler(deps: McpDeps) {
     // 088: every line this request writes names the assistant (« ChatGPT », « Claude »…).
     return withOrigin(`chat:${agent.name}`, () => transport.handleRequest(c.req.raw));
   };
+}
+
+/** A repository name from the name the person gives (« Mon Pressing » → mon-pressing). */
+export function repositoryName(name: string): string {
+  const slug = name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '')
+    .slice(0, 39)
+    .replace(/-+$/u, '');
+  if (!/^[a-z0-9][a-z0-9-]{1,38}$/u.test(slug))
+    throw new AppError('request.invalid', 400, 'Give the project a name with letters or digits.');
+  return slug;
 }

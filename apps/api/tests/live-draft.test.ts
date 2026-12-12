@@ -128,6 +128,14 @@ describe('the live draft (132)', () => {
     // Taken up from another chat: the draft comes back whole, conversation kept in Pono.
     const again = await tool(client, 'launch_project', { briefId: first.briefId });
     expect(again.draft.plan.phases).toHaveLength(2);
+    // 134, real test: the conversation comes back too, and the assistant hears what it forgot.
+    expect(again.conversation).toContain('je perds les tickets papier');
+    expect(again.keep.join(' ')).toContain('needs is empty');
+    const fresh = await tool(client, 'launch_project', {
+      draft: { idea: 'Un site pour mon pressing', track: 'quick', lang: 'fr', needs: ['sms'] },
+    });
+    expect(fresh.keep).toHaveLength(1);
+    expect(fresh.keep[0]).toContain('conversation');
 
     // « Enregistre et lance »: no console click.
     const name = `pressing-${randomUUID().slice(0, 6)}`;

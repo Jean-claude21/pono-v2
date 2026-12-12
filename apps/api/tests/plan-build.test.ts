@@ -168,4 +168,43 @@ describe('a plan from the brief, then the build (130, 132)', () => {
     expect(issues.map((i) => i.title)).toEqual(['Email « c’est prêt »']);
     expect(issues[0]!.body).toContain("Cas d'usage : Prévenir le client quand c’est prêt");
   });
+
+  it('starts a phase even when the code host does not list the new tasks yet (134)', async () => {
+    const p = await launched();
+    const proposed = await tool(p.client, 'add_task', { projectId: p.id, plan: PLAN });
+    t.world.listLag = true;
+    try {
+      const done = await validatePlan(t.deps as never, systemActor(p.org), proposed.planId, {});
+      expect(done.status).toBe('validated');
+      const issues = t.world.issues.get(`jc/${p.name}`)!;
+      expect(issues.map((i) => i.title)).toEqual(['Saisir un dépôt', 'Encaisser au retrait']);
+    } finally {
+      t.world.listLag = false;
+    }
+  });
+
+  it('starts the proposed plan on the person’s word in the chat, as Pono tells the assistant (134)', async () => {
+    const p = await launched();
+    const proposed = await tool(p.client, 'add_task', { projectId: p.id, plan: PLAN });
+    expect(proposed.next).toContain('phase');
+    const latest = await tool(p.client, 'add_task', { projectId: p.id, plan: PLAN });
+    const started = await tool(p.client, 'add_task', {
+      projectId: p.id,
+      plan: PLAN,
+      phase: 'comptoir',
+    });
+    // The plan that runs is the last one proposed; the first proposal stops waiting.
+    const first = await (await call(t, p.cookie, `/v1/plans/${proposed.planId}`)).json();
+    expect(first.status).toBe('dropped');
+    const last = await (await call(t, p.cookie, `/v1/plans/${latest.planId}`)).json();
+    expect(last.status).toBe('validated');
+    expect(started.error).toBeUndefined();
+    expect(started.build.current).toBe('comptoir');
+    expect(t.world.issues.get(`jc/${p.name}`)!.map((i) => i.title)).toEqual([
+      'Saisir un dépôt',
+      'Encaisser au retrait',
+    ]);
+    const waiting = (await (await call(t, p.cookie, '/v1/decisions')).json()).decisions;
+    expect(waiting.find((d: { kind: string }) => d.kind === 'plan_to_validate')).toBeFalsy();
+  });
 });
