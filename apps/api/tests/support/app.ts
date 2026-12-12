@@ -431,6 +431,7 @@ export function world(): World {
 }
 
 export function fakeAdapters(w: World): AppDeps['adapters'] {
+  const issued = new Map<string, number>();
   const codeHost: CodeHost = {
     id: 'code',
     async listRepositories(credential) {
@@ -509,11 +510,15 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     },
     async createIssue(_c, fullName, input) {
       const list = w.issues.get(fullName) ?? [];
+      // A closed issue keeps its number: the next one never takes it again.
+      const number =
+        Math.max(list.length, ...list.map((i) => i.number), issued.get(fullName) ?? 0) + 1;
+      issued.set(fullName, number);
       const made = {
-        number: list.length + 1,
+        number,
         title: input.title,
         body: input.body,
-        url: `https://code.test/${fullName}/issues/${list.length + 1}`,
+        url: `https://code.test/${fullName}/issues/${number}`,
         labels: input.labels,
         due: null,
         createdAt: new Date(),

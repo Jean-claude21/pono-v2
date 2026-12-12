@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BriefLoops } from '@/features/loops/BriefLoops';
+import { PlanPhases, type PhaseView } from '@/features/plans/PlanByUse';
 import { Shell } from '@/features/shell/Shell';
 import { PageHead, Loading } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
@@ -8,6 +9,7 @@ import { CopyField } from '@/features/start/Start';
 import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { Button } from '@/ui/kit';
 
 export const Route = createFileRoute('/briefs/$id')({
@@ -35,13 +37,19 @@ interface Brief {
   projectId: string | null;
   projectName: string | null;
   idea: string;
-  who: string;
+  who: Text;
   uses: string[];
   criteria: string[];
   needs: Need[];
   tone: Text;
   avoid: Text;
   status: 'draft' | 'validated' | 'dropped';
+  problem: Text;
+  never: string[];
+  assumptions: string[];
+  plan: { goal?: string; phases: PhaseView[] } | null;
+  /** 132: what the draft still lacks; the chat asks it or marks an assumption. */
+  coverage?: { missing: { field: string; ask: { fr: string; en: string } }[] };
 }
 
 type Validated = Brief & { pullRequest: { url: string; number: number } | null };
@@ -72,7 +80,7 @@ function Correct({
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({
     idea: brief.idea,
-    who: brief.who,
+    who: brief.who ?? '',
     uses: brief.uses.join('\n'),
     criteria: brief.criteria.join('\n'),
     needs: brief.needs,
@@ -252,8 +260,13 @@ function BriefPage() {
           <Part title={m.brief_idea()}>
             <p className="brief-idea">{b.idea}</p>
           </Part>
+          {b.problem && (
+            <Part title={m.brief_problem()}>
+              <p>{b.problem}</p>
+            </Part>
+          )}
           <Part title={m.brief_who()}>
-            <p>{b.who}</p>
+            <p className={b.who ? undefined : 'soft'}>{b.who ?? m.brief_none()}</p>
           </Part>
           <Part title={m.brief_uses()}>
             {draft && <p className="small soft">{m.brief_uses_hint()}</p>}
@@ -305,6 +318,40 @@ function BriefPage() {
           <Part title={m.brief_avoid()}>
             <p className={b.avoid ? undefined : 'soft'}>{b.avoid ?? m.brief_none()}</p>
           </Part>
+          {b.never.length > 0 && (
+            <Part title={m.brief_never()}>
+              <ul className="brief-list">
+                {b.never.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </Part>
+          )}
+          {b.plan && (
+            <Part title={m.planprop_phases()}>
+              {b.plan.goal && <p className="small soft">{b.plan.goal}</p>}
+              <PlanPhases phases={b.plan.phases} />
+            </Part>
+          )}
+          {b.assumptions.length > 0 && (
+            <Part title={m.brief_assumptions()}>
+              <ul className="brief-list">
+                {b.assumptions.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </Part>
+          )}
+          {draft && !!b.coverage?.missing.length && (
+            <Part title={m.brief_missing()}>
+              <p className="small soft">{m.brief_missing_hint()}</p>
+              <ul className="brief-list">
+                {b.coverage.missing.map((g) => (
+                  <li key={g.field}>{getLocale() === 'en' ? g.ask.en : g.ask.fr}</li>
+                ))}
+              </ul>
+            </Part>
+          )}
           {draft && (
             <div className="row brief-actions">
               <Button

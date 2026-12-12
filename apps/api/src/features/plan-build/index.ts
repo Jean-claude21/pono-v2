@@ -9,13 +9,15 @@ import { proposeFile, type ManifestDeps } from '../manifest/index.js';
 import { addTask, listTasks, planTask } from '../tasks/index.js';
 
 /**
- * A plan proposed from the brief (130, D-135): phases and tasks, each tied to a use of the validated
- * brief, every use served. The person validates it in the console; Pono then writes .pono/plan.yaml
- * in a pull request and adds the tasks, in order, for the routine to code. The build stops where
- * every task stops: on its criteria, accepted by the person, or on the limits already in force.
+ * A plan in phases (130, D-135; 132, D-137): each phase says what changes for the person, its
+ * features, its exit criteria and its tasks. Pono checks it and says what is missing, never refuses
+ * it for that. On the person's word (in the chat or in the console) Pono writes .pono/plan.yaml in a
+ * pull request and opens the tasks of one phase at a time (rolling wave); the next phase starts when
+ * the person says so, once its exit criteria are met.
  */
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,48}$/);
+const sentences = (max: number) => z.array(z.string().trim().min(1).max(300)).max(max);
 export const proposedPlan = z.strictObject({
   goal: z.string().trim().min(1).max(300).optional(),
   phases: z
@@ -23,18 +25,22 @@ export const proposedPlan = z.strictObject({
       z.strictObject({
         id,
         title: z.string().trim().min(1).max(120),
+        outcome: z.string().trim().min(1).max(500).optional(),
+        features: sentences(40).optional(),
+        exit: sentences(20).optional(),
+        tools: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
         tasks: z
           .array(
             z.strictObject({
               id,
               title: z.string().trim().min(3).max(200),
-              use_case: z.string().trim().min(1).max(200),
-              criteria: z.array(z.string().trim().min(2).max(300)).min(1).max(20),
+              use_case: z.string().trim().min(1).max(200).optional(),
+              criteria: sentences(20).optional(),
               after: z.array(id).max(20).optional(),
             }),
           )
-          .min(1)
-          .max(60),
+          .max(60)
+          .default([]),
       }),
     )
     .min(1)
@@ -51,6 +57,7 @@ interface Row {
   status: 'draft' | 'validated' | 'dropped';
   tasks: Record<string, number>;
   pull_request: number | null;
+  current_phase: string | null;
   uses: string[] | null;
   created_at: Date;
 }
@@ -69,6 +76,19 @@ export interface UseProgress {
   done: number;
 }
 
+export interface PhaseProgress {
+  id: string;
+  title: string;
+  outcome: string | null;
+  features: string[];
+  exit: string[];
+  tools: string[];
+  /** done: every task opened for it is closed; running: the current one; planned: not started. */
+  state: 'done' | 'running' | 'planned';
+  tasks: number;
+  done: number;
+}
+
 export interface PlanProposalView {
   id: string;
   projectId: string;
@@ -79,11 +99,15 @@ export interface PlanProposalView {
   pullRequest: number | null;
   /** The plan read by use case (130): each use of the brief, its tasks, how many are done. */
   uses: UseProgress[];
-  phases: { id: string; title: string }[];
+  phases: PhaseProgress[];
+  /** The phase running now (132), null before the plan starts. */
+  current: string | null;
+  /** The phase that comes next, once the current one is done; null when none is left. */
+  next: string | null;
 }
 
 const COLUMNS = `x.id, x.project_id, p.name AS project_name, x.brief_id, x.plan, x.status, x.tasks,
-  x.pull_request, b.uses, x.created_at`;
+  x.pull_request, x.current_phase, b.uses, x.created_at`;
 
 async function row(client: Client, proposalId: string): Promise<Row> {
   if (!z.string().uuid().safeParse(proposalId).success)
@@ -100,25 +124,61 @@ async function row(client: Client, proposalId: string): Promise<Row> {
 }
 
 const allTasks = (plan: ProposedPlan) =>
-  plan.phases.flatMap((ph) => ph.tasks.map((t) => ({ ...t, phase: ph.title })));
+  plan.phases.flatMap((ph) => ph.tasks.map((t) => ({ ...t, phase: ph.title, phaseId: ph.id })));
+
+const NO_USE = '';
 
 /** The plan by use, in the brief's order, then any use the brief does not name. */
 function byUse(r: Row, open: Map<number, string> | null): UseProgress[] {
   const tasks = allTasks(r.plan);
-  const uses = [...new Set([...(r.uses ?? []), ...tasks.map((t) => t.use_case)])];
+  const uses = [...new Set([...(r.uses ?? []), ...tasks.map((t) => t.use_case ?? NO_USE)])];
   return uses.map((use) => {
     const mine = tasks
-      .filter((t) => t.use_case === use)
+      .filter((t) => (t.use_case ?? NO_USE) === use)
       .map((t) => {
         const number = r.tasks[t.id] ?? null;
         const state = number === null || open === null ? null : (open.get(number) ?? 'done');
-        return { id: t.id, title: t.title, phase: t.phase, criteria: t.criteria, number, state };
+        const criteria = t.criteria ?? [];
+        return { id: t.id, title: t.title, phase: t.phase, criteria, number, state };
       });
     return { use, tasks: mine, done: mine.filter((t) => t.state === 'done').length };
   });
 }
 
+function phasesOf(r: Row, open: Map<number, string> | null): PhaseProgress[] {
+  return r.plan.phases.map((ph) => {
+    const numbers = ph.tasks.map((t) => r.tasks[t.id]).filter((n): n is number => !!n);
+    const done = open === null ? 0 : numbers.filter((n) => !open.has(n)).length;
+    const started = numbers.length > 0;
+    const state =
+      started && open !== null && done === numbers.length
+        ? 'done'
+        : ph.id === r.current_phase
+          ? 'running'
+          : started
+            ? 'running'
+            : 'planned';
+    return {
+      id: ph.id,
+      title: ph.title,
+      outcome: ph.outcome ?? null,
+      features: ph.features ?? [],
+      exit: ph.exit ?? [],
+      tools: ph.tools ?? [],
+      state,
+      tasks: ph.tasks.length,
+      done,
+    };
+  });
+}
+
 function view(r: Row, open: Map<number, string> | null): PlanProposalView {
+  const phases = phasesOf(r, open);
+  const at = phases.findIndex((p) => p.id === r.current_phase);
+  const next =
+    at >= 0 && phases[at]!.state === 'done'
+      ? (phases.find((p) => p.state === 'planned')?.id ?? null)
+      : null;
   return {
     id: r.id,
     projectId: r.project_id,
@@ -128,56 +188,82 @@ function view(r: Row, open: Map<number, string> | null): PlanProposalView {
     status: r.status,
     pullRequest: r.pull_request,
     uses: byUse(r, open),
-    phases: r.plan.phases.map((p) => ({ id: p.id, title: p.title })),
+    phases,
+    current: r.current_phase,
+    next,
   };
 }
 
+export interface PlanGaps {
+  /** Uses the brief names that no task serves yet. */
+  uncovered: string[];
+  /** Uses a task names that the brief does not. */
+  unknown: string[];
+  /** Tasks with nothing to check them by. */
+  withoutCriteria: string[];
+  /** Phases with no exit criteria: nobody can say when they are over. */
+  withoutExit: string[];
+}
+
 /**
- * Ties each task to a use of the brief: its exact words, or its number in the brief (« 2 »). Every
- * use must be served by a task; a use the brief does not name is refused.
+ * Ties each task to a use of the brief: its exact words, or its number in the brief (« 2 »). What
+ * does not tie is said, never refused (132): the person may decide a use waits, or a task stands
+ * on its own.
  */
-export function tieToBrief(plan: ProposedPlan, uses: string[] | null): ProposedPlan {
-  if (!uses) return plan;
+export function tieToBrief(
+  plan: ProposedPlan,
+  uses: string[] | null,
+): { plan: ProposedPlan; gaps: PlanGaps } {
   const unknown: string[] = [];
   const tied: ProposedPlan = {
     ...plan,
     phases: plan.phases.map((ph) => ({
       ...ph,
       tasks: ph.tasks.map((t) => {
+        if (!uses?.length || !t.use_case) return t;
         const n = /^\d+$/.test(t.use_case) ? uses[Number(t.use_case) - 1] : undefined;
-        const use = n ?? uses.find((u) => u.trim().toLowerCase() === t.use_case.toLowerCase());
+        const use = n ?? uses.find((u) => u.trim().toLowerCase() === t.use_case!.toLowerCase());
         if (!use) unknown.push(t.use_case);
         return { ...t, use_case: use ?? t.use_case };
       }),
     })),
   };
-  if (unknown.length)
-    throw new AppError('plan.unknown_use', 422, 'A task serves a use the brief does not name.', {
-      unknown: [...new Set(unknown)],
-      uses,
-    });
   const served = new Set(allTasks(tied).map((t) => t.use_case));
-  const missing = uses.filter((u) => !served.has(u));
-  if (missing.length)
-    throw new AppError('plan.uses_uncovered', 422, 'Every use of the brief needs a task.', {
-      missing,
-    });
-  return tied;
+  return {
+    plan: tied,
+    gaps: {
+      uncovered: (uses ?? []).filter((u) => !served.has(u)),
+      unknown: [...new Set(unknown)],
+      withoutCriteria: allTasks(tied)
+        .filter((t) => !t.criteria?.length)
+        .map((t) => t.id),
+      withoutExit: tied.phases.filter((p) => !p.exit?.length).map((p) => p.id),
+    },
+  };
 }
 
 /** As .pono/plan.yaml: the file the repository keeps, checked like any plan (115). */
-export function asPlanFile(plan: ProposedPlan, numbers: Record<string, number> = {}): Plan {
+export function asPlanFile(
+  plan: ProposedPlan,
+  numbers: Record<string, number> = {},
+  current: string | null = null,
+): Plan {
   return {
     version: 1,
     ...(plan.goal ? { goal: plan.goal } : {}),
+    ...(current ? { current } : {}),
     phases: plan.phases.map((ph) => ({
       id: ph.id,
       title: ph.title,
+      ...(ph.outcome ? { outcome: ph.outcome } : {}),
+      ...(ph.features?.length ? { features: ph.features } : {}),
+      ...(ph.exit?.length ? { exit: ph.exit } : {}),
+      ...(ph.tools?.length ? { tools: ph.tools } : {}),
       tasks: ph.tasks.map((t) => ({
         id: t.id,
         title: t.title,
-        use_case: t.use_case,
-        criteria: t.criteria,
+        ...(t.use_case ? { use_case: t.use_case } : {}),
+        ...(t.criteria?.length ? { criteria: t.criteria } : {}),
         ...(t.after?.length ? { after: t.after } : {}),
         ...(numbers[t.id] ? { issue: numbers[t.id]! } : {}),
       })),
@@ -185,13 +271,8 @@ export function asPlanFile(plan: ProposedPlan, numbers: Record<string, number> =
   };
 }
 
-/** A plan proposed by the chat: checked, tied to the brief, kept as a draft for the person. */
-export async function proposePlan(
-  deps: ManifestDeps,
-  actor: Actor,
-  projectId: string,
-  raw: unknown,
-): Promise<PlanProposalView & { link: string }> {
+/** Reads a plan as the chat sends it: its shape, then the checks of any plan.yaml (115). */
+export function readProposed(raw: unknown): ProposedPlan {
   const parsed = proposedPlan.safeParse(raw);
   if (!parsed.success)
     throw new AppError('plan.invalid', 422, 'The plan does not read.', {
@@ -202,34 +283,65 @@ export async function proposePlan(
     throw new AppError('plan.invalid', 422, 'The plan does not read.', {
       problems: reading.problems,
     });
-  const r = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    const p = await client.query('SELECT 1 FROM projects WHERE id = $1', [projectId]);
-    if (!p.rowCount) throw new AppError('project.not_found', 404, 'No such project.');
-    // The project's brief: the last one validated for it (129).
-    const brief = (
-      await client.query<{ id: string; uses: string[] }>(
-        `SELECT id, uses FROM briefs WHERE project_id = $1 AND status = 'validated'
-         ORDER BY validated_at DESC LIMIT 1`,
-        [projectId],
-      )
-    ).rows[0];
-    const plan = tieToBrief(parsed.data, brief?.uses ?? null);
-    const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO plan_proposals (organization_id, project_id, brief_id, plan, created_by)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [actor.organizationId, projectId, brief?.id ?? null, JSON.stringify(plan), actor.personId],
-    );
-    await record(client, {
-      organizationId: actor.organizationId,
+  return parsed.data;
+}
+
+/** The project's brief: the last one validated for it (129). */
+async function projectBrief(client: Client, projectId: string) {
+  return (
+    await client.query<{ id: string; uses: string[] }>(
+      `SELECT id, uses FROM briefs WHERE project_id = $1 AND status = 'validated'
+       ORDER BY validated_at DESC LIMIT 1`,
+      [projectId],
+    )
+  ).rows[0];
+}
+
+async function insertPlan(
+  client: Client,
+  actor: Actor,
+  projectId: string,
+  raw: unknown,
+  briefId?: string | null,
+): Promise<{ id: string; gaps: PlanGaps }> {
+  const p = await client.query('SELECT 1 FROM projects WHERE id = $1', [projectId]);
+  if (!p.rowCount) throw new AppError('project.not_found', 404, 'No such project.');
+  const brief = await projectBrief(client, projectId);
+  const { plan, gaps } = tieToBrief(readProposed(raw), brief?.uses ?? null);
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO plan_proposals (organization_id, project_id, brief_id, plan, created_by)
+     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+    [
+      actor.organizationId,
       projectId,
-      action: 'plan.proposed',
-      actorPerson: actor.personId,
-      channel: actor.channel,
-      detail: { plan: rows[0]!.id, tasks: allTasks(plan).length },
-    });
-    return row(client, rows[0]!.id);
+      briefId ?? brief?.id ?? null,
+      JSON.stringify(plan),
+      actor.personId,
+    ],
+  );
+  await record(client, {
+    organizationId: actor.organizationId,
+    projectId,
+    action: 'plan.proposed',
+    actorPerson: actor.personId,
+    channel: actor.channel,
+    detail: { plan: rows[0]!.id, tasks: allTasks(plan).length },
   });
-  return { ...view(r, null), link: `${deps.publicUrl ?? ''}/plans/${r.id}` };
+  return { id: rows[0]!.id, gaps };
+}
+
+/** A plan proposed by the chat: checked, tied to the brief, kept as a draft with what it lacks. */
+export async function proposePlan(
+  deps: ManifestDeps,
+  actor: Actor,
+  projectId: string,
+  raw: unknown,
+): Promise<PlanProposalView & { link: string; gaps: PlanGaps }> {
+  const { r, gaps } = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const made = await insertPlan(client, actor, projectId, raw);
+    return { r: await row(client, made.id), gaps: made.gaps };
+  });
+  return { ...view(r, null), link: `${deps.publicUrl ?? ''}/plans/${r.id}`, gaps };
 }
 
 async function openStates(
@@ -268,20 +380,62 @@ export async function draftPlans(
   }));
 }
 
-const personOnly = (actor: Actor) => {
-  if (actor.channel !== 'console')
-    throw new AppError(
-      'plan.person_only',
-      403,
-      'Only the person validates a plan, in the console.',
-    );
-};
-
 const keepInput = z.object({ keep: z.array(id).max(600).optional() }).optional();
 
 /**
- * Validated by the person, with the tasks they kept: .pono/plan.yaml in a pull request, then the
- * tasks added in the plan's order, each waiting for those it comes after.
+ * Opens the tasks of one phase, in the plan's order, each waiting for those it comes after, then
+ * writes .pono/plan.yaml in a pull request with the phase running (132: one phase at a time).
+ */
+async function startPhase(
+  deps: ManifestDeps,
+  actor: Actor,
+  r: Row,
+  plan: ProposedPlan,
+  phaseId: string,
+): Promise<{ numbers: Record<string, number>; pullRequest: { url: string; number: number } }> {
+  const phase = plan.phases.find((p) => p.id === phaseId);
+  if (!phase) throw new AppError('plan.unknown_phase', 404, 'No such phase in this plan.');
+  const numbers: Record<string, number> = { ...r.tasks };
+  for (const t of allTasks(plan).filter((x) => x.phaseId === phaseId && !numbers[x.id])) {
+    const added = await addTask(deps, actor, r.project_id, {
+      title: t.title,
+      detail: [
+        ...(t.use_case ? [`Cas d'usage : ${t.use_case}`] : []),
+        `Phase : ${t.phase}`,
+        `Plan : ${PLAN_PATH} (${t.id})`,
+      ].join('\n'),
+      source: 'person',
+      criteria: t.criteria ?? [],
+    });
+    numbers[t.id] = added.number;
+    const after = (t.after ?? []).map((a) => numbers[a]).filter((n): n is number => !!n);
+    if (after.length) await planTask(deps, actor, r.project_id, added.number, { after });
+  }
+  const pullRequest = await proposeFile(deps, actor, r.project_id, {
+    path: PLAN_PATH,
+    content: writePlan(asPlanFile(plan, numbers, phaseId)),
+  });
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    await client.query(
+      `UPDATE plan_proposals SET status = 'validated', validated_at = COALESCE(validated_at, now()),
+         plan = $2, tasks = $3, pull_request = $4, current_phase = $5 WHERE id = $1`,
+      [r.id, JSON.stringify(plan), JSON.stringify(numbers), pullRequest.number, phaseId],
+    );
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId: r.project_id,
+      action: r.status === 'validated' ? 'plan.phase_started' : 'plan.validated',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { plan: r.id, phase: phaseId, pullRequest: pullRequest.number },
+    });
+  });
+  return { numbers, pullRequest };
+}
+
+/**
+ * Validated on the person's word, in the chat or the console, with the tasks they kept: the first
+ * phase starts (132: no channel is refused; the chat relays the person's yes).
  */
 export async function validatePlan(
   deps: ManifestDeps,
@@ -289,7 +443,6 @@ export async function validatePlan(
   proposalId: string,
   raw: unknown,
 ): Promise<PlanProposalView & { pullRequestUrl: string }> {
-  personOnly(actor);
   const input = keepInput.safeParse(raw);
   if (!input.success) throw new AppError('request.invalid', 400, 'Expected the tasks to keep.');
   const r = await withOrganization(deps.pool, actor.organizationId, (c) => row(c, proposalId));
@@ -298,54 +451,87 @@ export async function validatePlan(
   const keep = input.data?.keep ? new Set(input.data.keep) : null;
   const plan: ProposedPlan = {
     ...r.plan,
-    phases: r.plan.phases
-      .map((ph) => ({
-        ...ph,
-        tasks: ph.tasks
-          .filter((t) => !keep || keep.has(t.id))
-          .map((t) => ({ ...t, after: (t.after ?? []).filter((a) => !keep || keep.has(a)) })),
-      }))
-      .filter((ph) => ph.tasks.length > 0),
+    phases: r.plan.phases.map((ph) => ({
+      ...ph,
+      tasks: ph.tasks
+        .filter((t) => !keep || keep.has(t.id))
+        .map((t) => ({ ...t, after: (t.after ?? []).filter((a) => !keep || keep.has(a)) })),
+    })),
   };
-  if (plan.phases.length === 0) throw new AppError('plan.empty', 422, 'Keep at least one task.');
-  // The tasks first, in order: their numbers go into the plan file.
-  const numbers: Record<string, number> = {};
-  for (const t of allTasks(plan)) {
-    const added = await addTask(deps, actor, r.project_id, {
-      title: t.title,
-      detail: [
-        `Cas d'usage : ${t.use_case}`,
-        `Phase : ${t.phase}`,
-        `Plan : ${PLAN_PATH} (${t.id})`,
-      ].join('\n'),
-      source: 'person',
-      criteria: t.criteria,
-    });
-    numbers[t.id] = added.number;
-    const after = (t.after ?? []).map((a) => numbers[a]).filter((n): n is number => !!n);
-    if (after.length) await planTask(deps, actor, r.project_id, added.number, { after });
-  }
-  const pr = await proposeFile(deps, actor, r.project_id, {
-    path: PLAN_PATH,
-    content: writePlan(asPlanFile(plan, numbers)),
+  const first = plan.phases.find((p) => p.tasks.length > 0);
+  if (!first) throw new AppError('plan.empty', 422, 'Keep at least one task.');
+  const { pullRequest } = await startPhase(deps, actor, r, plan, first.id);
+  const done = await withOrganization(deps.pool, actor.organizationId, (c) => row(c, proposalId));
+  return { ...view(done, await openStates(deps, actor, done)), pullRequestUrl: pullRequest.url };
+}
+
+/** At launch (132): the plan agreed in the chat starts at once, its first phase opened. */
+export async function acceptPlan(
+  deps: ManifestDeps,
+  actor: Actor,
+  projectId: string,
+  briefId: string,
+  raw: unknown,
+): Promise<{ build: PlanProposalView; gaps: PlanGaps; pullRequestUrl: string | null }> {
+  const made = await withOrganization(deps.pool, actor.organizationId, (c) =>
+    insertPlan(c, actor, projectId, raw, briefId),
+  );
+  const r = await withOrganization(deps.pool, actor.organizationId, (c) => row(c, made.id));
+  const first = r.plan.phases.find((p) => p.tasks.length > 0) ?? r.plan.phases[0]!;
+  const { pullRequest } = await startPhase(deps, actor, r, r.plan, first.id);
+  const done = await withOrganization(deps.pool, actor.organizationId, (c) => row(c, made.id));
+  return {
+    build: view(done, await openStates(deps, actor, done)),
+    gaps: made.gaps,
+    pullRequestUrl: pullRequest.url,
+  };
+}
+
+/**
+ * The next phase, on the person's word in the chat (132): the plan may come back detailed (the
+ * tasks of the phase written now, rolling wave); the tasks already opened keep their numbers. With
+ * no phase named, the one after the current phase starts.
+ */
+export async function nextPhase(
+  deps: ManifestDeps,
+  actor: Actor,
+  projectId: string,
+  input: { phase?: string; plan?: unknown },
+): Promise<{ build: PlanProposalView; gaps: PlanGaps | null; pullRequestUrl: string }> {
+  const r = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const last = await lastValidated(client, projectId);
+    if (!last) throw new AppError('plan.none', 404, 'This project has no plan running yet.');
+    return row(client, last);
   });
-  const done = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    await client.query(
-      `UPDATE plan_proposals SET status = 'validated', validated_at = now(), plan = $2, tasks = $3,
-         pull_request = $4 WHERE id = $1`,
-      [proposalId, JSON.stringify(plan), JSON.stringify(numbers), pr.number],
+  let plan = r.plan;
+  let gaps: PlanGaps | null = null;
+  if (input.plan !== undefined) {
+    const brief = await withOrganization(deps.pool, actor.organizationId, (c) =>
+      projectBrief(c, projectId),
     );
-    await record(client, {
-      organizationId: actor.organizationId,
-      projectId: r.project_id,
-      action: 'plan.validated',
-      actorPerson: actor.personId,
-      channel: actor.channel,
-      detail: { plan: proposalId, tasks: Object.keys(numbers).length, pullRequest: pr.number },
-    });
-    return row(client, proposalId);
-  });
-  return { ...view(done, await openStates(deps, actor, done)), pullRequestUrl: pr.url };
+    ({ plan, gaps } = tieToBrief(readProposed(input.plan), brief?.uses ?? null));
+  }
+  const at = plan.phases.findIndex((p) => p.id === r.current_phase);
+  const phaseId = input.phase ?? plan.phases[at + 1]?.id;
+  if (!phaseId) throw new AppError('plan.finished', 409, 'Every phase of this plan has started.');
+  const { pullRequest } = await startPhase(deps, actor, r, plan, phaseId);
+  const done = await withOrganization(deps.pool, actor.organizationId, (c) => row(c, r.id));
+  return {
+    build: view(done, await openStates(deps, actor, done)),
+    gaps,
+    pullRequestUrl: pullRequest.url,
+  };
+}
+
+async function lastValidated(client: Client, projectId: string): Promise<string | null> {
+  const last = (
+    await client.query<{ id: string }>(
+      `SELECT id FROM plan_proposals WHERE project_id = $1 AND status = 'validated'
+       ORDER BY validated_at DESC LIMIT 1`,
+      [projectId],
+    )
+  ).rows[0];
+  return last?.id ?? null;
 }
 
 export async function dropPlan(
@@ -353,7 +539,6 @@ export async function dropPlan(
   actor: Actor,
   proposalId: string,
 ): Promise<PlanProposalView> {
-  personOnly(actor);
   return view(
     await withOrganization(deps.pool, actor.organizationId, async (client) => {
       const r = await row(client, proposalId);
@@ -383,14 +568,8 @@ export async function projectBuild(
   projectId: string,
 ): Promise<PlanProposalView | null> {
   const r = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    const last = (
-      await client.query<{ id: string }>(
-        `SELECT id FROM plan_proposals WHERE project_id = $1 AND status = 'validated'
-         ORDER BY validated_at DESC LIMIT 1`,
-        [projectId],
-      )
-    ).rows[0];
-    return last ? row(client, last.id) : null;
+    const last = await lastValidated(client, projectId);
+    return last ? row(client, last) : null;
   });
   return r ? view(r, await openStates(deps, actor, r)) : null;
 }

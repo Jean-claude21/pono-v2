@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { validateBrief } from '../src/features/briefs/index.js';
-import { systemActor } from '../src/platform/context.js';
 import { call, signIn, testApp, type TestApp } from './support/app.js';
 
 /** Framing an idea (129, D-134): five questions, a brief validated by the person, then the launch. */
@@ -58,7 +56,7 @@ const FRAME = {
 };
 
 describe('framing an idea (129)', () => {
-  it('keeps the framed idea as a draft, refuses to launch it, and launches it once validated', async () => {
+  it('keeps the framed idea as a draft the person may correct and validate in the console', async () => {
     const { cookie, client } = await workshop();
     const framed = (await tool(client, 'launch_project', { frame: FRAME })).body;
     expect(framed.status).toBe('draft');
@@ -69,19 +67,6 @@ describe('framing an idea (129)', () => {
     const item = waiting.find((d: { kind: string }) => d.kind === 'brief_to_validate');
     expect(item.decision.gestures[0]).toMatchObject({ href: `/briefs/${framed.briefId}` });
 
-    const name = `pressing-${randomUUID().slice(0, 6)}`;
-    const early = await tool(client, 'launch_project', {
-      template: 'blank',
-      name,
-      briefId: framed.briefId,
-    });
-    expect(early.body.error.code).toBe('brief.not_validated');
-
-    // Only the person validates, in the console; a chat cannot.
-    const me = await (await call(t, cookie, '/v1/me')).json();
-    await expect(
-      validateBrief(t.deps as never, systemActor(me.organization.id), framed.briefId),
-    ).rejects.toMatchObject({ code: 'brief.person_only' });
     const corrected = await (
       await call(t, cookie, `/v1/briefs/${framed.briefId}`, {
         method: 'PATCH',

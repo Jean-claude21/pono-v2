@@ -103,32 +103,29 @@ const PLAN = {
   ],
 };
 
-describe('a plan from the brief, then the build (130)', () => {
-  it('refuses a plan that leaves a use without a task, or serves a use the brief does not name', async () => {
+describe('a plan from the brief, then the build (130, 132)', () => {
+  it('says what a plan leaves out instead of refusing it', async () => {
     const p = await launched();
     const short = await tool(p.client, 'add_task', {
       projectId: p.id,
       plan: { phases: [{ id: 'a', title: 'A', tasks: [PLAN.phases[0]!.tasks[0]] }] },
     });
-    expect(short.error.code).toBe('plan.uses_uncovered');
-    expect(short.error.detail.missing).toEqual([USES[1], USES[2]]);
+    expect(short.status).toBe('draft');
+    expect(short.gaps.uncovered).toEqual([USES[1], USES[2]]);
     const stranger = await tool(p.client, 'add_task', {
       projectId: p.id,
       plan: {
         phases: [
           ...PLAN.phases,
-          {
-            id: 'x',
-            title: 'X',
-            tasks: [{ id: 'y', title: 'Livraison', use_case: 'Livrer', criteria: ['ok'] }],
-          },
+          { id: 'x', title: 'X', tasks: [{ id: 'y', title: 'Livraison', use_case: 'Livrer' }] },
         ],
       },
     });
-    expect(stranger.error.code).toBe('plan.unknown_use');
+    expect(stranger.gaps.unknown).toEqual(['Livrer']);
+    expect(stranger.gaps.withoutCriteria).toEqual(['y']);
   });
 
-  it('keeps the plan for the person, then adds the kept tasks in order and writes the plan in a pull request', async () => {
+  it('starts the first phase on the person’s word, then the next one when they say so', async () => {
     const p = await launched();
     const proposed = await tool(p.client, 'add_task', { projectId: p.id, plan: PLAN });
     expect(proposed.status).toBe('draft');
@@ -138,46 +135,37 @@ describe('a plan from the brief, then the build (130)', () => {
     const waiting = (await (await call(t, p.cookie, '/v1/decisions')).json()).decisions;
     expect(waiting.find((d: { kind: string }) => d.kind === 'plan_to_validate')).toBeTruthy();
 
-    // A chat never validates.
-    await expect(
-      validatePlan(t.deps as never, systemActor(p.org), proposed.planId, {}),
-    ).rejects.toMatchObject({ code: 'plan.person_only' });
-
-    // The person keeps the deposit and the email; the cashing waits.
-    const done = await (
-      await call(t, p.cookie, `/v1/plans/${proposed.planId}/validate`, {
-        method: 'POST',
-        body: { keep: ['depot', 'pret'] },
-      })
-    ).json();
+    // The chat relays the person's yes (132): no channel is refused. The cashing waits.
+    const done = await validatePlan(t.deps as never, systemActor(p.org), proposed.planId, {
+      keep: ['depot', 'pret'],
+    });
     expect(done.status).toBe('validated');
-    const issues = t.world.issues.get(`jc/${p.name}`)!;
-    expect(issues.map((i) => i.title)).toEqual(['Saisir un dépôt', 'Email « c’est prêt »']);
-    expect(issues[1]!.body).toContain("Cas d'usage : Prévenir le client quand c’est prêt");
+    expect(done.current).toBe('comptoir');
+    // One phase at a time: only the counter's task is opened.
+    let issues = t.world.issues.get(`jc/${p.name}`)!;
+    expect(issues.map((i) => i.title)).toEqual(['Saisir un dépôt']);
     const file = t.world.opened.get(`jc/${p.name}`)!.files['.pono/plan.yaml']!;
+    expect(file).toContain('current: comptoir');
     expect(file).toContain('use_case: Enregistrer un dépôt de vêtements');
     expect(file).toContain(`issue: ${issues[0]!.number}`);
     expect(file).not.toContain('Encaisser');
 
-    // The email waits for the deposit.
-    const tasks = (await (await call(t, p.cookie, `/v1/projects/${p.id}/tasks`)).json()).tasks;
-    const email = tasks.find((x: { number: number }) => x.number === issues[1]!.number);
-    expect(email.plan.after).toEqual([issues[0]!.number]);
-
-    // Read by use: nothing done yet; a closed task counts as done.
-    const by = (u: { use: string }[], use: string) =>
-      u.find((x) => x.use === use) as never as {
-        done: number;
-        tasks: { state: string | null }[];
-      };
     let build = (await (await call(t, p.cookie, `/v1/projects/${p.id}/build`)).json()).build;
-    expect(by(build.uses, USES[0]!).done).toBe(0);
-    t.world.issues.set(
-      `jc/${p.name}`,
-      issues.filter((i) => i.number !== issues[0]!.number),
-    );
+    expect(build.phases.map((x: { state: string }) => x.state)).toEqual(['running', 'planned']);
+    expect(build.next).toBeNull();
+
+    // The counter's task is closed: the phase is done, the next one is named.
+    t.world.issues.set(`jc/${p.name}`, []);
     build = (await (await call(t, p.cookie, `/v1/projects/${p.id}/build`)).json()).build;
-    expect(by(build.uses, USES[0]!).done).toBe(1);
-    expect(by(build.uses, USES[2]!).tasks).toHaveLength(0);
+    expect(build.phases[0].state).toBe('done');
+    expect(build.next).toBe('clients');
+
+    // On the person's word, the chat starts it.
+    const next = await tool(p.client, 'add_task', { projectId: p.id, phase: 'clients' });
+    expect(next.error).toBeUndefined();
+    expect(next.build.current).toBe('clients');
+    issues = t.world.issues.get(`jc/${p.name}`)!;
+    expect(issues.map((i) => i.title)).toEqual(['Email « c’est prêt »']);
+    expect(issues[0]!.body).toContain("Cas d'usage : Prévenir le client quand c’est prêt");
   });
 });
