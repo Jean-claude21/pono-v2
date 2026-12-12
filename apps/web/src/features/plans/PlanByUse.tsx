@@ -1,0 +1,136 @@
+import { DOT, STATE, type TaskView } from '@/features/tasks/Tasks';
+import { useApi } from '@/lib/api';
+import * as m from '@/paraglide/messages.js';
+import { StateText } from '@/ui/kit';
+
+export interface UseProgress {
+  use: string;
+  tasks: {
+    id: string;
+    title: string;
+    phase: string;
+    criteria: string[];
+    number: number | null;
+    state: string | null;
+  }[];
+  done: number;
+}
+
+export interface PlanProposal {
+  id: string;
+  projectId: string;
+  projectName: string;
+  briefId: string | null;
+  goal: string | null;
+  status: 'draft' | 'validated' | 'dropped';
+  pullRequest: number | null;
+  uses: UseProgress[];
+  phases: { id: string; title: string }[];
+}
+
+type Tone = 'idle' | 'active' | 'warning' | 'healthy' | 'failing';
+
+/** A task's state in words: its state in the project, « done » once closed. */
+function stateOf(state: string | null): { tone: Tone; text: string } | null {
+  if (state === null) return null;
+  if (state === 'done') return { tone: 'healthy', text: m.planprop_task_done() };
+  const s = state as TaskView['state'];
+  return STATE[s] ? { tone: DOT[s], text: STATE[s]() } : null;
+}
+
+/**
+ * The plan read by use (130): each use of the brief, the tasks that serve it, their criteria, and
+ * once validated how far each one is. A use without a task says so.
+ */
+export function PlanByUse({
+  plan,
+  kept,
+  onToggle,
+}: Readonly<{
+  plan: PlanProposal;
+  kept?: Set<string>;
+  onToggle?: (taskId: string, keep: boolean) => void;
+}>) {
+  return (
+    <ol className="plan-uses">
+      {plan.uses.map((u) => (
+        <li key={u.use} className="plan-use">
+          <div className="plan-use-head">
+            <h2>{u.use}</h2>
+            <span className="small soft">
+              {plan.status === 'validated'
+                ? m.planprop_use_done({ done: String(u.done), total: String(u.tasks.length) })
+                : m.planprop_use_tasks({ count: String(u.tasks.length) })}
+            </span>
+          </div>
+          {u.tasks.length === 0 ? (
+            <p className="small soft">{m.planprop_use_none()}</p>
+          ) : (
+            <ul className="plan-tasks">
+              {u.tasks.map((task) => {
+                const state = stateOf(task.state);
+                return (
+                  <li key={task.id}>
+                    <div className="plan-task-head">
+                      {onToggle && kept ? (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={kept.has(task.id)}
+                            onChange={(e) => onToggle(task.id, e.target.checked)}
+                          />
+                          <span className="plan-task-title">{task.title}</span>
+                        </label>
+                      ) : (
+                        <span className="plan-task-title">
+                          {task.number !== null && <span className="mute">#{task.number} </span>}
+                          {task.title}
+                        </span>
+                      )}
+                      {state ? (
+                        <StateText tone={state.tone}>{state.text}</StateText>
+                      ) : (
+                        <span className="small mute">{task.phase}</span>
+                      )}
+                    </div>
+                    <ul className="plan-criteria small soft">
+                      {task.criteria.map((c) => (
+                        <li key={c}>{c}</li>
+                      ))}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The project's build (130): its last validated plan, read by use. Nothing when there is none. */
+export function BuildCard({ projectId }: Readonly<{ projectId: string }>) {
+  const data = useApi<{ build: PlanProposal | null }>(`/v1/projects/${projectId}/build`);
+  const build = data.result?.ok ? data.result.data.build : null;
+  if (!build) return null;
+  const total = build.uses.reduce((n, u) => n + u.tasks.length, 0);
+  const done = build.uses.reduce((n, u) => n + u.done, 0);
+  return (
+    <section className="card build-card">
+      <div className="plan-use-head">
+        <h3>{m.build_title()}</h3>
+        <span className="small soft">
+          {done === total && total > 0
+            ? m.build_finished()
+            : m.build_progress({ done: String(done), total: String(total) })}
+        </span>
+      </div>
+      {build.goal && <p className="small soft">{build.goal}</p>}
+      <PlanByUse plan={build} />
+      <a className="link small" href={`/plans/${build.id}`}>
+        {m.build_open()}
+      </a>
+    </section>
+  );
+}

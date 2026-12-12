@@ -13,6 +13,7 @@ import { dueSoon } from '../tasks/index.js';
 import { waitingProposals } from '../gateway/index.js';
 import { decisionOf, sentenceOf, type Decision } from './decision.js';
 import { draftBriefs } from '../briefs/index.js';
+import { draftPlans } from '../plan-build/index.js';
 
 /**
  * What waits for the person now (042), in one place: the console's first card. Each item says
@@ -37,7 +38,8 @@ export type TodoKind =
   | 'business_proposal'
   | 'note_proposal'
   | 'quota_warning'
-  | 'brief_to_validate';
+  | 'brief_to_validate'
+  | 'plan_to_validate';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
@@ -47,6 +49,7 @@ const URGENCY: TodoKind[] = [
   'release_waiting',
   'task_to_decide',
   'brief_to_validate',
+  'plan_to_validate',
   'outside_proposal',
   'loop_proposal',
   'note_proposal',
@@ -318,6 +321,16 @@ export async function todo(
         projectName: b.projectName,
         detail: { brief: b.id, idea: b.idea.slice(0, 200), uses: b.uses.length },
         href: `/briefs/${b.id}`,
+      });
+
+    // 130: a plan proposed from the brief, waiting for the person.
+    for (const x of await draftPlans(client))
+      items.push({
+        kind: 'plan_to_validate',
+        projectId: x.projectId,
+        projectName: x.projectName,
+        detail: { plan: x.id, tasks: x.tasks, uses: x.uses },
+        href: `/plans/${x.id}`,
       });
 
     // A « pour le » within two days, not accepted yet (075).

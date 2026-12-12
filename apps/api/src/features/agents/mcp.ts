@@ -86,6 +86,7 @@ import {
 import { forPerson, readUsage, seesCosts, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
 import { attachBrief, briefForLaunch, NEEDS, proposeBrief } from '../briefs/index.js';
+import { proposePlan } from '../plan-build/index.js';
 import { deskView } from '../desk/index.js';
 import { withOrigin } from '../../platform/origin.js';
 import { planningView } from '../planning/index.js';
@@ -1478,10 +1479,31 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'add_task',
     {
       description:
-        'Adds a task to a project (an issue labelled « pono » on its repository), for the routine to take. source says where it comes from: chat (the person asked you now) or the name of your other source (linear, notion, jira, email…), with reference (its id or link) so the person can trace it. A source other than chat is refused when the person closed external sources in their rules. To answer a signal of list_signals, give its signalId instead (source becomes signal): one task per signal, never two. Never add a task the person did not ask for or that their instructions do not call for.',
+        'Adds a task to a project (an issue labelled « pono » on its repository), for the routine to take. 130: to build a project from its validated brief, pass plan instead of title: phases of tasks, each with use_case (a use of the brief, its words or its number) and criteria; every use must be served. Nothing is added then: Pono keeps the plan for the person and answers its link; once they validate it, Pono writes .pono/plan.yaml in a pull request and adds the tasks in order for the routine. source says where it comes from: chat (the person asked you now) or the name of your other source (linear, notion, jira, email…), with reference (its id or link) so the person can trace it. A source other than chat is refused when the person closed external sources in their rules. To answer a signal of list_signals, give its signalId instead (source becomes signal): one task per signal, never two. Never add a task the person did not ask for or that their instructions do not call for.',
       inputSchema: {
         projectId: z.string(),
-        title: z.string().min(3).max(200),
+        title: z.string().min(3).max(200).optional(),
+        plan: z
+          .object({
+            goal: z.string().optional(),
+            phases: z.array(
+              z.object({
+                id: z.string().describe('Lowercase letters, digits and dashes.'),
+                title: z.string(),
+                tasks: z.array(
+                  z.object({
+                    id: z.string().describe('Lowercase letters, digits and dashes.'),
+                    title: z.string(),
+                    use_case: z.string().describe('A use of the brief: its words or its number.'),
+                    criteria: z.array(z.string()).describe('What « done » means, checkable.'),
+                    after: z.array(z.string()).optional().describe('Ids of tasks to do first.'),
+                  }),
+                ),
+              }),
+            ),
+          })
+          .optional()
+          .describe('130: a whole plan from the brief, kept for the person to validate.'),
         detail: z.string().max(6000).optional(),
         source: z.string().min(2).max(60).default('chat'),
         reference: z.string().max(200).optional(),
@@ -1496,17 +1518,28 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       },
       annotations: act,
     },
-    async ({ projectId, title, detail, source, reference, signalId, criteria }) =>
-      acting(async () =>
-        addTask(deps, actor, projectId, {
+    async ({ projectId, title, plan, detail, source, reference, signalId, criteria }) =>
+      acting(async () => {
+        if (plan) {
+          const proposed = await proposePlan(deps, actor, projectId, plan);
+          return {
+            planId: proposed.id,
+            status: proposed.status,
+            link: proposed.link,
+            uses: proposed.uses.map((u) => ({ use: u.use, tasks: u.tasks.length })),
+            next: 'Give the person this link: they read the plan by use, untick tasks and validate it in the console. Then the routine codes the tasks in order.',
+          };
+        }
+        if (!title) throw new AppError('request.invalid', 400, 'Expected a title, or a plan.');
+        return addTask(deps, actor, projectId, {
           title,
           detail,
           source: source === 'person' ? 'chat' : source,
           reference,
           signalId,
           criteria,
-        }),
-      ),
+        });
+      }),
   );
 
   server.registerTool(

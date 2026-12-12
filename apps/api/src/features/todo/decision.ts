@@ -639,6 +639,35 @@ export function decisionOf(item: TodoItem): Decision {
           },
         ],
       };
+    case 'plan_to_validate':
+      return {
+        ...base,
+        tool: null,
+        tone: 'warning',
+        kind: w('Plan à valider', 'Plan to validate'),
+        title: w(
+          `${pf} : plan proposé, ${s(d.tasks)} tâches pour ${s(d.uses)} usages`,
+          `${pe}: plan proposed, ${s(d.tasks)} tasks for ${s(d.uses)} uses`,
+        ),
+        why: w(
+          'Ton IA a découpé la fiche en tâches, chacune liée à un usage. Relis-le par usage, décoche ce qui attendra, puis valide : Pono écrit le plan dans une PR et donne les tâches à la routine.',
+          'Your AI split the brief into tasks, each tied to a use. Read it by use, untick what will wait, then validate: Pono writes the plan in a pull request and gives the tasks to the routine.',
+        ),
+        gestures: [
+          {
+            id: 'open',
+            label: w('Relire le plan', 'Read the plan'),
+            primary: true,
+            href: item.href,
+          },
+          {
+            id: 'drop',
+            label: w('Laisser', 'Let go'),
+            post: `/v1/plans/${s(d.plan)}/drop`,
+            done: w('Laissé', 'Let go'),
+          },
+        ],
+      };
     case 'quota_warning': {
       const ratio = Number(d.ratio ?? 0);
       const percent = String(Math.round(ratio * 100));

@@ -36,6 +36,7 @@ const DETAIL: Record<TodoKind, Record<string, string | number | null>> = {
   business_proposal: { proposal: 'b1', kind: 'sales_drop', percent: 30, count: 7, previous: 10 },
   note_proposal: { note: 'n1', number: 9, text: 'Use pnpm' },
   brief_to_validate: { brief: 'b-1', idea: 'Gestion de pressing', uses: 4 },
+  plan_to_validate: { plan: 'p-1', tasks: 7, uses: 4 },
   quota_warning: {
     alert: 'q',
     provider: 'neon',
