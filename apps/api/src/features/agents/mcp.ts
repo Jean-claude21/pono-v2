@@ -1308,6 +1308,20 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             projects: z.array(z.string()).optional(),
             level: z.enum(['observe', 'propose', 'act_window']).optional(),
             criteria: z.array(z.string()).optional(),
+            action: z
+              .enum(['task', 'call'])
+              .optional()
+              .describe('What Pono does when it fires: make a task (default), or call a tool.'),
+            call: z
+              .object({
+                server: z.string(),
+                tool: z.string(),
+                arguments: z.record(z.string(), z.unknown()).optional(),
+              })
+              .optional()
+              .describe(
+                "With action \"call\": a tool of one of the person's MCP servers (from Pono's outside tools). Arguments may use {project}, {site} and {title}. The server's right still applies.",
+              ),
           })
           .optional(),
       },

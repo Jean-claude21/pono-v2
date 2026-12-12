@@ -116,7 +116,7 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
   };
   // 081: a loop proposes a task from a signal; the person makes it, or lets it go this time.
   // 083: the « after » loop proposes going back to the previous version instead.
-  const loop = async (gesture: 'task' | 'rollback' | 'dismiss' | 'always') => {
+  const loop = async (gesture: 'task' | 'rollback' | 'dismiss' | 'always' | 'act') => {
     setBusy(true);
     const r = await api(`/v1/loops/signals/${d.signal}/${gesture}`, { method: 'POST' });
     setBusy(false);
@@ -168,7 +168,9 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
       <p className="soft">
         {item.kind === 'loop_proposal' && d.action === 'rollback'
           ? m.decide_why_loop_rollback()
-          : WHY[item.kind]()}
+          : item.kind === 'loop_proposal' && d.action === 'call'
+            ? m.decide_why_loop_call()
+            : WHY[item.kind]()}
       </p>
       {item.kind === 'quota_warning' && (
         <section className="drawer-note">
@@ -245,12 +247,16 @@ function Detail({ item, onChanged }: Readonly<{ item: TodoItem; onChanged: () =>
             <>
               <Button
                 variant="primary"
-                onClick={() => void loop(d.action === 'rollback' ? 'rollback' : 'task')}
+                onClick={() =>
+                  void loop(
+                    d.action === 'rollback' ? 'rollback' : d.action === 'call' ? 'act' : 'task',
+                  )
+                }
                 disabled={busy}
               >
                 {action}
               </Button>
-              {d.action !== 'rollback' && (
+              {d.action === 'task' && (
                 <Button
                   onClick={() => void loop('always')}
                   disabled={busy}

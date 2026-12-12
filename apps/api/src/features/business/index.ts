@@ -27,6 +27,8 @@ export interface BusinessDeps extends ProjectsDeps, Partial<Pick<MetricsDeps, 'a
   sales?: SalesReader[];
   /** How Pono calls the tools declared as files (124); none, and their measures are not read. */
   toolFetch?: typeof fetch;
+  /** How Pono reaches the person's MCP servers (125: a loop that calls a tool). */
+  outsideFetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
 }
 
 export type SalesView =

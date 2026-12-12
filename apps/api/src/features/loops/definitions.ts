@@ -95,6 +95,8 @@ export interface Loop {
   /** Reads a project only where the person let its tool signal (052, the visits loop). */
   optIn?: boolean | undefined;
   action: LoopAction;
+  /** 125: the tool it calls, when its action is `call`. */
+  call?: ActionCall | undefined;
   reversible: boolean;
   maxLevel: LoopLevel;
   defaultLevel: LoopLevel;
@@ -103,6 +105,18 @@ export interface Loop {
 }
 
 const words = z.object({ fr: z.string().min(1).max(200), en: z.string().min(1).max(200) });
+
+/**
+ * A call to a tool of one of the person's MCP servers (125). Arguments may name `{project}`,
+ * `{site}` (the production address) and `{title}` (what the loop raised).
+ */
+export const callSchema = z.object({
+  server: z.string().trim().min(1).max(80),
+  tool: z.string().trim().min(1).max(120),
+  arguments: z.record(z.string(), z.unknown()).default({}),
+});
+export type ActionCall = z.infer<typeof callSchema>;
+
 const fileSchema = z.object({
   order: z.number().int(),
   name: words,
@@ -127,6 +141,7 @@ const fileSchema = z.object({
   opt_in: z.boolean().optional(),
   level: z.enum(LEVELS as [LoopLevel, ...LoopLevel[]]).default('observe'),
   action: z.enum(Object.keys(ACTIONS) as [LoopAction, ...LoopAction[]]),
+  call: callSchema.optional(),
   criteria: z.array(z.string().min(1).max(200)).min(1).max(5),
 });
 
@@ -155,6 +170,7 @@ export function readPathFile(id: string, text: string): Loop & { order: number }
     proposal: f.proposal,
     optIn: f.opt_in,
     action: f.action,
+    call: f.call,
     reversible: ACTIONS[f.action].reversible,
     maxLevel: maxLevelOf(measure.via, f.action),
     defaultLevel: f.level,
@@ -210,17 +226,23 @@ export interface PathRow {
   condition: Condition | null;
   rhythm: 'hourly' | 'daily' | 'weekly';
   action: string;
+  call: ActionCall | null;
   criteria: string[];
   enabled: boolean;
 }
 
 export const PATH_COLUMNS = `id, name, measure, projects, window_days, op, value::float8 AS value,
-  condition, rhythm, action, criteria, enabled`;
+  condition, rhythm, action, call, criteria, enabled`;
 
 /** A path the person wrote, as a loop. */
 export function pathLoop(r: PathRow): Loop {
   const measure = measureOf(r.measure);
-  const action: LoopAction = r.action in ACTIONS ? (r.action as LoopAction) : 'task';
+  const action: LoopAction =
+    r.action === 'call' && r.call
+      ? 'call'
+      : r.action in ACTIONS
+        ? (r.action as LoopAction)
+        : 'task';
   const condition: Condition = r.condition ?? { kind: 'value', op: r.op, value: r.value };
   const signal = condition.kind === 'event' ? condition.signal : `path:${r.id}`;
   return {
@@ -237,6 +259,7 @@ export function pathLoop(r: PathRow): Loop {
     kinds: [signal],
     signal,
     action,
+    call: r.call ?? undefined,
     reversible: ACTIONS[action].reversible,
     maxLevel: maxLevelOf(measure?.via ?? 'pono', action),
     defaultLevel: 'propose',

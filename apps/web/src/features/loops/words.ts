@@ -106,5 +106,12 @@ export function conditionWords(
   });
 }
 
+/** What a loop that calls a tool does, by level (125). */
+export function callThen(level: string, call: { server: string; tool: string }): string | null {
+  if (level === 'propose') return m.loop_then_propose_call(call);
+  if (level === 'act_window') return m.loop_then_act_window_call(call);
+  return null;
+}
+
 export const pathCondition = (p: LoopPathView): string =>
   conditionWords(p.condition, p.measure, p.windowDays, p.windowed);

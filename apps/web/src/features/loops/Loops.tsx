@@ -5,7 +5,7 @@ import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
 import { Button, Segments } from '@/ui/kit';
-import { pathCondition, say, useMeasures, type LoopPathView, type Words } from './words';
+import { callThen, pathCondition, say, useMeasures, type LoopPathView, type Words } from './words';
 
 type Level = 'observe' | 'propose' | 'act_window' | 'act_alone';
 
@@ -22,7 +22,8 @@ interface LoopView {
     min: number;
     max: number;
   } | null;
-  action: 'task' | 'rollback';
+  action: 'task' | 'rollback' | 'call';
+  call: { server: string; tool: string } | null;
   reversible: boolean;
   open: number;
 }
@@ -88,7 +89,10 @@ function LoopRow({ loop, onChange }: Readonly<{ loop: LoopView; onChange: () => 
           rhythm: RHYTHM[loop.path.rhythm](),
         })}
         {', '}
-        <strong>{(loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}</strong>
+        <strong>
+          {(loop.call ? callThen(loop.level, loop.call) : null) ??
+            (loop.action === 'rollback' ? THEN_ROLLBACK : THEN)[loop.level]()}
+        </strong>
       </p>
       <div className="loop-controls">
         <Segments<Level>

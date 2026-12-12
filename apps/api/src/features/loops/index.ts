@@ -8,6 +8,11 @@ import { withOrganization, type Client } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
 import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/index.js';
+import { gatewayDepsOf, useOutsideTool } from '../gateway/index.js';
+import type { FetchLike } from '../gateway/outside.js';
+
+/** What the loops need: a project's world, and how Pono reaches the person's MCP servers (125). */
+export type LoopsDeps = ProjectsDeps & { outsideFetch?: FetchLike | undefined };
 import type { SignalKind } from '../signals/index.js';
 import { rollbackProduction } from '../releases/index.js';
 import { addTask } from '../tasks/index.js';
@@ -122,7 +127,9 @@ async function actionable(
   const settings = await loopSettings(client, loops);
   // Above « propose », only the task loops act here; the rollback loop acts in the releases (083).
   const mine = loops.filter(
-    (l) => settings.get(l.id)?.level === level && (level === 'propose' || l.action === 'task'),
+    (l) =>
+      settings.get(l.id)?.level === level &&
+      (level === 'propose' || l.action === 'task' || l.action === 'call'),
   );
   const kinds = [...new Set(mine.flatMap((l) => l.kinds))];
   if (!kinds.length) return [];
@@ -130,6 +137,7 @@ async function actionable(
     `SELECT s.id, s.project_id, p.name, s.kind, s.title, s.occurrences, s.detail
      FROM signals s JOIN projects p ON p.id = s.project_id
      WHERE s.resolved_at IS NULL AND s.kind = ANY($1) AND s.detail->>'task' IS NULL
+       AND s.detail->>'acted' IS NULL
      ORDER BY s.last_seen DESC LIMIT 50`,
     [kinds],
   );
@@ -170,6 +178,7 @@ export async function loopProposals(client: Client) {
     signal: s.id,
     loop: s.loop.id,
     action: s.loop.action,
+    call: s.loop.call ? { server: s.loop.call.server, tool: s.loop.call.tool } : null,
     projectId: s.project_id,
     projectName: s.name,
     title: bare(s.title, s.name),
@@ -204,11 +213,82 @@ async function taskFrom(
   return task.number;
 }
 
+/** A call's arguments with `{project}`, `{site}` and `{title}` filled. */
+function callArguments(value: unknown, vars: Record<string, string>): unknown {
+  if (typeof value === 'string')
+    return value.replace(/\{(project|site|title)\}/gu, (_, k: string) => vars[k] ?? '');
+  if (Array.isArray(value)) return value.map((v) => callArguments(v, vars));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, callArguments(v, vars)]));
+  return value;
+}
+
+export type CallOutcome = 'called' | 'proposed' | 'failed';
+
+/**
+ * The call a loop makes (125): one tool of the person's MCP server, through the gateway, so its
+ * right still applies (« propose » waits for the person again in À décider). The signal is marked
+ * as acted on, whatever the outcome, so the same signal is never called twice.
+ */
+async function callFrom(
+  deps: LoopsDeps,
+  actor: Actor,
+  s: OpenSignal & { loop: Loop },
+): Promise<CallOutcome> {
+  const call = s.loop.call;
+  if (!call) throw new AppError('loops.wrong_action', 409, 'This loop calls no tool.');
+  const site = await withOrganization(
+    deps.pool,
+    actor.organizationId,
+    async (client) =>
+      (
+        await client.query<{ production_url: string | null }>(
+          'SELECT production_url FROM projects WHERE id = $1',
+          [s.project_id],
+        )
+      ).rows[0]?.production_url,
+  );
+  const args = callArguments(call.arguments, {
+    project: s.name,
+    site: site ?? '',
+    title: bare(s.title, s.name),
+  }) as Record<string, unknown>;
+  let outcome: CallOutcome = 'failed';
+  try {
+    const r = await useOutsideTool(
+      gatewayDepsOf(deps),
+      actor,
+      { projectId: s.project_id, task: null },
+      call.server,
+      call.tool,
+      args,
+    );
+    outcome = 'proposed' in r ? 'proposed' : r.isError ? 'failed' : 'called';
+  } catch {
+    outcome = 'failed';
+  }
+  await withOrganization(deps.pool, actor.organizationId, async (client) => {
+    await client.query(
+      `UPDATE signals SET detail = detail || jsonb_build_object('acted', $2::jsonb) WHERE id = $1`,
+      [s.id, JSON.stringify({ action: 'call', outcome, at: deps.now().toISOString() })],
+    );
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId: s.project_id,
+      action: 'loop.called',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { loop: s.loop.id, signal: s.id, server: call.server, tool: call.tool, outcome },
+    });
+  });
+  return outcome;
+}
+
 /**
  * The engine's hourly pass, before Pono launches the work: at « act in a window », each signal past
  * its threshold becomes a ready task, done in the next window like any other. Nothing else runs.
  */
-export async function loopCycle(deps: ProjectsDeps, organizationId: string): Promise<number> {
+export async function loopCycle(deps: LoopsDeps, organizationId: string): Promise<number> {
   const actor = systemActor(organizationId);
   const due = await withOrganization(deps.pool, organizationId, (client) =>
     actionable(client, 'act_window'),
@@ -217,6 +297,8 @@ export async function loopCycle(deps: ProjectsDeps, organizationId: string): Pro
   for (const s of due) {
     // 088: what a loop does is journaled under its name.
     const acted = await withOrigin(`loop:${s.loop.id}`, async () => {
+      // 125: a loop that calls a tool calls it now; its server's right still decides.
+      if (s.loop.action === 'call') return (await callFrom(deps, actor, s)) !== 'failed';
       const number = await taskFrom(deps, actor, s).catch(() => null);
       if (number === null) return false;
       await withOrganization(deps.pool, organizationId, (client) =>
@@ -259,6 +341,8 @@ export interface LoopView {
   /** When it reads, as the map says it (an event is read « as the source says it »). */
   trigger: 'hourly' | 'daily' | 'weekly' | 'webhook';
   action: Loop['action'];
+  /** 125: the tool it calls, when its action is `call`. */
+  call: { server: string; tool: string; arguments: Record<string, unknown> } | null;
   level: LoopLevel;
   threshold: {
     value: number;
@@ -395,6 +479,7 @@ export async function listLoops(deps: ProjectsDeps, actor: Actor): Promise<LoopV
         source: l.source,
         trigger: l.rhythm === 'event' ? 'webhook' : l.rhythm,
         action: l.action,
+        call: l.call ?? null,
         level: s.level,
         threshold:
           l.adjust && s.threshold !== null
@@ -601,7 +686,7 @@ const levelInput = z.object({
 });
 
 /** `/v1/loops`: the cards, their levels, and the person's answer to a proposal. */
-export function loopRoutes(deps: ProjectsDeps): Hono<AppEnv> {
+export function loopRoutes(deps: LoopsDeps): Hono<AppEnv> {
   return (
     new Hono<AppEnv>()
       .get('/loops', async (c) => {
@@ -623,6 +708,16 @@ export function loopRoutes(deps: ProjectsDeps): Hono<AppEnv> {
         if (!body.success) throw new AppError('request.invalid', 400, 'Expected a level.');
         await setLoop(deps, c.var.actor, c.req.param('id'), body.data);
         return c.body(null, 204);
+      })
+      // 125: the person's answer to any loop: its own action, whatever it is.
+      .post('/loops/signals/:id/act', async (c) => {
+        personOnly(c.var.actor);
+        const s = await openSignal(deps, c.var.actor, c.req.param('id'));
+        if (s.loop.action === 'rollback')
+          return c.json(await rollbackProduction(deps, c.var.actor, s.project_id));
+        if (s.loop.action === 'call')
+          return c.json({ outcome: await callFrom(deps, c.var.actor, s) }, 201);
+        return c.json({ number: await taskFrom(deps, c.var.actor, s) }, 201);
       })
       .post('/loops/signals/:id/task', async (c) => {
         personOnly(c.var.actor);

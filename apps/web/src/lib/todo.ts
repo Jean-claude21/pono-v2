@@ -140,6 +140,18 @@ export function say(item: TodoItem): { what: string; action: string } {
           what: m.todo_loop_rollback({ project, number: String(item.detail.release ?? '') }),
           action: m.todo_action_roll_back(),
         };
+      // 125: a loop that calls a tool of the person's MCP server.
+      if (item.detail.action === 'call')
+        return {
+          what: m.todo_loop_proposal({
+            project,
+            title: saidOr(
+              { fr: item.detail.said, en: item.detail.saidEn },
+              String(item.detail.title ?? ''),
+            ),
+          }),
+          action: m.todo_action_call(),
+        };
       return {
         what: m.todo_loop_proposal({
           project,

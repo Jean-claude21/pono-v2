@@ -8,7 +8,9 @@ import { salesCount, type BusinessDeps } from '../business/index.js';
 import { activeCredentials } from '../connections/index.js';
 import { declaredTools, readDeclared } from './tools.js';
 import { record } from '../journal/index.js';
+import { allowed, gatewayDepsOf, toolsOfServer } from '../gateway/index.js';
 import {
+  callSchema,
   catalogLoops,
   conditionNow,
   conditionSchema,
@@ -20,6 +22,7 @@ import {
   loopsOf,
   pathLoop,
   PATH_COLUMNS,
+  type ActionCall,
   type Condition,
   type Loop,
   type LoopLevel,
@@ -236,10 +239,14 @@ export const pathInput = z
     /** 123: any condition (a value, a change, an event, all of several); else op and value. */
     condition: conditionSchema.optional(),
     rhythm: z.enum(['hourly', 'daily', 'weekly'] as [PathRhythm, ...PathRhythm[]]).default('daily'),
+    /** 125: make a task (by default), or call a tool of one of the person's MCP servers. */
+    action: z.enum(['task', 'call']).default('task'),
+    call: callSchema.optional(),
     criteria: z.array(z.string().trim().min(1).max(200)).max(5).default([]),
     level: z.enum(LEVELS as [LoopLevel, ...LoopLevel[]]).optional(),
   })
   .refine((d) => d.condition || (d.op && d.value !== undefined))
+  .refine((d) => (d.action === 'call') === !!d.call)
   .transform((d) => ({
     ...d,
     condition: d.condition ?? ({ kind: 'value', op: d.op!, value: d.value! } as Condition),
@@ -268,6 +275,35 @@ function conditionFault(c: Condition, own: string): string | null {
   return measureOf(m) ? null : `measure:${m}`;
 }
 export type PathInput = z.input<typeof pathInput>;
+
+/**
+ * The tool a loop will call must exist on an active server of the person (125). The server's right
+ * is not raised: at « read » a tool that changes something is refused here, at once.
+ */
+async function checkCall(deps: BusinessDeps, actor: Actor, call: ActionCall): Promise<void> {
+  const { access, tools } = await toolsOfServer(gatewayDepsOf(deps), actor, call.server).catch(
+    (e: unknown) => {
+      throw e instanceof AppError && e.code.startsWith('outside.')
+        ? new AppError('loops.call_server', 409, 'No such connected server.', {
+            server: call.server,
+          })
+        : e;
+    },
+  );
+  const tool = tools.find((t) => t.name === call.tool);
+  if (!tool)
+    throw new AppError('loops.call_tool', 404, 'This server has no such tool.', {
+      server: call.server,
+      tool: call.tool,
+    });
+  if (allowed(access, tool.readOnly) === 'no')
+    throw new AppError(
+      'loops.call_refused',
+      403,
+      'The person lets Pono only read this server: this tool changes something.',
+      { server: call.server, tool: call.tool },
+    );
+}
 
 /** Stores a path the person validated: its measure must exist and be readable for this account. */
 export async function createPath(
@@ -301,6 +337,7 @@ export async function createPath(
       'Pono cannot read this measure yet: connect the tool it needs first.',
       { measure: missing.id, source: missing.source },
     );
+  if (input.call) await checkCall(deps, actor, input.call);
   return withOrganization(deps.pool, actor.organizationId, async (client) => {
     const n = await count(client, 'SELECT count(*)::int AS n FROM loop_paths', []);
     if (n >= MAX_PATHS)
@@ -316,8 +353,8 @@ export async function createPath(
     }
     const { rows } = await client.query<PathRow>(
       `INSERT INTO loop_paths (organization_id, name, measure, projects, window_days, op, value,
-                               condition, rhythm, action, criteria, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'task', $10, $11)
+                               condition, rhythm, action, call, criteria, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $12, $13, $10, $11)
        RETURNING ${PATH_COLUMNS}`,
       [
         actor.organizationId,
@@ -331,6 +368,8 @@ export async function createPath(
         input.rhythm,
         input.criteria,
         actor.personId,
+        input.action,
+        input.call ? JSON.stringify(input.call) : null,
       ],
     );
     const loop = pathLoop(rows[0]!);
@@ -359,6 +398,7 @@ export async function createPath(
         name: input.name,
         measure: measure!.id,
         condition: input.condition,
+        ...(input.call ? { call: { server: input.call.server, tool: input.call.tool } } : {}),
       },
     });
     return { id: loop.id };
@@ -369,7 +409,9 @@ export async function createPath(
 export type Feasibility =
   | { verdict: 'yes'; measure: MeasureView; link: string }
   | { verdict: 'missing_tool'; measure: MeasureView; source: string; connect: string; link: string }
-  | { verdict: 'no'; reason: 'unknown_measure' | 'invalid'; closest: MeasureView[] };
+  | { verdict: 'no'; reason: 'unknown_measure' | 'invalid'; closest: MeasureView[] }
+  /** 125: the tool to call is not there, or its server only lets Pono read. */
+  | { verdict: 'no'; reason: 'call_server' | 'call_tool' | 'call_refused'; closest: MeasureView[] };
 
 /** The console address that opens the loop filled in, for the person to validate or correct. */
 export function newLoopLink(base: string, input: z.output<typeof pathInput>): string {
@@ -389,6 +431,7 @@ export function newLoopLink(base: string, input: z.output<typeof pathInput>): st
   if (input.projects?.length) q.set('projects', input.projects.join(','));
   if (input.level) q.set('level', input.level);
   for (const x of input.criteria) q.append('criteria', x);
+  if (input.call) q.set('call', JSON.stringify(input.call));
   return `${base}/loops?${q.toString()}`;
 }
 
@@ -426,6 +469,17 @@ export async function checkPath(
         ...readable.filter((m) => m.id.split('.')[0] !== family),
       ],
     };
+  }
+  if (input.call) {
+    const refused = await checkCall(deps, actor, input.call).then(
+      () => null,
+      (e: unknown) => {
+        if (e instanceof AppError && e.code.startsWith('loops.call_'))
+          return e.code.slice('loops.'.length) as 'call_server' | 'call_tool' | 'call_refused';
+        throw e;
+      },
+    );
+    if (refused) return { verdict: 'no', reason: refused, closest: readable };
   }
   const link = newLoopLink(deps.publicUrl, input);
   const missing = [measure.id, ...measuresOf(input.condition, measure.id)]
