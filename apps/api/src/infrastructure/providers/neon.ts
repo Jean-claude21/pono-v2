@@ -13,7 +13,7 @@ interface ProjectsAnswer {
 const headers = (token: string) => ({ authorization: `Bearer ${token}` });
 
 /** Neon projects as databases. */
-export function neonDatabase(fetchImpl: Fetch): Database & Connectable {
+export function neonDatabase(fetchImpl: Fetch, retryMs = 1500): Database & Connectable {
   const projects = (token: string, search?: string) =>
     fetchJson<ProjectsAnswer>(fetchImpl, {
       provider: ID,
@@ -82,44 +82,51 @@ export function neonDatabase(fetchImpl: Fetch): Database & Connectable {
         .branches;
       const main = branches.find((b) => b.default) ?? branches[0];
       if (!main) throw new ProviderError(ID, 409, 'The database has no branch.');
-      let dev = branches.find((b) => b.name === 'dev');
-      if (!dev)
-        dev = (
-          await call<{ branch: NeonBranch }>(`/projects/${ref}/branches`, 'POST', {
-            branch: { name: 'dev', parent_id: main.id },
-            endpoints: [
-              {
-                type: 'read_write',
-                autoscaling_limit_min_cu: 0.25,
-                autoscaling_limit_max_cu: 0.25,
-              },
-            ],
-          })
-        ).branch;
-      const address = async (branch: NeonBranch) => {
-        // The branch's endpoint may still be starting just after it was made: a few tries.
+      // A project or branch just made keeps running operations for a moment: Neon answers 409 or
+      // 423 (busy), or a 5xx. Those are tried again a few times; a refusal (below 409) is not (137).
+      const settled = async <T>(work: () => Promise<T>): Promise<T> => {
         for (let attempt = 0; ; attempt++) {
           try {
-            const db = (
-              await call<{ databases: { name: string; owner_name: string }[] }>(
-                `/projects/${ref}/branches/${branch.id}/databases`,
-              )
-            ).databases[0];
-            if (!db) throw new ProviderError(ID, 409, 'The branch has no database.');
-            const q = new URLSearchParams({
-              branch_id: branch.id,
-              database_name: db.name,
-              role_name: db.owner_name,
-              pooled: 'true',
-            });
-            return (await call<{ uri: string }>(`/projects/${ref}/connection_uri?${q}`)).uri;
+            return await work();
           } catch (error) {
-            if (attempt >= 4 || !(error instanceof ProviderError) || (error.status ?? 0) < 409)
+            if (attempt >= 5 || !(error instanceof ProviderError) || (error.status ?? 0) < 409)
               throw error;
-            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+            await new Promise((r) => setTimeout(r, retryMs * (attempt + 1)));
           }
         }
       };
+      let dev = branches.find((b) => b.name === 'dev');
+      if (!dev)
+        dev = (
+          await settled(() =>
+            call<{ branch: NeonBranch }>(`/projects/${ref}/branches`, 'POST', {
+              branch: { name: 'dev', parent_id: main.id },
+              endpoints: [
+                {
+                  type: 'read_write',
+                  autoscaling_limit_min_cu: 0.25,
+                  autoscaling_limit_max_cu: 0.25,
+                },
+              ],
+            }),
+          )
+        ).branch;
+      const address = (branch: NeonBranch) =>
+        settled(async () => {
+          const db = (
+            await call<{ databases: { name: string; owner_name: string }[] }>(
+              `/projects/${ref}/branches/${branch.id}/databases`,
+            )
+          ).databases[0];
+          if (!db) throw new ProviderError(ID, 409, 'The branch has no database.');
+          const q = new URLSearchParams({
+            branch_id: branch.id,
+            database_name: db.name,
+            role_name: db.owner_name,
+            pooled: 'true',
+          });
+          return (await call<{ uri: string }>(`/projects/${ref}/connection_uri?${q}`)).uri;
+        });
       return { ref, production: await address(main), development: await address(dev) };
     },
   };

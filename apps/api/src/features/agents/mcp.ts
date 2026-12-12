@@ -45,6 +45,7 @@ import {
   checkSecrets,
   listVariables,
   provideVariable,
+  sendToHosting,
   requestVariable,
   variableName,
 } from '../variables/index.js';
@@ -103,6 +104,7 @@ import {
   runningPlan,
 } from '../plan-build/index.js';
 import { deskView } from '../desk/index.js';
+import { reportError } from '../../platform/monitor.js';
 import { withOrigin } from '../../platform/origin.js';
 import { planningView } from '../planning/index.js';
 import {
@@ -2325,6 +2327,18 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     },
     async ({ projectId, summary }) =>
       acting(async () => {
+        // 137: the values Pono filled reach the site before any release; a failure is said, not lost.
+        const unsent = await sendToHosting(deps, actor, projectId).then(
+          () => false,
+          (error: unknown) => {
+            reportError(error, {
+              where: 'variables:to-hosting',
+              organizationId: actor.organizationId,
+              extra: { projectId },
+            });
+            return true;
+          },
+        );
         const proposal = await proposeFromDev(deps, actor, projectId);
         const releases = await evaluateReleases(deps, actor, projectId, {
           waitForPreviewMs: deps.previewWaitMs ?? PREVIEW_WAIT_MS,
@@ -2335,6 +2349,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         return {
           proposal,
           releases,
+          ...(unsent
+            ? {
+                variables:
+                  "The site's hosting refused the values Pono filled (database address, keys): production may not run. Call propose_release again in a few minutes; if it stays, tell the person in plain words that the hosting refuses Pono's settings.",
+              }
+            : {}),
           next: !proposal
             ? 'Nothing to put online: dev holds nothing production lacks.'
             : current?.status === 'merged'

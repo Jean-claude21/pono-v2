@@ -148,8 +148,8 @@ export function netlifyHosting(
       const account = encodeURIComponent(owner.account_id);
       for (const v of variables) {
         const body = {
+          // No scopes: Netlify's free plan refuses chosen ones (403), and the default is all (137).
           key: v.name,
-          scopes: ['builds', 'functions', 'runtime'],
           values: [
             { value: v.production, context: 'production' },
             { value: v.development, context: 'branch-deploy' },

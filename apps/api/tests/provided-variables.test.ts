@@ -99,6 +99,33 @@ describe('variables Pono fills itself (136)', () => {
     expect(JSON.stringify(detail)).not.toMatch(/secret@/u);
   });
 
+  it('sends the values again before a release when the hosting refused them (137)', async () => {
+    const p = await person();
+    const name = `renvoi-${randomUUID().slice(0, 6)}`;
+    const id = (await tool(p.client, 'launch_project', { template: 'blank', name })).json
+      .projectId as string;
+    await tool(p.client, 'request_variable', {
+      projectId: id,
+      name: 'BETTER_AUTH_SECRET',
+      reason: 'Protège les connexions',
+      from: 'generated',
+    });
+    t.world.variablesRefused = true;
+    try {
+      expect((await tool(p.client, 'put_online', { projectId: id })).json.created).toBe(true);
+      const site = () => [...t.world.siteVariables.entries()].find(([ref]) => ref.startsWith(name));
+      expect(site()).toBeUndefined();
+      const refused = await tool(p.client, 'propose_release', { projectId: id });
+      expect(refused.json.variables).toMatch(/refused/u);
+      t.world.variablesRefused = false;
+      const sent = await tool(p.client, 'propose_release', { projectId: id });
+      expect(sent.json.variables).toBeUndefined();
+      expect(site()![1].map((v) => v.name)).toEqual(['BETTER_AUTH_SECRET']);
+    } finally {
+      t.world.variablesRefused = false;
+    }
+  });
+
   it('generates a secret, never asks for it, and sends both values to the site when it is made', async () => {
     const p = await person();
     const name = `essai-${randomUUID().slice(0, 6)}`;
