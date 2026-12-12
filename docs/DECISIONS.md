@@ -2519,3 +2519,17 @@ main contre la décision de généricité ; garde tout ce qu'elles montrent.
 - **« Toujours »** : les boucles des usages que tout projet Pono a dès son lancement (code,
   hébergement, erreurs). **« Non suivi »** est calculé, jamais écrit.
 - **Les anciennes fiches restent lisibles** : « emails » se lit « mail ».
+
+## D-139 — La feuille de route d'un projet (134)
+
+**Tranché le 2026-12-12**, sur la maquette validée (`pono-strategie/maquette-feuille-de-route`).
+
+- **Une source, quatre lectures** : le plan accordé dans le chat (132), sinon `.pono/plan.yaml` du
+  dépôt, lu en Phases, Tableau, Calendrier et Jalons, plus le fichier en Texte. L'état d'une tâche
+  vient de la tâche ; une tâche fermée est faite.
+- **Rien ne démarre depuis la page** : la phase suivante démarre sur la parole de la personne dans
+  le chat (D-137). La page dit quoi dire à son IA et mène à « Décider ».
+- **Les critères de sortie sont listés, pas cochés** : Pono ne les vérifie pas seul.
+- **Dates facultatives dans le plan** : `milestone` par phase, `not_before` et `due` par tâche.
+- **Agenda par abonnement** : une adresse secrète par projet, dont seul le condensé est gardé ; une
+  nouvelle coupe l'ancienne. Lue à la demande par l'agenda, jamais par une tâche planifiée.
