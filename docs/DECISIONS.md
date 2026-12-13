@@ -2637,3 +2637,18 @@ T1 à T6 sur les vrais services.
 - **Les e-mails disent quoi regarder** : chaque alerte nomme le service et son remplissage, ou le
   projet et ce qu'il demande ; le compte rendu reprend les mots du signal.
 - **La feuille de route tient sur un téléphone**, et `#tasks` ouvre la vue Tâches.
+
+## D-146 — Ce que les tests en production du 13 décembre ont corrigé (141)
+
+**Tranché le 2026-12-13**, par l'auteur (« ok, finalise »), après les premiers tests réels sur
+`pono.kete.digital`.
+
+- **La parole de la personne accepte une tâche depuis tout état ouvert**, sauf pendant que l'agent
+  y travaille. Avant, « je les accepte » était refusé pour une tâche déjà en ligne mais revenue
+  « prête » après un essai compté comme échoué (règle validée : dans le chat, la parole suffit).
+- **Une mise en ligne qui ne nomme aucune tâche du plan** répond à l'assistant la liste des tâches
+  encore ouvertes et lui demande de les nommer avant le « oui ». Sinon elles restaient ouvertes et
+  l'agent de Pono refaisait un travail déjà en ligne.
+- **« Rien à changer, c'était déjà fait »** n'est plus un échec : quand l'agent l'écrit dans son
+  rapport, la tâche passe en vérification puis à la décision de la personne, avec ses mots. Un agent
+  qui n'écrit rien reste un essai échoué.

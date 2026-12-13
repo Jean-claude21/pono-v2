@@ -10,6 +10,9 @@
  *
  * 138: a release the person put in production finishes the tasks it names: ship ─▶ accepted, from any
  * state but accepted. The person's validation of the release is their acceptance of that work.
+ *
+ * 141: the person's own « j'accepte » closes a task from any open state but running (in the console
+ * or said in their chat): their word validates, even when the agent's attempt was counted as failed.
  */
 
 export const TASK_STATES = [
@@ -46,8 +49,20 @@ export type TaskMove =
 
 /** Every allowed move, from each state. A move absent here is refused. */
 const MOVES: Record<TaskState, Partial<Record<TaskMove, TaskState | 'ready_or_handed_back'>>> = {
-  ready: { claim: 'scheduled', later: 'later', start: 'running', ship: 'accepted' },
-  scheduled: { start: 'running', unclaim: 'ready', later: 'later', ship: 'accepted' },
+  ready: {
+    claim: 'scheduled',
+    later: 'later',
+    start: 'running',
+    ship: 'accepted',
+    accept: 'accepted',
+  },
+  scheduled: {
+    start: 'running',
+    unclaim: 'ready',
+    later: 'later',
+    ship: 'accepted',
+    accept: 'accepted',
+  },
   running: {
     ship: 'accepted',
     report_done: 'verifying',
@@ -55,11 +70,22 @@ const MOVES: Record<TaskState, Partial<Record<TaskMove, TaskState | 'ready_or_ha
     report_blocked: 'handed_back',
     pause: 'ready',
   },
-  verifying: { checks_green: 'to_decide', checks_red: 'ready_or_handed_back', ship: 'accepted' },
+  verifying: {
+    checks_green: 'to_decide',
+    checks_red: 'ready_or_handed_back',
+    ship: 'accepted',
+    accept: 'accepted',
+  },
   to_decide: { accept: 'accepted', return: 'returned', later: 'later', ship: 'accepted' },
-  returned: { claim: 'scheduled', start: 'running', later: 'later', ship: 'accepted' },
-  handed_back: { retry: 'ready', later: 'later', ship: 'accepted' },
-  later: { resume: 'ready', ship: 'accepted' },
+  returned: {
+    claim: 'scheduled',
+    start: 'running',
+    later: 'later',
+    ship: 'accepted',
+    accept: 'accepted',
+  },
+  handed_back: { retry: 'ready', later: 'later', ship: 'accepted', accept: 'accepted' },
+  later: { resume: 'ready', ship: 'accepted', accept: 'accepted' },
   accepted: {},
 };
 
