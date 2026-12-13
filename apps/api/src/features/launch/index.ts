@@ -29,6 +29,8 @@ function readManifestOk(text: string): Manifest | null {
   const r = readManifest(text);
   return r.ok ? r.manifest : null;
 }
+import { listenToRepository } from '../incidents/index.js';
+import { reportError } from '../../platform/monitor.js';
 import { importProject, type ProjectsDeps } from '../projects/application.js';
 import {
   allocateServer,
@@ -43,6 +45,8 @@ export const IMPECCABLE_VERSION = '4.10.0';
 
 export interface LaunchDeps extends ProjectsDeps, ServersDeps {
   catalog: Catalog;
+  /** 137: signs the code host's events; with a public https address, a launched repository sends them. */
+  webhookSecret?: string;
   analytics?: SiteAnalytics[];
 }
 
@@ -327,6 +331,16 @@ export async function launchProject(
     origin: 'template',
     template: template.id,
   });
+  // 137: the loops that read the code host (CI broken, deploy failed) work from the first day.
+  const publicUrl = deps.publicUrl;
+  if (deps.webhookSecret && publicUrl?.startsWith('https://'))
+    await listenToRepository({ ...deps, publicUrl }, actor, projectId).catch((error: unknown) =>
+      reportError(error, {
+        where: 'launch:events-hook',
+        organizationId: actor.organizationId,
+        extra: { projectId },
+      }),
+    );
   const server = await allocateServer(deps, actor, projectId, {
     agent: input.agent,
     env: {

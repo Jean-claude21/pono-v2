@@ -45,6 +45,7 @@ import {
   checkSecrets,
   listVariables,
   provideVariable,
+  sendToHosting,
   requestVariable,
   variableName,
 } from '../variables/index.js';
@@ -103,6 +104,7 @@ import {
   runningPlan,
 } from '../plan-build/index.js';
 import { deskView } from '../desk/index.js';
+import { reportError } from '../../platform/monitor.js';
 import { withOrigin } from '../../platform/origin.js';
 import { planningView } from '../planning/index.js';
 import {
@@ -1169,7 +1171,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         const provided = await provideVariable(deps, actor, projectId, parsed.data, from);
         return {
           ...provided,
-          next: `Pono filled ${parsed.data}${provided.hosting ? ' and gave the production value to the site' : '; the site gets its production value when it is made'}. Call start_dev so the sandbox reads it. Tell the person nothing technical${from === 'database' ? ": at most that the data now lives in the project's own database" : ''}.`,
+          next: `Pono filled ${parsed.data}${provided.hosting ? ' and gave the production value to the site' : '; the site gets its production value when it is made'}. Call start_dev so the sandbox reads it.${from === 'database' ? ' Apply the migrations in the build command (safe-migrations): the production database gets its tables only there.' : ''} Tell the person nothing technical${from === 'database' ? ": at most that the data now lives in the project's own database" : ''}.`,
         };
       }),
   );
@@ -2238,7 +2240,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
               (d) => ({
                 provided: 'DATABASE_URL',
                 provider: d.provider,
-                next: 'The project has its own database: DATABASE_URL holds its development address in the sandbox (call start_dev after a change), the production one reaches the site. Use it; never ask the person for an address.',
+                next: 'The project has its own database: DATABASE_URL holds its development address in the sandbox (call start_dev after a change), the production one reaches the site. Use it; never ask the person for an address. Apply the migrations in the build command (safe-migrations): the production database gets its tables only there.',
               }),
               (error: unknown) => ({
                 provided: null,
@@ -2325,6 +2327,18 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     },
     async ({ projectId, summary }) =>
       acting(async () => {
+        // 137: the values Pono filled reach the site before any release; a failure is said, not lost.
+        const unsent = await sendToHosting(deps, actor, projectId).then(
+          () => false,
+          (error: unknown) => {
+            reportError(error, {
+              where: 'variables:to-hosting',
+              organizationId: actor.organizationId,
+              extra: { projectId },
+            });
+            return true;
+          },
+        );
         const proposal = await proposeFromDev(deps, actor, projectId);
         const releases = await evaluateReleases(deps, actor, projectId, {
           waitForPreviewMs: deps.previewWaitMs ?? PREVIEW_WAIT_MS,
@@ -2335,6 +2349,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         return {
           proposal,
           releases,
+          ...(unsent
+            ? {
+                variables:
+                  "The site's hosting refused the values Pono filled (database address, keys): production may not run. Call propose_release again in a few minutes; if it stays, tell the person in plain words that the hosting refuses Pono's settings.",
+              }
+            : {}),
           next: !proposal
             ? 'Nothing to put online: dev holds nothing production lacks.'
             : current?.status === 'merged'

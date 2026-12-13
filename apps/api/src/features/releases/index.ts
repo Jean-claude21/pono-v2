@@ -9,7 +9,8 @@ import { record } from '../journal/index.js';
 import { loopSettings } from '../loops/index.js';
 import { raiseSignal, resolveSignal } from '../signals/index.js';
 import { windowGate } from '../windows/index.js';
-import type { ProjectsDeps } from '../projects/application.js';
+import { refreshProject, type ProjectsDeps } from '../projects/application.js';
+import { reportError } from '../../platform/monitor.js';
 import type { CodeHost, Hosting } from '../projects/ports.js';
 import type { Manifest } from '../manifest/domain.js';
 import {
@@ -1031,6 +1032,15 @@ export async function verifyLive(
         );
     });
   }
+  // 137: a release that just went live shows in the project's versions at once, not at the next hour.
+  if (checked)
+    await refreshProject(deps, actor, projectId).catch((error: unknown) =>
+      reportError(error, {
+        where: 'releases:refresh-after-live',
+        organizationId: actor.organizationId,
+        extra: { projectId },
+      }),
+    );
   return { checked, canRollBack };
 }
 

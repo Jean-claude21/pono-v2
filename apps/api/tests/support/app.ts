@@ -347,6 +347,8 @@ export interface World {
   /** 136: databases Pono made at the database tool, by name; and the variables a site holds. */
   provisioned: string[];
   siteVariables: Map<string, { name: string; production: string; development: string }[]>;
+  /** 137: the hosting refuses the values Pono sends. */
+  variablesRefused: boolean;
   links: Map<string, 'up' | 'down'>;
   /** Credentials the adapters were called with: never anything else than the sealed one, opened. */
   seen: string[];
@@ -418,6 +420,7 @@ export function world(): World {
     databases: new Map(),
     provisioned: [],
     siteVariables: new Map(),
+    variablesRefused: false,
     links: new Map(),
     seen: [],
     keys: [],
@@ -667,6 +670,7 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       w.branchBuilds.push(`${ref}@${branch}`);
     },
     async setVariables(_credential, ref, variables) {
+      if (w.variablesRefused) throw new Error('hosting answered 403');
       const held = new Map((w.siteVariables.get(ref) ?? []).map((v) => [v.name, v]));
       for (const v of variables) held.set(v.name, v);
       w.siteVariables.set(ref, [...held.values()]);

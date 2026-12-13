@@ -85,6 +85,41 @@ describe('incidents and deployments (082)', () => {
     ).toBe(503);
   });
 
+  it('a project Pono launches sends its events from the first day (137)', async () => {
+    const live = {
+      ...t,
+      app: createApp({ ...t.deps, webhookSecret: SECRET, publicUrl: 'https://pono.test' }),
+    };
+    const launch = async (app: TestApp) => {
+      const cookie = await signIn(app, `l${randomUUID().slice(0, 8)}`);
+      await call(app, cookie, '/v1/connections', {
+        method: 'POST',
+        body: { provider: 'code', fields: { token: 'good' } },
+      });
+      const name = `lan-${randomUUID().slice(0, 6)}`;
+      const res = await call(app, cookie, '/v1/launch', {
+        method: 'POST',
+        body: { template: 'blank', name },
+      });
+      expect(res.status).toBe(201);
+      const { projectId } = await res.json();
+      return { cookie, name, id: projectId as string };
+    };
+    const p = await launch(live);
+    expect(
+      t.world.hooks.some(
+        (h) => h.startsWith('events:') && h.endsWith(`${p.name}:https://pono.test/hooks/code`),
+      ),
+    ).toBe(true);
+    const view = await (await call(live, p.cookie, `/v1/projects/${p.id}/incidents`)).json();
+    expect(view.hook).not.toBeNull();
+    // A local Pono (no https address) sets none: the code host could not reach it.
+    const local = await launch(h);
+    expect(t.world.hooks.some((x) => x.includes(local.name) && x.startsWith('events:'))).toBe(
+      false,
+    );
+  });
+
   it('a failed workflow on the default branch becomes a repair task, with its trace', async () => {
     const p = await workshop();
     await call(h, p.cookie, '/v1/loops/ci_failed', {

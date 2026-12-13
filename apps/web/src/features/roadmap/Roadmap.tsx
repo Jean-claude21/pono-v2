@@ -109,6 +109,8 @@ function TaskLine({ t, all }: Readonly<{ t: RoadmapTask; all: RoadmapTask[] }>) 
       <span className="road-t">{t.title}</span>
       {t.column && t.column !== 'done' && waits.length > 0 && t.column === 'todo' ? (
         <StateText tone="idle">
+          {/* 137: the same state word as the Tasks page, and what it waits for. */}
+          {t.state ? `${STATE[t.state]()} · ` : ''}
           {m.roadmap_after({
             ref: waits.map((w) => (w.number ? `#${w.number}` : w.title)).join(', '),
           })}
