@@ -180,3 +180,22 @@ describe('140 (T2): the emails say what to look at', () => {
     expect(text).not.toContain('undefined');
   });
 });
+
+describe('140 (T1): an agent whose account refuses the work', () => {
+  it('reads the refusal from the run, and nothing from an ordinary error', async () => {
+    const { agentRefused } = await import('../src/features/devloop/agent.js');
+    const refused = JSON.stringify({
+      type: 'result',
+      is_error: true,
+      api_error_status: 403,
+      api_error_code: 'oauth_not_allowed_for_organization',
+      result:
+        'Your organization has disabled Claude subscription access for Claude Code · Use an Anthropic API key instead, or ask your admin to enable access',
+    });
+    expect(agentRefused(`noise\n${refused}\n`)).toMatch(/disabled Claude subscription access/);
+    expect(
+      agentRefused(JSON.stringify({ type: 'result', is_error: true, api_error_status: 500 })),
+    ).toBeNull();
+    expect(agentRefused('{"type":"result","is_err')).toBeNull();
+  });
+});

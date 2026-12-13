@@ -213,12 +213,16 @@ async function tools(
   return { host, code, hosting, hostingCred };
 }
 
+/** 140: a file Pono wrote on its own branch and put in production (the plan): it carries files. */
+export const ponoFile = (message: string): boolean => /^chore: \S+ by Pono$/u.test(message);
+
 /**
  * Whether a production commit is a release Pono merged: GitHub's merge commit (« Merge pull
  * request #12 »), an older squash (« Release dev (#12) »), or Pono's own realignment.
  */
 export function isPonoRelease(message: string, merged: Set<number>): boolean {
   if (/^chore: bring \S+ back into \S+'s history \(Pono/u.test(message)) return true;
+  if (ponoFile(message)) return true;
   const n =
     /^Merge pull request #(\d+)\b/u.exec(message)?.[1] ?? /\(#(\d+)\)\s*$/u.exec(message)?.[1];
   return n !== undefined && merged.has(Number(n));
@@ -269,7 +273,13 @@ export async function proposeFromDev(
               .map((c) => ({ sha: c.sha.slice(0, 7), message: c.message })),
           },
         );
-      const head = await host.realignBranch(code, p.repository, 'dev', into);
+      // 140 (T4): a file Pono wrote on its own branch (the plan) is not in dev: merge it for real,
+      // or the next release from dev would undo it. Releases from dev only need the history.
+      const carriesFiles = diff.baseOnly.some((c) => ponoFile(c.message));
+      const head =
+        carriesFiles && host.mergeBranch
+          ? ((await host.mergeBranch(code, p.repository, 'dev', into)) ?? '')
+          : await host.realignBranch(code, p.repository, 'dev', into);
       await withOrganization(deps.pool, actor.organizationId, (client) =>
         record(client, {
           organizationId: actor.organizationId,
@@ -589,8 +599,13 @@ async function ship(
     );
   }
   // dev follows production to its merge commit, so the next proposal starts from what is live.
-  if (merged.sha && host.fastForward)
-    await host.fastForward(code, p.repository, 'dev', merged.sha).catch(() => false);
+  const followed =
+    merged.sha && host.fastForward
+      ? await host.fastForward(code, p.repository, 'dev', merged.sha).catch(() => false)
+      : false;
+  // 140 (T4): dev had its own work (the plan came on Pono's own branch): merge production into it.
+  if (merged.sha && !followed && host.mergeBranch)
+    await host.mergeBranch(code, p.repository, 'dev', base).catch(() => null);
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     await client.query(
       "UPDATE releases SET status = 'merged', decided_by = $2, decided_at = now(), merged_sha = $3, live = CASE WHEN $4 THEN 'checking' END WHERE id = $1",

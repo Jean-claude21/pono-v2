@@ -450,6 +450,29 @@ export const TOOLING =
   'export PATH="$HOME/.local/bin:$PATH" COREPACK_ENABLE_DOWNLOAD_PROMPT=0; command -v pnpm >/dev/null 2>&1 || { mkdir -p "$HOME/.local/bin" && corepack enable --install-directory "$HOME/.local/bin" pnpm >/dev/null 2>&1; }';
 
 /**
+ * The agent's own account refused the work (140, real test T1): Claude Code's result says so with an
+ * API error 401 or 403 (« Your organization has disabled Claude subscription access… »). Its words,
+ * or null when the run was not refused. Retrying cannot help: the person has to act.
+ */
+export function agentRefused(text: string): string | null {
+  for (const line of text.split('\n')) {
+    if (!line.includes('"type":"result"')) continue;
+    try {
+      const r = JSON.parse(line) as {
+        is_error?: boolean;
+        api_error_status?: number;
+        result?: string;
+      };
+      if (r.is_error && (r.api_error_status === 401 || r.api_error_status === 403))
+        return (r.result ?? '').slice(0, 300);
+    } catch {
+      /* a cut line: not a verdict */
+    }
+  }
+  return null;
+}
+
+/**
  * The agent stopped on its subscription's limit (102), in its own words: when it comes back, or
  * an empty string when it does not say. Null when the run did not stop on a limit.
  */

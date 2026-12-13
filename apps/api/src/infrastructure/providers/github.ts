@@ -697,6 +697,16 @@ export function githubCodeHost(fetchImpl: Fetch): CodeHost & Connectable {
         body: { new_owner: newOwner },
       });
     },
+    async mergeBranch(token, fullName, base, head) {
+      const merged = await fetchJson<{ sha: string } | undefined>(fetchImpl, {
+        provider: ID,
+        url: `${API}/repos/${fullName}/merges`,
+        method: 'POST',
+        headers: headers(token),
+        body: { base, head, commit_message: `chore: bring ${head} into ${base} (Pono)` },
+      });
+      return merged?.sha ?? null;
+    },
     async fastForward(token, fullName, branch, sha) {
       try {
         await fetchJson(fetchImpl, {
