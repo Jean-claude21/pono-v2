@@ -181,6 +181,18 @@ export function vercelHosting(fetchImpl: Fetch): Hosting & Connectable {
         await deploy(credential, created, 'dev', false).catch(() => undefined);
       return { site: site(created) };
     },
+    async setVariables(credential, ref, variables) {
+      // One entry per target; upsert replaces a variable already there.
+      await call(
+        credential,
+        `/v10/projects/${encodeURIComponent(ref)}/env?upsert=true`,
+        'POST',
+        variables.flatMap((v) => [
+          { key: v.name, value: v.production, type: 'encrypted', target: ['production'] },
+          { key: v.name, value: v.development, type: 'encrypted', target: ['preview'] },
+        ]),
+      );
+    },
     async startBuild(credential, ref) {
       const p = await project(credential, ref);
       if (p) await deploy(credential, p, p.link?.productionBranch ?? 'main', true);

@@ -34,6 +34,14 @@ const task = z.strictObject({
 const phase = z.strictObject({
   id,
   title: z.string().min(1).max(120),
+  /** 132: what changes for the person once this phase is done. */
+  outcome: z.string().min(1).max(500).optional(),
+  /** 132: what the app does, one sentence each (« Quand … alors l'app … »). */
+  features: z.array(z.string().min(1).max(300)).max(40).optional(),
+  /** 132: measurable criteria checked before moving to the next phase. */
+  exit: z.array(z.string().min(1).max(300)).max(20).optional(),
+  /** 132: the services to link during this phase. */
+  tools: z.array(z.string().min(1).max(80)).max(20).optional(),
   milestone: day.optional(),
   tasks: z.array(task).max(200).optional(),
 });
@@ -41,6 +49,8 @@ const phase = z.strictObject({
 export const planSchema = z.strictObject({
   version: z.literal(1),
   goal: z.string().min(1).max(300).optional(),
+  /** 132: the phase running now; its tasks are open, the later ones only planned. */
+  current: id.optional(),
   phases: z.array(phase).max(30),
 });
 

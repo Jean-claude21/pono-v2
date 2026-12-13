@@ -2444,3 +2444,196 @@ dans la console et dans le chat.
   qui le lisent, et son panneau les nomme. L'hébergement et la base restent des étapes du chemin.
 - **Le bloc Boucles nomme chaque boucle avec son niveau**, et les objectifs du projet (126). La
   surface grandit d'une rangée quand il y a plus d'outils. La carte du chat suit la même règle.
+
+## D-134 — Cadrer une idée avant de lancer (129)
+
+**Tranché le 2026-12-12.** Complète D-049 (la fiche `PRODUCT.md`) et D-119 sans rien retirer.
+
+- **Cinq questions au plus, les mêmes pour tous les projets** : pour qui, ce qu'on doit pouvoir y
+  faire, à quoi on voit que c'est réussi, le ton, ce qu'il faut éviter. Le chat ne pose que celles
+  auxquelles l'idée ne répond pas, et en déduit les services nécessaires (paiements, emails,
+  visites, comptes, erreurs). Pono ne choisit rien par une IA.
+- **La fiche reste une ébauche jusqu'à la validation de la personne**, dans la console : elle coche
+  les usages, corrige, valide ou laisse. Le chat ne valide jamais.
+- **Un projet se lance depuis une fiche validée** (`briefId`), qui devient `PRODUCT.md` ; une fiche
+  pour un projet existant devient une PR sur `PRODUCT.md`. Une ébauche attend dans À décider.
+- **Aucun outil MCP de plus** (plafond de 64, D-124) : `launch_project` reçoit `frame`.
+
+## D-135 — Un plan relu, rattaché à la fiche, puis suivi par usage (130)
+
+**Tranché le 2026-12-12.** Complète D-134 (la fiche) et les tâches-issues sans rien retirer.
+
+- **Le plan est proposé par l'IA de la personne** (`add_task` avec `plan`) : des phases, des
+  tâches, chacune avec un usage de la fiche et au moins un critère. Un usage de la fiche sans tâche,
+  ou une tâche pour un usage inconnu, est refusé.
+- **La personne relit le plan par usage dans la console**, décoche ce qui attendra, valide ou
+  laisse. Le chat ne valide jamais.
+- **À la validation**, une issue par tâche gardée, dans l'ordre, avec ses dépendances, puis une PR
+  sur `.pono/plan.yaml` avec les numéros d'issue.
+- **La construction se lit par usage** dans l'onglet Tâches : une issue fermée compte comme faite.
+- **Aucun outil MCP de plus** (plafond de 64, D-124).
+
+## D-136 — Les boucles se proposent avec le projet (131)
+
+**Tranché le 2026-12-12.** Complète D-134 (la fiche) et D-128 sans rien retirer.
+
+- **Les boucles d'un projet se lisent dans sa fiche** : toujours erreurs, site en panne,
+  déploiement en échec, CI cassée et après la mise en ligne ; les paiements ajoutent les boucles de
+  ventes, les visites celles des visites. Pono ne choisit rien par une IA.
+- **Un besoin sans boucle est dit** (emails, comptes aujourd'hui), jamais caché.
+- **Activer reste le geste de la page Boucles** : le niveau vaut pour tous les projets, et la fiche
+  le dit. Aucune table, aucun outil MCP de plus ; `launch_project` répond les boucles proposées.
+- **Les chiffres propres à l'app ne sont pas lus** : c'est écrit sur la fiche.
+
+## D-137 — Le plan se construit dans la discussion, sans restriction (132)
+
+**Tranché le 2026-12-12.** Remplace les règles de D-134 et D-135 qui faisaient de la console un
+passage obligé ; garde tout le reste (la fiche `PRODUCT.md`, le plan `.pono/plan.yaml`, la lecture
+par usage, les boucles de D-136).
+
+- **La conversation est la source.** L'IA de la personne bâtit fiche et plan avec elle, avec le
+  skill `product-plan` (analyse du métier sourcée, fiche au format Spec Kit, phases à règles
+  écrites). Plus de liste fixe de questions.
+- **Pono garde un brouillon vivant** : `launch_project` avec `draft` et `conversation`, puis
+  `briefId` à chaque changement ; `briefId` seul le rend, depuis n'importe quel chat ou assistant.
+- **Pono guide, ne refuse pas** : il répond `covered`, `missing` et `assumptions`, sans IA. Un usage
+  sans tâche, une tâche hors fiche, un critère manquant sont dits, jamais bloquants.
+- **La parole de la personne valide.** « Enregistre et lance », relayé par son IA, valide la fiche et
+  le plan, crée le projet, `PRODUCT.md`, `.pono/plan.yaml` et les tâches de la phase 1. La console
+  reste une vue où l'on peut aussi corriger et valider ; rien n'y est obligatoire.
+- **Une phase à la fois** (vague glissante) : chaque phase dit ce qui change, ses fonctionnalités,
+  ses critères de sortie et ses outils ; seule la phase en cours a ses tâches ouvertes (`current`).
+  La suivante démarre sur la parole de la personne, une fois ses critères atteints.
+- **Seule la règle de mise en production choisie par la personne reste une barrière.**
+- **Aucun outil MCP de plus** (plafond de 64, D-124) : `launch_project` et `add_task` sont étendus.
+
+## D-138 — Les besoins d'un projet viennent du catalogue des outils (133)
+
+**Tranché le 2026-12-12.** Corrige D-134 et D-136, qui avaient réintroduit deux listes écrites à la
+main contre la décision de généricité ; garde tout ce qu'elles montrent.
+
+- **Un besoin est un usage du catalogue des outils** : un usage que Pono connaît, la sorte qu'apporte
+  un outil déclaré (124), ou un usage propre à la personne (092). Aucune liste de besoins à part.
+- **Les boucles d'un besoin se déduisent** : besoin → sorte d'outil → boucles dont la mesure vient
+  de cette sorte. Une boucle ou un outil ajouté en fichier est proposé sans code.
+- **« Toujours »** : les boucles des usages que tout projet Pono a dès son lancement (code,
+  hébergement, erreurs). **« Non suivi »** est calculé, jamais écrit.
+- **Les anciennes fiches restent lisibles** : « emails » se lit « mail ».
+
+## D-139 — La feuille de route d'un projet (134)
+
+**Tranché le 2026-12-12**, sur la maquette validée (`pono-strategie/maquette-feuille-de-route`).
+
+- **Une source, quatre lectures** : le plan accordé dans le chat (132), sinon `.pono/plan.yaml` du
+  dépôt, lu en Phases, Tableau, Calendrier et Jalons, plus le fichier en Texte. L'état d'une tâche
+  vient de la tâche ; une tâche fermée est faite.
+- **Rien ne démarre depuis la page** : la phase suivante démarre sur la parole de la personne dans
+  le chat (D-137). La page dit quoi dire à son IA et mène à « Décider ».
+- **Les critères de sortie sont listés, pas cochés** : Pono ne les vérifie pas seul.
+- **Dates facultatives dans le plan** : `milestone` par phase, `not_before` et `due` par tâche.
+- **Agenda par abonnement** : une adresse secrète par projet, dont seul le condensé est gardé ; une
+  nouvelle coupe l'ancienne. Lue à la demande par l'agenda, jamais par une tâche planifiée.
+
+## D-140 — Ce que le test réel du chat a corrigé (135)
+
+**Tranché le 2026-12-12**, après un test avec un vrai assistant relié à Pono et une personne simulée.
+
+- **Un test réel avant chaque mise en production importante** : un assistant installé sur la machine,
+  relié par MCP, et une personne jouée par un agent qui ne connaît pas le code. Les tests
+  automatiques ne suffisent pas : le faux dépôt répond tout de suite, le vrai non.
+- **La parole de la personne démarre le plan, partout** : `add_task` avec `phase` démarre le dernier
+  plan proposé. Jamais de renvoi vers la console pour valider (D-137).
+- **Un seul plan par projet** : valider un plan écarte les autres propositions.
+- **Pono s'adapte à l'assistant** : le nom du projet est pris comme la personne le dit ; la
+  conversation gardée revient à la reprise ; ce que l'assistant oublie lui est dit, sans refus.
+
+## D-141 — Ce que le test complet a corrigé (136)
+
+**Tranché le 2026-12-12**, après un test complet suivi critère par critère.
+
+- **Un test commence par ses critères** : écrits et gardés avant de lancer, chacun réussi ou échoué,
+  du cadrage à la reprise ; le rapport les suit un par un.
+- **Pono remplit les valeurs techniques** : la base du projet et les clés au hasard ne sont jamais
+  demandées à la personne. Ce que Pono a rempli se voit dans Réglages, et une valeur tapée reprend la
+  main. Les valeurs de production vont à l'hébergeur à la création du site, sans être montrées.
+- **Le plan tenu par Pono fait foi** tant que sa PR n'est pas fusionnée : la feuille de route et la
+  reprise le montrent, et le disent.
+- **Le travail du chat fait avancer le plan** : un envoi nomme les tâches qu'il avance.
+- **Un aperçu endormi se réveille** au lieu de rendre une erreur.
+
+## D-142 — Ce que le test complet relancé a corrigé (137)
+
+**Tranché le 2026-12-13**, après le test relancé sur les mêmes critères, jusqu'à la production.
+
+- **Les valeurs de développement suivent le sandbox** : écrites à chaque démarrage dans un fichier privé
+  hors du dépôt, jamais seulement à la création.
+- **Les migrations passent par le build de l'hébergeur**, avec la base de chaque contexte : jamais à la
+  main, jamais depuis le sandbox vers la production.
+- **Un projet lancé par Pono envoie ses événements dès le premier jour** (CI, déploiements), quand Pono
+  a une adresse publique.
+- **Les fournisseurs réels ont leurs limites** : une réponse « occupé » se réessaie ; un refus de
+  l'hébergeur est dit à l'assistant, jamais perdu dans un journal.
+
+## D-143 — Ce que l'audit du 13 décembre a corrigé dans le système (138)
+
+**Tranché le 2026-12-13**, par l'auteur, après l'audit de toutes les pages et des données réelles.
+
+- **Une mise en ligne termine les tâches qu'elle nomme** : `propose_release` reçoit les numéros des
+  tâches du plan ; quand la version arrive en production, elles sont acceptées et leur ticket fermé.
+  La validation de la mise en ligne vaut acceptation de ce travail.
+- **Une tâche n'est jamais ouverte deux fois** : une tâche ouverte au même titre (casse, accents et
+  ponctuation à part) est celle qu'on demande ; Pono la rend telle quelle.
+- **Le plan validé entre sans aperçu** : une proposition qui ne touche que `.pono/` ne change rien au
+  site ; elle n'attend pas d'aperçu et passe dès que ses contrôles sont verts, quel que soit le mode.
+- **Une CI cassée sur `dev` est une tâche** : la boucle « CI cassée » lit `dev` comme la branche
+  principale, agit par défaut dans un créneau, et un refus pour CI rouge lève son signal même sans
+  crochet.
+- **La parole de la personne dans son chat met en ligne**, par défaut. Elle peut le couper dans
+  Permissions. Remplace le « coupé par défaut » de D-093.
+- **L'assistant parle avec les mots de la personne** : ni fournisseur, ni branche, ni numéro de PR ; la
+  proposition sur le dépôt porte le résumé de la personne comme titre.
+
+## D-144 — Une page par question, chaque chose une fois (139)
+
+**Tranché le 2026-12-13**, par l'auteur, après l'audit des pages (N1 à N12).
+
+- **« Plan » n'a plus qu'un sens** : le plan est `.pono/plan.yaml`, lu dans la Feuille de route. Le
+  canevas d'accueil d'un projet s'appelle « Vue d'ensemble ».
+- **Les tâches vivent dans la Feuille de route** : une vue « Tâches » à côté de Phases, Par usage,
+  Tableau, Calendrier, Jalons et Texte. L'ancien onglet `#tasks` y mène.
+- **Les boucles ont une seule page** : `/loops`. La page Règles y renvoie par une carte.
+- **Outils : chaque outil une fois**. D'abord les services par type, puis « Autres outils » sans eux,
+  puis les serveurs MCP de la personne ; l'ajout d'un serveur est replié.
+- **Le journal plie les gestes répétés** (« × 5 ») et dit pourquoi une mise en ligne est refusée. Le
+  Bureau fait de même.
+- **Les skills d'un projet sont repliés**, avec leur nombre.
+- **Travailler sans toi tient en un endroit** : la routine de nuit est sur la page Créneaux. Tes IA
+  y renvoie.
+- **À décider range sous « Plus ancien »** ce que la personne a ouvert il y a plus de 7 jours et qui
+  attend encore.
+- **Un réveil n'échoue pas sur « état changé »** : pendant qu'un sandbox change d'état, ce refus veut
+  dire « en route » ; la page de réveil attend (trouvé par le test réel T6).
+
+## D-145 — Ce que les tests réels du 13 décembre ont corrigé (140)
+
+**Tranché le 2026-12-13**, par l'auteur (« corrige ce que tu dois corriger »), après les tests réels
+T1 à T6 sur les vrais services.
+
+- **« Fait sans toi » lit l'état vérifié**, pas la déclaration de l'agent : une tâche que les
+  contrôles ont renvoyée compte comme « essayée ».
+- **Une tâche prise par un chat et oubliée revient dans la file** après 6 heures sans travail de
+  Pono dessus. Ce n'est pas un essai ; le journal le dit. Sans cela, une tâche oubliée bloquait
+  toutes celles qui en dépendent.
+- **Claude Code et Codex s'installent au premier usage** dans un sandbox qui ne les a pas, comme
+  Gemini et Copilot.
+- **Un compte d'agent qui refuse le travail** (401, 403) rend la tâche à la personne dès la
+  première fois, avec le message du compte et le geste à faire. Réessayer ne servirait à rien.
+- **Le cycle horaire ferme un travail qui finit dans les 10 minutes suivantes**, au lieu de lui
+  laisser son sandbox une heure de plus.
+- **Le plan que Pono met en production est fusionné dans dev** (une vraie fusion, fichiers
+  compris). Avant, toute mise en ligne suivante depuis dev était refusée.
+- **Les signaux « CI cassée » et « déploiement en échec » parlent la langue de la personne** et
+  nomment leur projet ; la tâche qu'une boucle ouvre prend le titre en français d'abord (D-061).
+- **Les e-mails disent quoi regarder** : chaque alerte nomme le service et son remplissage, ou le
+  projet et ce qu'il demande ; le compte rendu reprend les mots du signal.
+- **La feuille de route tient sur un téléphone**, et `#tasks` ouvre la vue Tâches.

@@ -294,11 +294,6 @@ function Connections() {
         <h2 className="ais-block" id="add">
           {m.tools_block_add()} <span>{m.tools_block_add_sub()}</span>
         </h2>
-        <AllTools
-          keyed={available.map((a) => a.provider)}
-          connected={connections.filter((c) => c.status === 'active').map((c) => c.provider)}
-          servers={mcp}
-        />
         {kinds.map(({ kind, need, title, text }) => {
           const all = available.filter((a) => a.kind === kind);
           if (all.length === 0) return null;
@@ -341,6 +336,12 @@ function Connections() {
           );
         })}
 
+        {/* 139: each tool once: the services above by kind, then only the others, by their server. */}
+        <AllTools
+          keyed={available.map((a) => a.provider)}
+          connected={connections.filter((c) => c.status === 'active').map((c) => c.provider)}
+          servers={mcp}
+        />
         <OutsideServers />
       </div>
     </AskTool.Provider>

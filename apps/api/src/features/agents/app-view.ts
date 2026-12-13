@@ -27,8 +27,12 @@ svg{display:block;width:100%;min-width:760px;height:auto}
 .p{fill:var(--paper);stroke:var(--soft);stroke-width:1.5}.hot .p{fill:var(--accent);stroke:var(--accent)}.off .p{stroke:var(--strong)}
 .lt{font-family:ui-monospace,monospace;font-size:10.5px;fill:var(--soft);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
 .hot .lt{fill:var(--accent)}.off .lt{fill:var(--mute)}
+.road{display:grid;border:1px solid var(--line);background:var(--paper);margin:0 0 10px}.road>div{padding:8px 10px;display:grid;gap:4px;min-width:0}
+.road>div+div{border-left:1px solid var(--line)}.road .now{background:var(--paper2)}.road small{color:var(--mute);font-size:11.5px}
+.road strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cells{display:flex;gap:3px}.cells i{flex:1;height:5px;background:var(--line)}
+.cells i.d{background:var(--ok)}.cells i.r{background:var(--accent)}
 </style></head><body>
-<h1 id="title">Pono</h1><p class="next" id="next"></p>
+<h1 id="title">Pono</h1><div class="road" id="road" hidden></div><p class="next" id="next"></p>
 <div class="wrap"><svg id="svg" viewBox="0 0 1080 420" role="img" aria-label="Plan du projet"></svg></div>
 <script>
 var V={release_waiting:"Une mise en ligne attend ta validation.",production_down:"La production ne répond pas.",
@@ -42,6 +46,11 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return
 function cut(s,n){s=String(s||"");return s.length>n?s.slice(0,n-1)+"…":s}
 function render(d){if(!d||!d.steps)return;
  document.getElementById("title").textContent=d.project||"Pono";
+ var rd=document.getElementById("road"),bd=d.build;
+ if(bd&&bd.phases&&bd.phases.length){var ST={done:"terminée",running:"en cours",planned:"prévue"};
+  rd.style.gridTemplateColumns="repeat("+bd.phases.length+",1fr)";rd.hidden=false;
+  rd.innerHTML=bd.phases.map(function(p,i){var c="";for(var k=0;k<p.tasks;k++)c+='<i class="'+(k<p.done?"d":"")+'"></i>';
+   return '<div class="'+(p.id===bd.current?"now":"")+'"><small>Phase '+(i+1)+" sur "+bd.phases.length+" · "+esc(ST[p.state]||"")+'</small><strong>'+esc(p.title)+'</strong><div class="cells">'+c+"</div></div>"}).join("")}
  var nx=document.getElementById("next");nx.className="next"+(d.verdict==="all_good"?"":" warn");
  nx.innerHTML="<b>Prochaine étape :</b> "+esc(V[d.verdict]||"");
  var by={};d.steps.forEach(function(s){by[s.id]=s});

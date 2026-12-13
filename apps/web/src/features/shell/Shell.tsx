@@ -52,8 +52,8 @@ interface Item {
 
 /** The project's own entries (110): each opens a part of the project page, by its address. */
 const PROJECT_PARTS: { tab: string; icon: IconName; label: () => string }[] = [
-  { tab: 'overview', icon: 'grid', label: () => m.nav_plan() },
-  { tab: 'tasks', icon: 'list', label: () => m.tab_tasks() },
+  { tab: 'overview', icon: 'grid', label: () => m.nav_overview() },
+  { tab: 'roadmap', icon: 'calendar', label: () => m.roadmap_title() },
   { tab: 'releases', icon: 'rocket', label: () => m.tab_releases() },
   { tab: 'visits', icon: 'chart', label: () => m.fold_visits() },
   { tab: 'sandbox', icon: 'server', label: () => m.tab_sandbox() },
@@ -315,7 +315,7 @@ function Frame({
     // 095: connecting an assistant is the first gesture; it has its own entry, apart from tools.
     { label: m.nav_assistants(), href: '/agents', section: 'assistants', icon: 'bot' },
     { label: m.nav_tools(), href: '/connections', section: 'connections', icon: 'plug' },
-    { label: m.nav_skills(), href: '/catalog', section: 'skills', icon: 'file' },
+    { label: m.nav_skills(), href: '/catalog#skills', section: 'skills', icon: 'file' },
     { label: m.nav_loops(), href: '/loops', section: 'loops', icon: 'gauge' },
   ];
   const lower: Item[] = [
@@ -359,7 +359,8 @@ function Frame({
   const currentProject = inProject ? path.split('/')[2] : undefined;
   const railProjectId = path ? currentProjectId(path, recent) : null;
   const railProject = recent.find((p) => p.id === railProjectId) ?? null;
-  const part = inProject ? hash || 'overview' : null;
+  // 139: #tasks is the roadmap's Tâches view.
+  const part = inProject ? (hash === 'tasks' ? 'roadmap' : hash || 'overview') : null;
   const initials = (person.name ?? person.login)
     .split(/[\s-]+/)
     .map((w) => w[0] ?? '')
@@ -586,6 +587,10 @@ function Frame({
 }
 
 /** When a project last moved: its last commit, or its last reading. */
+/**
+ * When the project last moved (139): its last commit. The hourly reading refreshes every project, so
+ * it only orders those without any commit yet.
+ */
 function lastMove(p: ProjectView): number {
-  return Math.max(Date.parse(p.lastCommitAt ?? '') || 0, Date.parse(p.refreshedAt ?? '') || 0);
+  return Date.parse(p.lastCommitAt ?? '') || (Date.parse(p.refreshedAt ?? '') || 0) / 1e3;
 }

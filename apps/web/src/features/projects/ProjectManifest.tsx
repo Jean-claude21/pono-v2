@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
-import { Card } from '@/features/shell/ui';
+import { Card, Icon } from '@/features/shell/ui';
 import * as m from '@/paraglide/messages.js';
 
 interface SkillChoice {
@@ -88,36 +88,48 @@ export function ProjectManifest({ projectId }: Readonly<{ projectId: string }>) 
         </ul>
       )}
 
-      <p className="mute small mt-md">{m.skills_rule()}</p>
-      {FAMILIES.map((family) => {
-        const skills = view.skills.filter((s) => s.family === family);
-        if (!skills.length) return null;
-        return (
-          <div key={family} className="mt-md">
-            <h4 className="skill-family">{label('family', family)}</h4>
-            <ul className="skill-list">
-              {skills.map((s) => (
-                <li key={s.name} className="spread">
-                  <span>
-                    <span className="figures">{s.name}</span>{' '}
-                    <span className="mute tiny">· {label('because', s.because)}</span>
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    className="switch"
-                    aria-checked={s.active}
-                    aria-label={`${s.name} : ${s.active ? m.skills_turn_off() : m.skills_turn_on()}`}
-                    title={s.active ? m.skills_turn_off() : m.skills_turn_on()}
-                    disabled={busy}
-                    onClick={() => toggle(s)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+      {/* 139: the skills folded, with how many guide the AI; the list opens on demand. */}
+      <details className="fold small-fold mt-md">
+        <summary>
+          <Icon name="chevron" />
+          <span>
+            {m.skills_folded({
+              active: String(view.skills.filter((s) => s.active).length),
+              total: String(view.skills.length),
+            })}
+          </span>
+        </summary>
+        <p className="mute small">{m.skills_rule()}</p>
+        {FAMILIES.map((family) => {
+          const skills = view.skills.filter((s) => s.family === family);
+          if (!skills.length) return null;
+          return (
+            <div key={family} className="mt-md">
+              <h4 className="skill-family">{label('family', family)}</h4>
+              <ul className="skill-list">
+                {skills.map((s) => (
+                  <li key={s.name} className="spread">
+                    <span>
+                      <span className="figures">{s.name}</span>{' '}
+                      <span className="mute tiny">· {label('because', s.because)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      className="switch"
+                      aria-checked={s.active}
+                      aria-label={`${s.name} : ${s.active ? m.skills_turn_off() : m.skills_turn_on()}`}
+                      title={s.active ? m.skills_turn_off() : m.skills_turn_on()}
+                      disabled={busy}
+                      onClick={() => toggle(s)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </details>
       {proposed && (
         <p className="mute small mt-md">
           {m.skills_proposed()}{' '}

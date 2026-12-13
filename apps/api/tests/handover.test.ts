@@ -92,7 +92,8 @@ describe('a release told in plain words (036)', () => {
       arguments: { projectId: p.id, summary: 'Nouveau titre d’accueil, formulaire de contact' },
     })) as { content: { text: string }[] };
     const body = JSON.parse(r.content[0]!.text);
-    expect(body.next).toMatch(/validate it in the console/);
+    // 138: the person's word in the chat releases, by default.
+    expect(body.next).toMatch(/say yes in this chat/);
     const view = await (await call(t, p.cookie, `/v1/projects/${p.id}/releases`)).json();
     expect(view.releases[0].summary).toBe('Nouveau titre d’accueil, formulaire de contact');
   });
@@ -150,9 +151,9 @@ describe('the path, live (036)', () => {
     // 110: the plan beside the path — the coding agent, the project's tools, its loops.
     expect(r.structuredContent.codingAgents).toEqual([]);
     expect(Array.isArray(r.structuredContent.tools)).toBe(true);
-    // 124: 13 loops of Pono's, the two quality loops observing too.
+    // 124: 13 loops of Pono's, the two quality loops observing too; 138: the CI one acts in a window.
     expect(r.structuredContent.loops).toMatchObject({ count: 13, open: 0 });
-    expect(r.structuredContent.loops.levels.observe).toBe(9);
+    expect(r.structuredContent.loops.levels.observe).toBe(8);
     const html = (view.contents[0] as { text: string }).text;
     expect(html).toContain('Prochaine étape');
     expect(html).not.toMatch(/<circle|rx="/u);

@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
-import { AppError } from '../../platform/errors.js';
+import { AppError, providerHint } from '../../platform/errors.js';
+import { ProviderError } from '../../platform/http.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import { readManifest } from '../manifest/domain.js';
@@ -11,6 +12,7 @@ import { blockedByNetwork, wakeServer, type ServersDeps } from '../servers/index
 import { checkSecrets } from '../variables/index.js';
 import {
   devPlan,
+  envFileCommand,
   prepareCommand,
   pullCommand,
   pushCommand,
@@ -115,6 +117,8 @@ export interface Target {
   devCommand: string | null;
   previewUrl: string | null;
   values: string[];
+  /** 136: the development values by name, written to the server at each start. */
+  variables: [string, string][];
 }
 
 /** The project's awake server, and the development values to hide from logs. */
@@ -145,8 +149,8 @@ export async function target(deps: DevLoopDeps, actor: Actor, projectId: string)
       throw new AppError('dev.server_asleep', 409, 'The server sleeps: wake it first.', {
         serverId: row.server_id,
       });
-    const sealed = await client.query<{ sealed_value: string }>(
-      'SELECT sealed_value FROM project_variables WHERE project_id = $1 AND sealed_value IS NOT NULL',
+    const sealed = await client.query<{ name: string; sealed_value: string }>(
+      'SELECT name, sealed_value FROM project_variables WHERE project_id = $1 AND sealed_value IS NOT NULL',
       [projectId],
     );
     return {
@@ -160,6 +164,10 @@ export async function target(deps: DevLoopDeps, actor: Actor, projectId: string)
       devCommand: row.dev_command,
       previewUrl: row.preview_url,
       values: sealed.rows.flatMap((v) => deps.sealer.open(v.sealed_value) ?? []),
+      variables: sealed.rows.flatMap((v) => {
+        const value = deps.sealer.open(v.sealed_value);
+        return value === null ? [] : [[v.name, value] as [string, string]];
+      }),
     };
   });
 }
@@ -253,6 +261,7 @@ export async function startDev(
       'Nothing says how this project runs: add `dev:` (install, command, port) to pono.yaml.',
     );
   await deps.serverHost.run(t.externalId, stopCommand(t.repository));
+  await deps.serverHost.run(t.externalId, envFileCommand(t.variables));
   await deps.serverHost.start(
     t.externalId,
     startCommand({ repository: t.repository, plan, hostSuffix: deps.serverHost.publicHostSuffix }),
@@ -353,6 +362,42 @@ export async function previewLink(
   const link = await deps.serverHost.previewLink(t.externalId, t.devPort, seconds);
   if (hours) await journal(deps, actor, projectId, 'dev.preview_shared', { hours });
   return { url: link.url, expiresAt: link.expiresAt.toISOString(), shared: Boolean(hours) };
+}
+
+/**
+ * 136: the preview of a sleeping sandbox wakes it instead of answering an error. One step per call,
+ * so the page that waits can say where it is: the sandbox wakes, then its dev server starts, then the
+ * preview opens. The person never sees a raw error for a sandbox that only slept.
+ */
+export async function wakePreview(
+  deps: DevLoopDeps,
+  actor: Actor,
+  projectId: string,
+): Promise<{ ready: boolean; step: 'waking' | 'starting' | 'ready' }> {
+  // 139 (T6): the sandbox already changing state answers « conflict »: it is on its way, not a failure.
+  const moving = (error: unknown) =>
+    (error instanceof ProviderError && providerHint(error.status) === 'conflict') ||
+    (error instanceof AppError && error.code === 'provider.conflict');
+  try {
+    await target(deps, actor, projectId);
+  } catch (error) {
+    if (moving(error)) return { ready: false, step: 'waking' };
+    if (!(error instanceof AppError) || error.code !== 'dev.server_asleep') throw error;
+    await wakeServer(deps, actor, String(error.detail!.serverId)).catch((e: unknown) => {
+      if (!moving(e)) throw e;
+    });
+    return { ready: false, step: 'waking' };
+  }
+  const status = await devStatus(deps, actor, projectId, 0).catch(() => null);
+  const started = status && ['installing', 'starting', 'running'].includes(status.phase);
+  if (!started) {
+    await startDev(deps, actor, projectId).catch((e: unknown) => {
+      if (!moving(e)) throw e;
+    });
+    return { ready: false, step: 'starting' };
+  }
+  const ready = status.phase === 'running' && status.alive && status.http > 0;
+  return { ready, step: ready ? 'ready' : 'starting' };
 }
 
 /**
@@ -863,9 +908,21 @@ export function devRoutes(deps: DevLoopDeps): Hono<AppEnv> {
       return c.json(await pushChanges(deps, c.var.actor, c.req.param('id'), body.data.message));
     })
     .get('/projects/:id/preview', async (c) => {
-      const link = await previewLink(deps, c.var.actor, c.req.param('id'));
-      return c.redirect(link.url);
+      const id = c.req.param('id');
+      const link = await previewLink(deps, c.var.actor, id).catch((error: unknown) => {
+        // 136: a sandbox asleep, or a dev server not started: the console's waiting page wakes it.
+        if (
+          error instanceof AppError &&
+          (error.code === 'dev.server_asleep' || error.code === 'dev.no_preview')
+        )
+          return null;
+        throw error;
+      });
+      return c.redirect(link ? link.url : `/projects/${id}/waking`);
     })
+    .post('/projects/:id/preview/wake', async (c) =>
+      c.json(await wakePreview(deps, c.var.actor, c.req.param('id'))),
+    )
     .get('/projects/:id/agent', async (c) =>
       c.json({ accounts: await agentAccounts(deps, c.var.actor, c.req.param('id')) }),
     )

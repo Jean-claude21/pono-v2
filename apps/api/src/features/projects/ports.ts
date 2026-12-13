@@ -206,6 +206,18 @@ export interface CodeHost {
     branch: string,
     onto: string,
   ): Promise<string>;
+  /**
+   * 140: merges `head` into `base` for real, files included (the code host's own merge). Used when
+   * production received a change that did not come from `base` (the plan Pono wrote on its own
+   * branch): `base` must carry it, or the next release from `base` would undo it. Answers the new
+   * head, or null when `base` already had everything.
+   */
+  mergeBranch?(
+    credential: string,
+    fullName: string,
+    base: string,
+    head: string,
+  ): Promise<string | null>;
   /** The repository's code at a ref, as an archive (036: the handover export). */
   archive?(credential: string, fullName: string, ref: string): Promise<Uint8Array>;
   /**
@@ -293,6 +305,12 @@ export interface Hosting {
   ): Promise<{ site: HostedSite; pushHookUrl: string | null }>;
   startBuild?(credential: string, ref: string): Promise<void>;
   /**
+   * 136 (D-141): writes the variables Pono filled for the project into the site's environment, the
+   * production value for production builds and the development one for `dev` and previews. A
+   * variable already there is replaced.
+   */
+  setVariables?(credential: string, ref: string, variables: ProvidedVariable[]): Promise<void>;
+  /**
    * Creates the site from a repository the host reaches through its own app on the code host
    * (Vercel, D-042): no deploy key, no hook; every pushed branch builds, `dev` as a preview.
    */
@@ -310,10 +328,26 @@ export interface Hosting {
   buildBranch?(credential: string, ref: string, branch: string): Promise<void>;
 }
 
+/** A variable Pono filled (136): one value for production, one for development and previews. */
+export interface ProvidedVariable {
+  name: string;
+  production: string;
+  development: string;
+}
+
 export interface Database {
   readonly id: string;
   /** The database project named like the repository, or null. */
   findProject(credential: string, name: string): Promise<{ ref: string } | null>;
+  /**
+   * 136 (D-141): the project's database, made when it does not exist yet (or the one named like it),
+   * with a production branch and a development one; their connection addresses come back once, to
+   * be sealed at once. Smallest size, asleep when unused.
+   */
+  provision?(
+    credential: string,
+    name: string,
+  ): Promise<{ ref: string; production: string; development: string }>;
 }
 
 export interface LinkChecker {

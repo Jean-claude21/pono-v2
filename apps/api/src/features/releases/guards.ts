@@ -173,10 +173,20 @@ export function migrationsGuard(files: ChangedFile[], declared: string[]): Guard
   return { guard: 'migrations', passed: findings.length === 0, findings };
 }
 
+/**
+ * 138: a change that touches only Pono's own files (`.pono/`: the plan, the roadmap) changes
+ * nothing the site serves. It needs no preview, and it is the plan the person already validated.
+ */
+export function planOnly(files: readonly Pick<ChangedFile, 'path'>[]): boolean {
+  return files.length > 0 && files.every((f) => f.path.startsWith('.pono/'));
+}
+
 /** The preview of this exact commit answers (without a preview, the guard blocks). */
 export function previewGuard(
   preview: { status: 'succeeded' | 'failed' | 'building' | 'cancelled' } | null,
+  files: readonly Pick<ChangedFile, 'path'>[] = [],
 ): GuardResult {
+  if (planOnly(files)) return { guard: 'preview', passed: true, findings: [] };
   if (!preview) return { guard: 'preview', passed: false, findings: [{ code: 'preview.missing' }] };
   if (preview.status !== 'succeeded')
     return { guard: 'preview', passed: false, findings: [{ code: `preview.${preview.status}` }] };

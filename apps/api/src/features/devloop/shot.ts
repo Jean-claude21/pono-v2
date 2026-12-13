@@ -78,8 +78,49 @@ export function browserInstallCommand(): string {
     // Chromium also needs system libraries (libnspr4…): installed with the sandbox's own sudo when
     // it allows it without a password, as Playwright lists them; otherwise skipped.
     '&& { sudo -n true 2>/dev/null && sudo -n -E HOME="$HOME" /usr/bin/python3 -m playwright install-deps chromium >/dev/null 2>&1 || true; }',
+    // 136: without sudo (the real test's sandbox), the same libraries are fetched as packages by apt
+    // into the user's own folders and unpacked under ~/.pono-libs, which the capture adds to its path.
+    '&& { sudo -n true 2>/dev/null || { command -v apt-get >/dev/null && command -v dpkg >/dev/null && {',
+    'A="-o Dir::State::Lists=$HOME/.pono-apt/lists -o Dir::Cache=$HOME/.pono-apt/cache -o Debug::NoLocking=1";',
+    'mkdir -p $HOME/.pono-apt/lists/partial $HOME/.pono-apt/cache/archives/partial $HOME/.pono-apt/debs $HOME/.pono-libs;',
+    'apt-get $A update >/dev/null 2>&1;',
+    `(cd $HOME/.pono-apt/debs && apt-get $A download ${CHROMIUM_LIBS} >/dev/null 2>&1);`,
+    'for f in $HOME/.pono-apt/debs/*.deb; do dpkg -x "$f" $HOME/.pono-libs; done; }; } || true; }',
   ].join(' ');
 }
+
+/** The Debian packages Chromium needs and a bare sandbox lacks (seen in the real test, 136). */
+const CHROMIUM_LIBS = [
+  'libnspr4',
+  'libnss3',
+  'libatk1.0-0',
+  'libatk-bridge2.0-0',
+  'libdbus-1-3',
+  'libxcomposite1',
+  'libxdamage1',
+  'libxfixes3',
+  'libxrandr2',
+  'libgbm1',
+  'libxkbcommon0',
+  'libasound2',
+  'libatspi2.0-0',
+  'libwayland-server0',
+  'libdrm2',
+  'libxi6',
+  'libxext6',
+  'libxrender1',
+  'libx11-6',
+  'libxcb1',
+  'libxau6',
+  'libxdmcp6',
+  'libbsd0',
+  'libmd0',
+  'libexpat1',
+].join(' ');
+
+/** The user-space libraries (136), first in the capture's library path when they exist. */
+const LIBS_PATH =
+  'LD_LIBRARY_PATH="$HOME/.pono-libs/usr/lib/x86_64-linux-gnu:$HOME/.pono-libs/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"';
 
 export function shotCommand(input: {
   port?: number;
@@ -95,7 +136,7 @@ export function shotCommand(input: {
     ...VIEWPORTS[input.device],
   });
   // The system Python: the server's own venv (~/.venv) comes first in PATH and hides Playwright.
-  return `/usr/bin/python3 -c ${q(SCRIPT)} ${q(cfg)}`;
+  return `${LIBS_PATH} /usr/bin/python3 -c ${q(SCRIPT)} ${q(cfg)}`;
 }
 
 /** What the page shows a person, read in the browser with the capture (035). */

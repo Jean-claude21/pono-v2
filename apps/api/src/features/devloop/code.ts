@@ -5,7 +5,7 @@
  * nothing with a diff, content search apart from name search, every output bounded.
  */
 import { readFileSync } from 'node:fs';
-import { q, workdir } from './domain.js';
+import { LOAD_ENV, q, workdir } from './domain.js';
 
 /** Most a single answer carries back, so a conversation stays readable. */
 export const LIMITS = {
@@ -123,7 +123,7 @@ export function runCommand(
   seconds: number,
   background: boolean,
 ): string {
-  const head = `cd "${workdir(repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }; mkdir -p .pono/jobs`;
+  const head = `cd "${workdir(repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }; mkdir -p .pono/jobs; ${LOAD_ENV}`;
   if (background)
     return `${head}; J=$(date +%s%N); setsid nohup sh -c ${q(`timeout ${seconds} sh -c ${q(command)}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null & echo "<<<job>>>$J"`;
   return `${head}; timeout ${seconds} sh -c ${q(command)} > .pono/run.log 2>&1; echo "<<<exit>>>$?"; tail -c ${LIMITS.outputChars} .pono/run.log`;

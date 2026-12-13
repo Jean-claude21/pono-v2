@@ -32,7 +32,15 @@ export interface NightReport {
   tried: NightTask[];
   handedBack: NightTask[];
   waiting: { projectId: string; project: string; number: number; title: string }[];
-  signals: { projectId: string | null; title: string; level: string; occurrences: number }[];
+  signals: {
+    projectId: string | null;
+    title: string;
+    level: string;
+    occurrences: number;
+    /** 140 (T2): the project's name and the signal's words in both languages, when it has them. */
+    project?: string | null;
+    said?: { fr: string; en: string } | null;
+  }[];
 }
 
 export interface SummarySettings {
@@ -86,6 +94,9 @@ export async function summarySettings(client: Client): Promise<SummarySettings> 
 }
 
 /** What happened since `since`, for the organization of this client connection. */
+/** The states a task the agent called done can be in while that still holds. */
+const DONE_STATES = new Set(['verifying', 'to_decide', 'accepted']);
+
 export async function nightReport(client: Client, since: Date): Promise<NightReport> {
   const runs = (
     await client.query<{
@@ -97,8 +108,9 @@ export async function nightReport(client: Client, since: Date): Promise<NightRep
       last_note: string | null;
       handed_back: boolean;
       last_attempt_at: Date;
+      state: string;
     }>(
-      `SELECT r.project_id, p.name, r.number, r.title, r.last_outcome, r.last_note, r.handed_back, r.last_attempt_at
+      `SELECT r.project_id, p.name, r.number, r.title, r.last_outcome, r.last_note, r.handed_back, r.last_attempt_at, r.state
        FROM task_runs r JOIN projects p ON p.id = r.project_id
        WHERE r.last_attempt_at >= $1 ORDER BY r.last_attempt_at`,
       [since],
@@ -108,7 +120,8 @@ export async function nightReport(client: Client, since: Date): Promise<NightRep
     project: r.name,
     number: r.number,
     title: r.title,
-    outcome: r.last_outcome,
+    // 139 (T4): « done » only while the task's state agrees; checks that sent it back make it a try.
+    outcome: r.last_outcome === 'done' && !DONE_STATES.has(r.state) ? 'failed' : r.last_outcome,
     note: r.last_note,
     handedBack: r.handed_back,
     at: r.last_attempt_at.toISOString(),
@@ -130,17 +143,28 @@ export async function nightReport(client: Client, since: Date): Promise<NightRep
       title: string;
       level: string;
       occurrences: number;
+      detail: Record<string, unknown> | null;
+      name: string | null;
     }>(
-      `SELECT project_id, title, level, occurrences FROM signals
-       WHERE resolved_at IS NULL AND first_seen >= $1 ORDER BY level = 'bad' DESC, last_seen DESC LIMIT 10`,
+      `SELECT s.project_id, s.title, s.level, s.occurrences, s.detail, p.name FROM signals s
+       LEFT JOIN projects p ON p.id = s.project_id
+       WHERE s.resolved_at IS NULL AND s.first_seen >= $1 ORDER BY s.level = 'bad' DESC, s.last_seen DESC LIMIT 10`,
       [since],
     )
-  ).rows.map((s) => ({
-    projectId: s.project_id,
-    title: s.title,
-    level: s.level,
-    occurrences: s.occurrences,
-  }));
+  ).rows.map((s) => {
+    const said = s.detail?.said as { fr?: unknown; en?: unknown } | undefined;
+    return {
+      projectId: s.project_id,
+      title: s.title,
+      level: s.level,
+      occurrences: s.occurrences,
+      project: s.name,
+      said:
+        said && typeof said.fr === 'string' && typeof said.en === 'string'
+          ? { fr: said.fr, en: said.en }
+          : null,
+    };
+  });
   return {
     since: since.toISOString(),
     done: runs.filter((t) => t.outcome === 'done'),
@@ -199,7 +223,11 @@ export function summaryText(
     block(fr ? 'Essayé, ton IA réessaiera' : 'Tried, your AI will try again', r.tried.map(task));
     block(
       fr ? 'Revenu de tes services' : 'Back from your services',
-      r.signals.map((s) => (s.occurrences > 1 ? `${s.title} (×${s.occurrences})` : s.title)),
+      r.signals.map((s) => {
+        // 140 (T2): the signal's own words in this part's language, with its project.
+        const words = s.said ? `${s.project ? `${s.project} : ` : ''}${s.said[lang]}` : s.title;
+        return s.occurrences > 1 ? `${words} (×${s.occurrences})` : words;
+      }),
     );
     if (alerts)
       lines.push(

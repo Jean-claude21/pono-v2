@@ -9,7 +9,9 @@ import { record } from '../journal/index.js';
 import { loopSettings } from '../loops/index.js';
 import { raiseSignal, resolveSignal } from '../signals/index.js';
 import { windowGate } from '../windows/index.js';
-import type { ProjectsDeps } from '../projects/application.js';
+import { shipTasks } from '../tasks/index.js';
+import { refreshProject, type ProjectsDeps } from '../projects/application.js';
+import { reportError } from '../../platform/monitor.js';
 import type { CodeHost, Hosting } from '../projects/ports.js';
 import type { Manifest } from '../manifest/domain.js';
 import {
@@ -21,6 +23,7 @@ import {
   lockedPackages,
   migrationsGuard,
   nextStep,
+  planOnly,
   previewGuard,
   ciGuard,
   secretsGuard,
@@ -34,6 +37,7 @@ export * from './guards.js';
 
 interface ProjectRow {
   id: string;
+  name: string;
   repository: string;
   default_branch: string;
   hosting_provider: string | null;
@@ -44,6 +48,17 @@ interface ProjectRow {
   release_branch: string | null;
   /** 115: its `pono.yaml`, for the rules the repository adds (tighten only). */
   manifest?: Manifest | null;
+}
+
+/** 138: the proposal's title is the person's summary, its first sentence, or « Release dev ». */
+export function proposalTitle(summary?: string | null): string {
+  const first =
+    summary
+      ?.trim()
+      .split(/(?<=[.!?])\s|\n/)[0]
+      ?.trim() ?? '';
+  if (!first) return 'Release dev';
+  return first.length > 100 ? `${first.slice(0, 99).trimEnd()}…` : first;
 }
 
 /** The branch dev is proposed into (105): staging when the project has one, else production. */
@@ -69,6 +84,8 @@ export interface ReleaseView {
   summary: string | null;
   /** Why the person refused it, for the agent to fix (094). */
   declineNote: string | null;
+  /** The plan tasks it finishes (138): accepted and closed once it reaches production. */
+  tasks: number[];
 }
 
 interface ReleaseRow {
@@ -90,6 +107,7 @@ interface ReleaseRow {
   live: string | null;
   summary: string | null;
   decline_note: string | null;
+  tasks: number[] | null;
 }
 
 function view(r: ReleaseRow): ReleaseView {
@@ -109,6 +127,7 @@ function view(r: ReleaseRow): ReleaseView {
     live: r.live ?? null,
     summary: r.summary ?? null,
     declineNote: r.decline_note ?? null,
+    tasks: r.tasks ?? [],
   };
 }
 
@@ -149,7 +168,7 @@ export async function chatReleaseOn(pool: Pool, organizationId: string): Promise
     organizationId,
     async (client) =>
       (await client.query<{ chat_release: boolean }>('SELECT chat_release FROM org_settings'))
-        .rows[0]?.chat_release ?? false,
+        .rows[0]?.chat_release ?? true,
   );
 }
 
@@ -170,7 +189,7 @@ async function project(client: Client, id: string): Promise<ProjectRow> {
   if (!z.uuid().safeParse(id).success)
     throw new AppError('project.not_found', 404, 'No such project.');
   const { rows } = await client.query<ProjectRow>(
-    'SELECT id, repository, default_branch, hosting_provider, hosting_ref, release_mode, release_mode_until, release_branch, manifest FROM projects WHERE id = $1',
+    'SELECT id, name, repository, default_branch, hosting_provider, hosting_ref, release_mode, release_mode_until, release_branch, manifest FROM projects WHERE id = $1',
     [id],
   );
   if (!rows[0]) throw new AppError('project.not_found', 404, 'No such project.');
@@ -194,12 +213,16 @@ async function tools(
   return { host, code, hosting, hostingCred };
 }
 
+/** 140: a file Pono wrote on its own branch and put in production (the plan): it carries files. */
+export const ponoFile = (message: string): boolean => /^chore: \S+ by Pono$/u.test(message);
+
 /**
  * Whether a production commit is a release Pono merged: GitHub's merge commit (« Merge pull
  * request #12 »), an older squash (« Release dev (#12) »), or Pono's own realignment.
  */
 export function isPonoRelease(message: string, merged: Set<number>): boolean {
   if (/^chore: bring \S+ back into \S+'s history \(Pono/u.test(message)) return true;
+  if (ponoFile(message)) return true;
   const n =
     /^Merge pull request #(\d+)\b/u.exec(message)?.[1] ?? /\(#(\d+)\)\s*$/u.exec(message)?.[1];
   return n !== undefined && merged.has(Number(n));
@@ -214,6 +237,8 @@ export async function proposeFromDev(
   deps: ProjectsDeps,
   actor: Actor,
   projectId: string,
+  /** 138: what it changes, in the person's words: it names the proposal on the code host. */
+  summary?: string,
 ): Promise<{ number: number; url: string } | null> {
   const p = await withOrganization(deps.pool, actor.organizationId, (client) =>
     project(client, projectId),
@@ -248,7 +273,13 @@ export async function proposeFromDev(
               .map((c) => ({ sha: c.sha.slice(0, 7), message: c.message })),
           },
         );
-      const head = await host.realignBranch(code, p.repository, 'dev', into);
+      // 140 (T4): a file Pono wrote on its own branch (the plan) is not in dev: merge it for real,
+      // or the next release from dev would undo it. Releases from dev only need the history.
+      const carriesFiles = diff.baseOnly.some((c) => ponoFile(c.message));
+      const head =
+        carriesFiles && host.mergeBranch
+          ? ((await host.mergeBranch(code, p.repository, 'dev', into)) ?? '')
+          : await host.realignBranch(code, p.repository, 'dev', into);
       await withOrganization(deps.pool, actor.organizationId, (client) =>
         record(client, {
           organizationId: actor.organizationId,
@@ -267,7 +298,7 @@ export async function proposeFromDev(
   const opened = await host.openProposal(code, p.repository, {
     base: into,
     branch: 'dev',
-    title: 'Release dev',
+    title: proposalTitle(summary),
     body: "Proposed by Pono from the dev branch. What ships follows the project's release rule.",
   });
   if (opened)
@@ -292,7 +323,12 @@ export async function evaluateReleases(
   deps: ProjectsDeps,
   actor: Actor,
   projectId: string,
-  options: { waitForPreviewMs?: number; summary?: { number: number; text: string } | null } = {},
+  options: {
+    waitForPreviewMs?: number;
+    summary?: { number: number; text: string } | null;
+    /** 138: the plan tasks this proposal finishes, in the person's plan numbers. */
+    tasks?: { number: number; list: number[] } | null;
+  } = {},
 ): Promise<ReleaseView[]> {
   const p = await withOrganization(deps.pool, actor.organizationId, (client) =>
     project(client, projectId),
@@ -382,7 +418,7 @@ export async function evaluateReleases(
     const guards = [
       secretsGuard(files),
       migrationsGuard(files, declaredDestructions(manifest)),
-      previewGuard(preview),
+      previewGuard(preview, files),
       ...(host.checksOf
         ? [ciGuard(await host.checksOf(code, p.repository, proposal.headSha).catch(() => null))]
         : []),
@@ -392,7 +428,8 @@ export async function evaluateReleases(
     const v = verdict(guards, mode, {
       criticalEverywhere: policy.critical_flaws.value === 'all_modes',
     });
-    const step = nextStep(v, mode);
+    // 138: the plan the person validated in their chat goes in once its guards pass, in any mode.
+    const step = v !== 'refused' && planOnly(files) ? 'ship' : nextStep(v, mode);
     const status = step === 'refused' ? 'refused' : 'waiting';
     const releaseId = await withOrganization(deps.pool, actor.organizationId, async (client) => {
       await client.query(
@@ -400,13 +437,15 @@ export async function evaluateReleases(
         [p.id, proposal.number],
       );
       const { rows } = await client.query<{ id: string }>(
-        `INSERT INTO releases (organization_id, project_id, number, title, head_sha, branch, url, mode, verdict, guards, status, summary, base)
+        `INSERT INTO releases (organization_id, project_id, number, title, head_sha, branch, url, mode, verdict, guards, status, summary, base, tasks)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-           COALESCE($12, (SELECT summary FROM releases WHERE project_id = $2 AND number = $3 AND summary IS NOT NULL ORDER BY created_at DESC LIMIT 1)), $13)
+           COALESCE($12, (SELECT summary FROM releases WHERE project_id = $2 AND number = $3 AND summary IS NOT NULL ORDER BY created_at DESC LIMIT 1)), $13,
+           COALESCE($14::int[], (SELECT tasks FROM releases WHERE project_id = $2 AND number = $3 AND tasks IS NOT NULL ORDER BY created_at DESC LIMIT 1)))
          ON CONFLICT (project_id, number, head_sha) DO UPDATE
            SET mode = EXCLUDED.mode, verdict = EXCLUDED.verdict, guards = EXCLUDED.guards,
                status = EXCLUDED.status, created_at = now(),
-               summary = COALESCE(EXCLUDED.summary, releases.summary)
+               summary = COALESCE(EXCLUDED.summary, releases.summary),
+               tasks = COALESCE(EXCLUDED.tasks, releases.tasks)
          RETURNING id`,
         [
           actor.organizationId,
@@ -422,6 +461,9 @@ export async function evaluateReleases(
           status,
           options.summary?.number === proposal.number ? options.summary.text.slice(0, 500) : null,
           proposal.base,
+          options.tasks?.number === proposal.number && options.tasks.list.length
+            ? [...new Set(options.tasks.list)].slice(0, 30)
+            : null,
         ],
       );
       await record(client, {
@@ -437,6 +479,34 @@ export async function evaluateReleases(
           failed: guards.filter((g) => !g.passed).map((g) => g.guard),
         },
       });
+      // 138: a red CI on what dev proposes is the « CI broken » loop's signal too, webhook or not:
+      // the loop makes it a task at its level, instead of a refusal nobody reads.
+      const red = guards.find((g) => g.guard === 'ci' && !g.passed);
+      if (red?.findings.some((f) => f.code === 'ci.failed'))
+        await raiseSignal(client, {
+          organizationId: actor.organizationId,
+          projectId: p.id,
+          source: 'pono',
+          kind: 'ci_failed',
+          fingerprint: `ci_failed:${p.id}:release:${proposal.branch}`,
+          title: `${p.name}: the CI fails on ${proposal.branch}`,
+          level: 'bad',
+          detail: {
+            project: p.name,
+            // 140 (T3): what the console and the task say, in the person's language.
+            said: {
+              fr: `La CI échoue sur ${proposal.branch}`,
+              en: `The CI fails on ${proposal.branch}`,
+            },
+            release: proposal.number,
+            branch: proposal.branch,
+            commit: proposal.headSha.slice(0, 7),
+            link: proposal.url,
+            failing: red.findings.map((f) => f.what ?? '').filter(Boolean),
+          },
+        });
+      else if (guards.some((g) => g.guard === 'ci' && g.passed))
+        await resolveSignal(client, `ci_failed:${p.id}:release:${proposal.branch}`);
       return rows[0]!.id;
     });
     // Refused only because the preview is still building: pending on the code host, read again.
@@ -529,8 +599,13 @@ async function ship(
     );
   }
   // dev follows production to its merge commit, so the next proposal starts from what is live.
-  if (merged.sha && host.fastForward)
-    await host.fastForward(code, p.repository, 'dev', merged.sha).catch(() => false);
+  const followed =
+    merged.sha && host.fastForward
+      ? await host.fastForward(code, p.repository, 'dev', merged.sha).catch(() => false)
+      : false;
+  // 140 (T4): dev had its own work (the plan came on Pono's own branch): merge production into it.
+  if (merged.sha && !followed && host.mergeBranch)
+    await host.mergeBranch(code, p.repository, 'dev', base).catch(() => null);
   await withOrganization(deps.pool, actor.organizationId, async (client) => {
     await client.query(
       "UPDATE releases SET status = 'merged', decided_by = $2, decided_at = now(), merged_sha = $3, live = CASE WHEN $4 THEN 'checking' END WHERE id = $1",
@@ -545,6 +620,27 @@ async function ship(
       detail: { number, sha, base },
     });
   });
+  // 138: production received it: the plan tasks it (and the staging releases before it) names are done.
+  if (production) {
+    const tasks = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      const { rows } = await client.query<{ tasks: number[] | null }>(
+        `SELECT tasks FROM releases r WHERE r.project_id = $1 AND r.tasks IS NOT NULL AND (r.id = $2 OR (
+           r.status = 'merged' AND r.base IS NOT NULL AND r.base <> $3 AND r.decided_at > COALESCE(
+             (SELECT max(x.decided_at) FROM releases x WHERE x.project_id = $1 AND x.status = 'merged'
+                AND (x.base IS NULL OR x.base = $3) AND x.id <> $2), '-infinity')))`,
+        [p.id, releaseId, p.default_branch],
+      );
+      return rows.flatMap((r) => r.tasks ?? []);
+    });
+    if (tasks.length)
+      await shipTasks(deps, actor, p.id, tasks, number).catch((error: unknown) =>
+        reportError(error, {
+          where: 'release:ship-tasks',
+          organizationId: actor.organizationId,
+          extra: { projectId: p.id, number },
+        }),
+      );
+  }
   // 105: what reached staging is proposed to production at once; the release rule decides there too.
   if (!production && host.openProposal) {
     const onward = await host
@@ -1031,6 +1127,15 @@ export async function verifyLive(
         );
     });
   }
+  // 137: a release that just went live shows in the project's versions at once, not at the next hour.
+  if (checked)
+    await refreshProject(deps, actor, projectId).catch((error: unknown) =>
+      reportError(error, {
+        where: 'releases:refresh-after-live',
+        organizationId: actor.organizationId,
+        extra: { projectId },
+      }),
+    );
   return { checked, canRollBack };
 }
 
@@ -1215,11 +1320,11 @@ export function releaseRoutes(deps: ProjectsDeps): Hono<AppEnv> {
       })
       // Like the agents' propose_release: what dev holds is proposed, then every proposal is read.
       .post('/projects/:id/releases/evaluate', async (c) => {
-        const proposal = await proposeFromDev(deps, c.var.actor, c.req.param('id'));
         const body = z
           .object({ summary: z.string().max(500).optional() })
           .safeParse(await c.req.json().catch(() => ({})));
         const summary = body.success ? body.data.summary : undefined;
+        const proposal = await proposeFromDev(deps, c.var.actor, c.req.param('id'), summary);
         return c.json({
           proposal,
           releases: await evaluateReleases(deps, c.var.actor, c.req.param('id'), {

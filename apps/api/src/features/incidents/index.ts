@@ -53,9 +53,14 @@ export async function onCodeEvent(pool: Pool, event: string, payload: unknown): 
       if (event === 'workflow_run') {
         const run = (payload as WorkflowRun).workflow_run;
         if ((payload as WorkflowRun).action !== 'completed' || !run) return;
-        if (run.head_branch !== p.default_branch) return;
+        // 138: dev too, where the agent's work lands: a broken CI there is a task, not only a refused release.
+        const branch = run.head_branch ?? '';
+        if (branch !== p.default_branch && branch !== 'dev') return;
         const name = (run.name ?? 'workflow').slice(0, 80);
-        const fingerprint = `ci_failed:${p.project_id}:${name}`;
+        const fingerprint =
+          branch === p.default_branch
+            ? `ci_failed:${p.project_id}:${name}`
+            : `ci_failed:${p.project_id}:${name}:${branch}`;
         if (FAILED_RUN.includes(run.conclusion ?? '')) {
           await raiseSignal(client, {
             organizationId: p.organization_id,
@@ -63,9 +68,15 @@ export async function onCodeEvent(pool: Pool, event: string, payload: unknown): 
             source: 'code_host',
             kind: 'ci_failed',
             fingerprint,
-            title: `${p.name}: workflow « ${name} » failed on ${p.default_branch}`,
+            title: `${p.name}: workflow « ${name} » failed on ${branch}`,
             level: 'bad',
             detail: {
+              project: p.name,
+              // 140 (T3): what the console and the task say, in the person's language.
+              said: {
+                fr: `Le contrôle « ${name} » échoue sur ${branch}`,
+                en: `The « ${name} » check fails on ${branch}`,
+              },
               link: run.html_url ?? null,
               commit: run.head_sha?.slice(0, 7) ?? null,
               branch: run.head_branch,
@@ -94,6 +105,10 @@ export async function onCodeEvent(pool: Pool, event: string, payload: unknown): 
           level: 'warn',
           detail: {
             project: p.name,
+            said: {
+              fr: 'Le déploiement de production a échoué',
+              en: 'The production deployment failed',
+            },
             link: d.deployment_status?.log_url ?? d.deployment_status?.target_url ?? null,
             commit: d.deployment?.sha?.slice(0, 7) ?? null,
           },
@@ -111,6 +126,47 @@ export async function onCodeEvent(pool: Pool, event: string, payload: unknown): 
 export interface IncidentsDeps extends ProjectsDeps {
   publicUrl: string;
   webhookSecret?: string;
+}
+
+/**
+ * Asks the code host to tell Pono when a workflow ends or a deployment changes (the « CI broken » and
+ * « deploy failed » loops read it). The console sets it for an imported repository; a project Pono
+ * launched gets it at once (137).
+ */
+export async function listenToRepository(
+  deps: IncidentsDeps,
+  actor: Actor,
+  id: string,
+): Promise<Date> {
+  if (!deps.webhookSecret) throw new AppError('hooks.off', 503, 'Pono has no webhook secret here.');
+  const p = await projectOf(deps, actor, id);
+  const host = deps.adapters.codeHosts.find((h) => p.creds.some((x) => x.provider === h.id));
+  const credential = p.creds.find((x) => x.provider === host?.id)?.credential;
+  if (!host || !credential)
+    throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
+  if (!host.addEventHook)
+    throw new AppError('incidents.unsupported', 409, 'This code host sends no events.');
+  await host.addEventHook(
+    credential,
+    p.repository,
+    `${deps.publicUrl}/hooks/code`,
+    deps.webhookSecret,
+  );
+  return withOrganization(deps.pool, actor.organizationId, async (client) => {
+    const { rows } = await client.query<{ events_hook_at: Date }>(
+      'UPDATE projects SET events_hook_at = now() WHERE id = $1 RETURNING events_hook_at',
+      [id],
+    );
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId: id,
+      action: 'incidents.hook_set',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { repository: p.repository },
+    });
+    return rows[0]!.events_hook_at;
+  });
 }
 
 async function projectOf(deps: IncidentsDeps, actor: Actor, id: string) {
@@ -146,35 +202,7 @@ export function incidentRoutes(deps: IncidentsDeps): Hono<AppEnv> {
         );
       if (!deps.webhookSecret)
         throw new AppError('hooks.off', 503, 'Pono has no webhook secret here.');
-      const id = c.req.param('id');
-      const p = await projectOf(deps, actor, id);
-      const host = deps.adapters.codeHosts.find((h) => p.creds.some((x) => x.provider === h.id));
-      const credential = p.creds.find((x) => x.provider === host?.id)?.credential;
-      if (!host || !credential)
-        throw new AppError('connection.code_host_missing', 409, 'Connect your code host first.');
-      if (!host.addEventHook)
-        throw new AppError('incidents.unsupported', 409, 'This code host sends no events.');
-      await host.addEventHook(
-        credential,
-        p.repository,
-        `${deps.publicUrl}/hooks/code`,
-        deps.webhookSecret,
-      );
-      const at = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-        const { rows } = await client.query<{ events_hook_at: Date }>(
-          'UPDATE projects SET events_hook_at = now() WHERE id = $1 RETURNING events_hook_at',
-          [id],
-        );
-        await record(client, {
-          organizationId: actor.organizationId,
-          projectId: id,
-          action: 'incidents.hook_set',
-          actorPerson: actor.personId,
-          channel: actor.channel,
-          detail: { repository: p.repository },
-        });
-        return rows[0]!.events_hook_at;
-      });
+      const at = await listenToRepository(deps, actor, c.req.param('id'));
       return c.json({ hook: at.toISOString() }, 201);
     });
 }

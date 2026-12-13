@@ -18,6 +18,7 @@ import { record } from '../journal/index.js';
 export interface OAuthDeps {
   pool: Pool;
   publicUrl: string;
+  now?: () => Date;
 }
 
 const s256 = (verifier: string) => createHash('sha256').update(verifier).digest('base64url');
@@ -58,11 +59,11 @@ async function client(pool: Pool, id: string) {
   return rows[0] ?? null;
 }
 
-async function personOf(pool: Pool, sessionToken: string | undefined) {
+async function personOf(pool: Pool, sessionToken: string | undefined, now: Date) {
   if (!sessionToken) return null;
   const { rows } = await pool.query<{ id: string; login: string }>(
-    'SELECT id, login FROM person_by_session($1)',
-    [hashToken(sessionToken)],
+    'SELECT id, login FROM person_by_session($1, $2)',
+    [hashToken(sessionToken), now],
   );
   const person = rows[0];
   if (!person) return null;
@@ -151,7 +152,11 @@ export function oauthRoutes(deps: OAuthDeps): Hono<AppEnv> {
       if (!known || !known.redirect_uris.includes(query.data.redirect_uri))
         return oauthError('invalid_client', 'Unknown client or redirect address.');
       const here = `/oauth/authorize?${new URLSearchParams(c.req.query()).toString()}`;
-      const person = await personOf(deps.pool, getCookie(c, SESSION_COOKIE));
+      const person = await personOf(
+        deps.pool,
+        getCookie(c, SESSION_COOKIE),
+        (deps.now ?? (() => new Date()))(),
+      );
       if (!person) return c.redirect(`${deps.publicUrl}/?next=${encodeURIComponent(here)}`);
       return c.redirect(
         `${deps.publicUrl}/authorize?${new URLSearchParams(c.req.query()).toString()}`,
@@ -163,7 +168,11 @@ export function oauthRoutes(deps: OAuthDeps): Hono<AppEnv> {
       return c.json({ name: known.name });
     })
     .post('/decision', async (c) => {
-      const person = await personOf(deps.pool, getCookie(c, SESSION_COOKIE));
+      const person = await personOf(
+        deps.pool,
+        getCookie(c, SESSION_COOKIE),
+        (deps.now ?? (() => new Date()))(),
+      );
       if (!person) throw new AppError('auth.required', 401, 'Sign in first.');
       const body = z
         .object({

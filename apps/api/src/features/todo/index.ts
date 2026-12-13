@@ -12,6 +12,8 @@ import { minutesView } from '../minutes/index.js';
 import { dueSoon } from '../tasks/index.js';
 import { waitingProposals } from '../gateway/index.js';
 import { decisionOf, sentenceOf, type Decision } from './decision.js';
+import { draftBriefs } from '../briefs/index.js';
+import { draftPlans } from '../plan-build/index.js';
 
 /**
  * What waits for the person now (042), in one place: the console's first card. Each item says
@@ -35,7 +37,9 @@ export type TodoKind =
   | 'loop_proposal'
   | 'business_proposal'
   | 'note_proposal'
-  | 'quota_warning';
+  | 'quota_warning'
+  | 'brief_to_validate'
+  | 'plan_to_validate';
 
 /** Most urgent first (066): production first, then what blocks work, then housekeeping. */
 const URGENCY: TodoKind[] = [
@@ -44,6 +48,8 @@ const URGENCY: TodoKind[] = [
   'minutes_reached',
   'release_waiting',
   'task_to_decide',
+  'brief_to_validate',
+  'plan_to_validate',
   'outside_proposal',
   'loop_proposal',
   'note_proposal',
@@ -307,6 +313,26 @@ export async function todo(
         href: '/decide',
       });
 
+    // 129: a framed idea, waiting for the person to read and validate it.
+    for (const b of await draftBriefs(client))
+      items.push({
+        kind: 'brief_to_validate',
+        projectId: b.projectId,
+        projectName: b.projectName,
+        detail: { brief: b.id, idea: b.idea.slice(0, 200), uses: b.uses.length },
+        href: `/briefs/${b.id}`,
+      });
+
+    // 130: a plan proposed from the brief, waiting for the person.
+    for (const x of await draftPlans(client))
+      items.push({
+        kind: 'plan_to_validate',
+        projectId: x.projectId,
+        projectName: x.projectName,
+        detail: { plan: x.id, tasks: x.tasks, uses: x.uses },
+        href: `/plans/${x.id}`,
+      });
+
     // A « pour le » within two days, not accepted yet (075).
     for (const t of await dueSoon(client, deps.now?.() ?? new Date()))
       items.push({
@@ -396,7 +422,8 @@ export async function todo(
 
 export function todoId(item: TodoItem): string {
   const d = item.detail;
-  const what = d.proposal ?? d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? d.alert ?? '';
+  const what =
+    d.brief ?? d.proposal ?? d.number ?? d.agent ?? d.need ?? d.reason ?? d.month ?? d.alert ?? '';
   return `${item.kind}:${item.projectId ?? ''}:${String(what)}`;
 }
 
@@ -404,16 +431,20 @@ export function todoId(item: TodoItem): string {
 export async function decisions(
   deps: { pool: Pool; catalog: Catalog; now?: () => Date },
   actor: Actor,
-): Promise<(TodoItem & { id: string; seen: boolean })[]> {
+): Promise<(TodoItem & { id: string; seen: boolean; seenAt: string | null })[]> {
   const items = await todo(deps, actor);
   const seen = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    const { rows } = await client.query<{ decision_id: string }>(
-      'SELECT decision_id FROM decisions_seen WHERE person_id = $1',
+    const { rows } = await client.query<{ decision_id: string; seen_at: Date }>(
+      'SELECT decision_id, seen_at FROM decisions_seen WHERE person_id = $1',
       [actor.personId],
     );
-    return new Set(rows.map((r) => r.decision_id));
+    return new Map(rows.map((r) => [r.decision_id, r.seen_at.toISOString()]));
   });
-  return items.map((i) => ({ ...i, id: i.id ?? todoId(i), seen: seen.has(i.id ?? todoId(i)) }));
+  // 139: when the person first looked, so the console files what waits for long under « older ».
+  return items.map((i) => {
+    const id = i.id ?? todoId(i);
+    return { ...i, id, seen: seen.has(id), seenAt: seen.get(id) ?? null };
+  });
 }
 
 export function todoRoutes(deps: { pool: Pool; catalog: Catalog; now?: () => Date }): Hono<AppEnv> {

@@ -41,7 +41,14 @@ import {
   stopDev,
 } from '../devloop/index.js';
 import { verifyProject } from '../devloop/verify.js';
-import { checkSecrets, listVariables, requestVariable, variableName } from '../variables/index.js';
+import {
+  checkSecrets,
+  listVariables,
+  provideVariable,
+  sendToHosting,
+  requestVariable,
+  variableName,
+} from '../variables/index.js';
 import { activeCredentials, type Connectable } from '../connections/index.js';
 import { LEVEL_GUIDANCE, LEVELS, levelOf, setLevel } from '../identity/index.js';
 import {
@@ -85,7 +92,19 @@ import {
 } from '../servers/index.js';
 import { forPerson, readUsage, seesCosts, usageView, type UsageDeps } from '../usage/index.js';
 import { sayItem, todo } from '../todo/index.js';
+import { attachBrief, briefForLaunch, saveDraft, validateBrief } from '../briefs/index.js';
+import { needCatalog } from '../briefs/needs.js';
+import { briefLoops } from '../briefs/loops.js';
+import {
+  acceptPlan,
+  asPlanFile,
+  nextPhase,
+  projectBuild,
+  proposePlan,
+  runningPlan,
+} from '../plan-build/index.js';
 import { deskView } from '../desk/index.js';
+import { reportError } from '../../platform/monitor.js';
 import { withOrigin } from '../../platform/origin.js';
 import { planningView } from '../planning/index.js';
 import {
@@ -122,6 +141,7 @@ import {
   planInput,
   planTask,
   reportAttempt,
+  startTasks,
   taskDetail,
 } from '../tasks/index.js';
 import { liveJob, stopJob } from '../jobs/index.js';
@@ -178,13 +198,15 @@ export interface McpDeps extends LaunchDeps, UsageDeps, GatewayDeps {
 }
 
 const INSTRUCTIONS = `Pono is the person's workshop: their projects, what their services cost, a server for each
-project, and releases that obey the rule they chose. When the person says « launch a project with
+project, and releases that obey the rule they chose. Speak to the person in their words, about what they will see: never name a
+service provider, a branch, a pull request or a release number unless they used it first (say « le site
+en ligne », « la version d'essai », « la mise en ligne de ce matin »). When the person says « launch a project with
 Pono », call get_profile and follow its guidance, then launch_project (suggest a template from list_templates first). When they say « let's
 continue X », or « continue this project » inside a folder, call find_project with the name, or with
 the folder's git remote as repository, then resume_project. A repository Pono does not know yet, in any
 technology, joins with adopt_project. If find_project answers ambiguous, ask
 the person which one; never guess. Never ask for a key in the conversation: keys are set in the
-console. You never validate a release nor roll back: you propose, a person decides. Before
+console. You release only on the person's own word in this chat (« oui, mets en ligne ») with decide_release, never on your own; you never roll back. Before
 publishing, adding a database, counting visits or using AI, call what_is_missing: when a service is
 missing, explain in plain words what it is for, give its link, and continue once it is connected.
 
@@ -224,6 +246,12 @@ tests, audits the dependencies for known flaws, checks the changes for secrets a
 then answers one verdict. Running: call it again, it follows the same run. Red: fix what next says
 and verify again. Never say done on a red verdict.
 
+Plans (132). When the person wants to build something bigger than a page, read the product-plan
+skill (get_skill) and build the plan with them in this conversation: never a form, never a fixed
+list of questions. Keep it in Pono as a live draft with launch_project (draft, conversation, then
+briefId on every change) and ask only what its missing lists and the conversation does not answer.
+Their word (« enregistre et lance », « vas-y ») launches it; nothing waits for a console click.
+
 Quality (035). At launch, pass brief: a summary of the whole conversation, not only the last
 message; it becomes PRODUCT.md, and you read PRODUCT.md whenever you resume a project. Before any
 visible change, read the design-direction, impeccable and frontend-design skills with get_skill
@@ -245,6 +273,47 @@ only addresses you give are the ones Pono answers (previewUrl, share_preview, pr
 tool refuses, say what its answer says (the service, the reason, the gesture), never guess.`;
 
 type Text = { content: { type: 'text'; text: string }[]; isError?: boolean };
+
+/** 133: needs are uses of the tools catalogue, answered in knownNeeds; never a list of their own. */
+const NEEDS_HELP =
+  'The uses of tools the project calls for, as slugs: those in knownNeeds of Pono’s answer (the uses Pono knows, the kinds declared tools bring, the person’s own), or a new slug for a use of the person’s own.';
+
+/** A plan in phases, as the chat writes it (130, 132): Pono reads it again strictly. */
+const phasedPlan = z.object({
+  goal: z.string().optional(),
+  phases: z.array(
+    z.object({
+      id: z.string().describe('Lowercase letters, digits and dashes.'),
+      title: z.string(),
+      outcome: z.string().optional().describe('What changes for the person once it is done.'),
+      features: z.array(z.string()).optional().describe('« Quand … alors l’app … », one each.'),
+      exit: z.array(z.string()).optional().describe('Measurable, checked before moving on.'),
+      tools: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Services to link in this phase, one short name each (« SMS », « Paiement mobile »), never a sentence.',
+        ),
+      milestone: z.string().optional().describe('134: the day it should be done, YYYY-MM-DD.'),
+      tasks: z
+        .array(
+          z.object({
+            id: z.string().describe('Lowercase letters, digits and dashes.'),
+            title: z.string(),
+            use_case: z
+              .string()
+              .optional()
+              .describe('A use of the brief: its words or its number.'),
+            criteria: z.array(z.string()).optional().describe('What « done » means, checkable.'),
+            after: z.array(z.string()).optional().describe('Ids of tasks to do first.'),
+            not_before: z.string().optional().describe('Not before this day, YYYY-MM-DD.'),
+            due: z.string().optional().describe('By this day, YYYY-MM-DD.'),
+          }),
+        )
+        .optional(),
+    }),
+  ),
+});
 
 function json(value: unknown): Text {
   return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
@@ -469,8 +538,11 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         const design = fileOf('design');
         const active = manifest.skills.filter((s) => s.active);
         const known = (await catalog()).skills;
+        // 136: the plan agreed in the chat is the plan, even before its pull request is merged.
+        const running = await runningPlan(deps, actor, projectId).catch(() => null);
         return {
           project,
+          roadmap: `${deps.publicUrl ?? ''}/projects/${projectId}#roadmap`,
           manifest: {
             status: manifest.status,
             problems: manifest.problems,
@@ -484,8 +556,10 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           })),
           files: files && {
             brief: brief?.exists ? brief.content : null,
-            plan: plan?.plan ?? null,
-            planProblems: plan?.problems ?? [],
+            plan: running
+              ? asPlanFile(running.plan, running.tasks, running.current)
+              : (plan?.plan ?? null),
+            planProblems: running ? [] : (plan?.problems ?? []),
             agents: agents?.exists ? agents.content : null,
             design: design?.exists ? design.content : null,
             world: design?.design?.world ?? null,
@@ -501,7 +575,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             files && design?.design?.reading?.name === STARTER_DESIGN_NAME
               ? `DESIGN.md is still the starter's « ${STARTER_DESIGN_NAME} »: write the project's own direction from PRODUCT.md with the design-direction skill, in a pull request.`
               : null,
-            files && !plan?.exists
+            files && !plan?.exists && !running
               ? 'There is no .pono/plan.yaml yet: once the person agrees on the next steps, propose one (phases, tasks with criteria) in a pull request.'
               : null,
             files && plan?.problems.length
@@ -510,6 +584,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             files && !agents?.exists
               ? 'There is no AGENTS.md: offer the person to add the one Pono writes (Project → Files), so every coding agent finds the context.'
               : null,
+            'When you tell the person where things stand, give them the roadmap link.',
             'Read PRODUCT.md first (read_file once dev runs): it is the brief of this project, from the person; when it is missing, ask them who it is for, what it must do and its tone, and write it.',
             'Read each active skill with get_skill before changing code; the repository’s own conventions (CLAUDE.md, AGENTS.md, the local skills folder) come first.',
             manifest.status === 'proposed'
@@ -671,17 +746,25 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'push_changes',
     {
       description:
-        "Commits what changed on the server and pushes it to `dev`, after Pono's secrets check: a finding stops the push. Production is reached only by a proposal, under the project's release rule.",
-      inputSchema: { projectId: z.string(), message: z.string().min(1).max(200) },
+        "Commits what changed on the server and pushes it to `dev`, after Pono's secrets check: a finding stops the push. Production is reached only by a proposal, under the project's release rule. Name in tasks the plan's task numbers this work advances: they show « En cours » in the roadmap; when a task's criteria are met, report it with report_attempt (outcome done) so the person can accept it.",
+      inputSchema: {
+        projectId: z.string(),
+        message: z.string().min(1).max(200),
+        tasks: z.array(z.number().int().positive()).max(30).optional(),
+      },
       annotations: act,
     },
-    async ({ projectId, message }) =>
+    async ({ projectId, message, tasks }) =>
       acting(async () => {
         const pushed = await pushChanges(deps, actor, projectId, message);
+        // 136: the work done in the chat moves the plan's tasks, as the routine's work does.
+        const started =
+          pushed.pushed && tasks?.length ? await startTasks(deps, actor, projectId, tasks) : [];
         return {
           ...pushed,
+          ...(tasks?.length ? { tasks: started } : {}),
           next: pushed.pushed
-            ? 'Saved on dev. When the person wants it online, call propose_release: what ships follows their rule.'
+            ? `Saved on dev.${tasks?.length ? '' : ' Name the plan tasks this work advances in tasks next time, so the roadmap follows.'} When a task's criteria are met, call report_attempt (done). When the person wants it online, call propose_release: what ships follows their rule.`
             : pushed.findings?.length
               ? 'Nothing was pushed: remove each finding (never the value in the chat), then push again.'
               : 'Nothing changed on the server since the last push.',
@@ -1068,11 +1151,16 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'request_variable',
     {
       description:
-        'Asks the person for a development variable the project needs (a name in CAPITALS and why). They set the value in the console; never ask for a value in the conversation.',
-      inputSchema: { projectId: z.string(), name: z.string(), reason: z.string().max(280) },
+        "A variable the project needs (a name in CAPITALS and why). Pono fills it itself when it can, and that is the first choice: from « generated » for a random secret (sessions, signing: a different one for production), from « database » for the address of the project's database (Pono makes the database on the database tool the person linked, a development branch for the sandbox and a production one for the site). Never ask the person for those. From « person » (the default) only for a value only they have (an outside service's key): they set it in the console; never ask for a value in the conversation. After Pono fills one, call start_dev so the sandbox reads it.",
+      inputSchema: {
+        projectId: z.string(),
+        name: z.string(),
+        reason: z.string().max(280),
+        from: z.enum(['person', 'generated', 'database']).default('person'),
+      },
       annotations: act,
     },
-    async ({ projectId, name, reason }) =>
+    async ({ projectId, name, reason, from }) =>
       acting(async () => {
         const parsed = variableName.safeParse(name);
         if (!parsed.success)
@@ -1081,7 +1169,12 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             400,
             'A name in CAPITALS, not starting with PONO_.',
           );
-        return requestVariable(deps, actor, projectId, parsed.data, reason);
+        if (from === 'person') return requestVariable(deps, actor, projectId, parsed.data, reason);
+        const provided = await provideVariable(deps, actor, projectId, parsed.data, from);
+        return {
+          ...provided,
+          next: `Pono filled ${parsed.data}${provided.hosting ? ' and gave the production value to the site' : '; the site gets its production value when it is made'}. Call start_dev so the sandbox reads it.${from === 'database' ? ' Apply the migrations in the build command (safe-migrations): the production database gets its tables only there.' : ''} Tell the person nothing technical${from === 'database' ? ": at most that the data now lives in the project's own database" : ''}.`,
+        };
       }),
   );
 
@@ -1477,10 +1570,21 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'add_task',
     {
       description:
-        'Adds a task to a project (an issue labelled « pono » on its repository), for the routine to take. source says where it comes from: chat (the person asked you now) or the name of your other source (linear, notion, jira, email…), with reference (its id or link) so the person can trace it. A source other than chat is refused when the person closed external sources in their rules. To answer a signal of list_signals, give its signalId instead (source becomes signal): one task per signal, never two. Never add a task the person did not ask for or that their instructions do not call for.',
+        'Adds a task to a project (an issue labelled « pono » on its repository), for the routine to take. 130: to build a project from its validated brief, pass plan instead of title: phases of tasks, each with use_case (a use of the brief, its words or its number) and criteria; every use must be served. Nothing is added then: Pono keeps the plan for the person and answers its link; once they validate it, Pono writes .pono/plan.yaml in a pull request and adds the tasks in order for the routine. source says where it comes from: chat (the person asked you now) or the name of your other source (linear, notion, jira, email…), with reference (its id or link) so the person can trace it. A source other than chat is refused when the person closed external sources in their rules. To answer a signal of list_signals, give its signalId instead (source becomes signal): one task per signal, never two. Never add a task the person did not ask for or that their instructions do not call for.',
       inputSchema: {
         projectId: z.string(),
-        title: z.string().min(3).max(200),
+        title: z.string().min(3).max(200).optional(),
+        plan: phasedPlan
+          .optional()
+          .describe(
+            '130: a whole plan in phases. Alone, Pono keeps it as a draft and answers what it lacks; with phase, it replaces the running plan (tasks already opened keep their numbers) and that phase starts.',
+          ),
+        phase: z
+          .string()
+          .optional()
+          .describe(
+            '132: on the person’s word, start this phase of the running plan (its tasks are opened). Use the id of next in show_project once the exit criteria are met.',
+          ),
         detail: z.string().max(6000).optional(),
         source: z.string().min(2).max(60).default('chat'),
         reference: z.string().max(200).optional(),
@@ -1495,17 +1599,48 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       },
       annotations: act,
     },
-    async ({ projectId, title, detail, source, reference, signalId, criteria }) =>
-      acting(async () =>
-        addTask(deps, actor, projectId, {
+    async ({ projectId, title, plan, phase, detail, source, reference, signalId, criteria }) =>
+      acting(async () => {
+        if (phase) {
+          const started = await nextPhase(deps, actor, projectId, {
+            phase,
+            ...(plan ? { plan } : {}),
+          });
+          return {
+            build: started.build,
+            gaps: started.gaps,
+            pullRequestUrl: started.pullRequestUrl,
+            next: 'Tell the person the phase now running and its tasks: the routine codes them in order.',
+          };
+        }
+        if (plan) {
+          const proposed = await proposePlan(deps, actor, projectId, plan);
+          return {
+            planId: proposed.id,
+            status: proposed.status,
+            link: proposed.link,
+            gaps: proposed.gaps,
+            uses: proposed.uses.map((u) => ({ use: u.use, tasks: u.tasks.length })),
+            next: 'Present the plan in the chat and say what gaps lists. On the person’s word, call again with the same plan and phase (its first phase id): it starts. The link shows it in the console, if they want it.',
+          };
+        }
+        if (!title) throw new AppError('request.invalid', 400, 'Expected a title, or a plan.');
+        const task = await addTask(deps, actor, projectId, {
           title,
           detail,
           source: source === 'person' ? 'chat' : source,
           reference,
           signalId,
           criteria,
-        }),
-      ),
+        });
+        // 138: an open task with the same title is the one meant: say so, open nothing new.
+        return task.existing
+          ? {
+              ...task,
+              next: `This task is already open as #${task.number}: nothing new was opened. Work on #${task.number}, and name it in push_changes and propose_release.`,
+            }
+          : task;
+      }),
   );
 
   server.registerTool(
@@ -1919,10 +2054,77 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'launch_project',
     {
       description:
-        'Launches a project: a repository in the person’s account, its manifest, its brief (PRODUCT.md) and its server with the template’s skills. Always pass brief: a summary of the WHOLE conversation so far (who it is for, what it must do, tone and style, the content the person gave, what to avoid), not only the last message. The answer lists the next steps: follow them in order, the template is never left as it is. When the plan is full, the answer names the servers: ask which one to put to sleep, then call again with sleepServerId. If the call times out, call it again with the same name: Pono answers the project it already launched, never a second one.',
+        'Launches a project: a repository in the person’s account, its manifest, its brief (PRODUCT.md), its plan (.pono/plan.yaml) and its server with the template’s skills. 132: the plan is built in this conversation, with the product-plan skill (get_skill). As soon as the idea becomes a project, call with draft (and conversation: what the person said, in their words); call again with briefId on every change. Pono keeps the live draft and answers covered, missing and assumptions: ask only what is missing and matters now, never what the conversation already answers, and mark the rest as assumptions. Nothing is refused for what is missing. When the person says to save and launch (« enregistre et lance », « vas-y »), call with briefId (or the draft), template and name: their word validates the brief, Pono writes PRODUCT.md and .pono/plan.yaml and opens the first phase’s tasks. To take up a draft (another chat, another day), call with briefId alone. A draft with projectId reframes a project already launched: its validation opens a pull request on PRODUCT.md. frame is the older form of draft. Without a draft, pass brief: a summary of the WHOLE conversation. The answer lists the next steps: follow them in order. When the plan is full, the answer names the servers: ask which one to put to sleep, then call again with sleepServerId. If the call times out, call it again with the same name: Pono answers the project it already launched, never a second one.',
       inputSchema: {
-        template: z.string(),
-        name: z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}$/),
+        template: z.string().optional(),
+        name: z
+          .string()
+          .min(1)
+          .max(80)
+          .optional()
+          .describe(
+            'The project name, as the person says it (« Mon Pressing »): Pono turns it into the repository name (mon-pressing).',
+          ),
+        frame: z
+          .object({
+            idea: z.string().describe('The idea, in the person’s words.'),
+            who: z.string(),
+            uses: z.array(z.string()).describe('What people must be able to do, one thing each.'),
+            criteria: z.array(z.string()).optional().describe('How we will see it works.'),
+            needs: z.array(z.string()).optional().describe(NEEDS_HELP),
+            tone: z.string().optional(),
+            avoid: z.string().optional(),
+            lang: z.enum(['fr', 'en']).optional().describe('The person’s language.'),
+            projectId: z.string().optional().describe('To reframe a project already launched.'),
+          })
+          .optional()
+          .describe('129: the framed idea (the older form of draft); nothing is launched.'),
+        draft: z
+          .object({
+            idea: z.string().describe('The idea, in the person’s words.'),
+            problem: z.string().optional().describe('The problem, and for whom.'),
+            who: z.string().optional(),
+            uses: z
+              .array(z.string())
+              .optional()
+              .describe('The use cases ranked P1 first, each useful on its own.'),
+            criteria: z.array(z.string()).optional().describe('Success: measurable, with a date.'),
+            needs: z.array(z.string()).optional().describe(NEEDS_HELP),
+            tone: z.string().optional(),
+            avoid: z.string().optional(),
+            never: z.array(z.string()).optional().describe('What will not be built.'),
+            assumptions: z
+              .array(z.string())
+              .optional()
+              .describe('What you supposed without the person saying it.'),
+            track: z.enum(['quick', 'complete']).optional(),
+            plan: phasedPlan
+              .optional()
+              .describe(
+                'The phases: outcome, features (« Quand … alors l’app … »), exit criteria, tools, tasks (detailed for the first phase only). Ids in lowercase-with-dashes.',
+              ),
+            lang: z.enum(['fr', 'en']).optional(),
+            projectId: z.string().optional().describe('To reframe a project already launched.'),
+          })
+          .optional()
+          .describe('132: the live draft, kept in Pono and updated on every call.'),
+        conversation: z
+          .string()
+          .max(40000)
+          .optional()
+          .describe(
+            'What the person said so far, in their words (choices, constraints, examples, refusals): Pono keeps it with the draft so another chat can take it up.',
+          ),
+        briefId: z
+          .string()
+          .optional()
+          .describe('132: the draft to update, take up, or launch (with template and name).'),
+        launch: z
+          .boolean()
+          .optional()
+          .describe(
+            '132: the person said to save and launch. A new project also needs template and name; a draft with projectId is validated and proposed on PRODUCT.md.',
+          ),
         brief: z
           .string()
           .max(8000)
@@ -1954,19 +2156,135 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       },
       annotations: act,
     },
-    async (input) =>
-      acting(() =>
-        launchProject(deps, actor, {
-          template: input.template,
-          name: input.name,
+    async (raw) =>
+      acting(async () => {
+        // 134, real test: assistants pass the name as the person says it; Pono makes it a slug.
+        const input = raw.name === undefined ? raw : { ...raw, name: repositoryName(raw.name) };
+        const drafting = input.draft ?? input.frame;
+        const launching = !!(input.template && input.name);
+        // 132: a reframe of a launched project, validated on the person's word in the chat.
+        if (input.launch && !launching && (input.briefId || input.draft?.projectId)) {
+          const saved = await saveDraft(deps, actor, {
+            ...(input.briefId ? { briefId: input.briefId } : {}),
+            ...(input.draft ? { draft: input.draft } : {}),
+            ...(input.conversation !== undefined ? { conversation: input.conversation } : {}),
+          });
+          if (saved.brief.projectId) {
+            const done = await validateBrief(deps, actor, saved.brief.id);
+            return {
+              briefId: done.id,
+              status: done.status,
+              pullRequest: done.pullRequest,
+              next: 'Tell the person the brief is saved: the pull request proposes the new PRODUCT.md.',
+            };
+          }
+        }
+        const saved =
+          drafting || input.conversation !== undefined || (input.briefId && !launching)
+            ? await saveDraft(deps, actor, {
+                ...(input.briefId ? { briefId: input.briefId } : {}),
+                ...(drafting ? { draft: drafting } : {}),
+                ...(input.conversation !== undefined ? { conversation: input.conversation } : {}),
+              })
+            : null;
+        if (saved && !launching)
+          return {
+            briefId: saved.brief.id,
+            status: saved.brief.status,
+            link: saved.link,
+            track: saved.coverage.track,
+            covered: saved.coverage.covered,
+            missing: saved.coverage.missing,
+            assumptions: saved.coverage.assumptions,
+            draft: saved.brief,
+            conversation: saved.conversation,
+            knownNeeds: (await withOrganization(deps.pool, actor.organizationId, needCatalog)).map(
+              (n) => n.id,
+            ),
+            // 134, real test: what the assistant forgot to keep, said to the assistant only.
+            keep: [
+              ...(saved.brief.needs.length
+                ? []
+                : [
+                    'needs is empty: set it from knownNeeds for the services the uses call for (sms, payments, mail…), so Pono proposes the loops that watch them.',
+                  ]),
+              ...(saved.conversation
+                ? []
+                : [
+                    'No conversation kept: pass conversation (what the person said, in their words) so another chat can take this draft up.',
+                  ]),
+            ],
+            next: saved.brief.projectId
+              ? 'Show the person the brief in the chat. On their word, call again with briefId and launch: true; a pull request then proposes PRODUCT.md.'
+              : input.launch
+                ? 'To launch, Pono also needs template (list_templates) and name: choose them with the person, or propose them, then call again with briefId, template and name.'
+                : 'Present the brief and the phased plan in the chat (product-plan skill). Ask only what missing lists and matters now; mark the rest as assumptions. Call again with briefId on every change. When the person says to save and launch, call with briefId, template and name. The link shows the same draft in the console, if the person wants it.',
+          };
+        if (!launching)
+          throw new AppError('request.invalid', 400, 'Expected template and name, or a draft.');
+        const briefId = saved?.brief.id ?? input.briefId;
+        const framed = briefId ? await briefForLaunch(deps, actor, briefId) : null;
+        const launched = await launchProject(deps, actor, {
+          template: input.template!,
+          name: input.name!,
           agent: input.agent,
           private: input.private,
-          ...(input.brief ? { brief: input.brief } : {}),
+          ...(framed ? { brief: framed.markdown } : input.brief ? { brief: input.brief } : {}),
           ...(input.sleepServerId ? { sleepServerId: input.sleepServerId } : {}),
           ...(input.world ? { world: input.world } : {}),
           ...(input.design ? { design: input.design } : {}),
-        }),
-      ),
+        });
+        if (!framed) return launched;
+        await attachBrief(deps, actor, framed.brief.id, launched.projectId);
+        // 132: the plan agreed in the chat starts at once: its first phase's tasks are opened.
+        const started = framed.brief.plan
+          ? await acceptPlan(deps, actor, launched.projectId, framed.brief.id, framed.brief.plan)
+          : null;
+        // 131: the loops this project should run, read from its brief, for the person to turn on.
+        const watch = await briefLoops(deps, actor, framed.brief.id);
+        // 136: a project that keeps data gets its database at once, on the tool the person linked:
+        // nobody is asked for an address.
+        const database = (framed.brief.needs ?? []).includes('database')
+          ? await provideVariable(deps, actor, launched.projectId, 'DATABASE_URL', 'database').then(
+              (d) => ({
+                provided: 'DATABASE_URL',
+                provider: d.provider,
+                next: 'The project has its own database: DATABASE_URL holds its development address in the sandbox (call start_dev after a change), the production one reaches the site. Use it; never ask the person for an address. Apply the migrations in the build command (safe-migrations): the production database gets its tables only there.',
+              }),
+              (error: unknown) => ({
+                provided: null,
+                reason: error instanceof AppError ? error.code : 'database.failed',
+                next: 'Pono could not make the database: call what_is_missing with goal database and tell the person, in plain words, the one thing to link.',
+              }),
+            )
+          : null;
+        return {
+          ...launched,
+          ...(database ? { database } : {}),
+          ...(started
+            ? {
+                plan: {
+                  current: started.build.current,
+                  phases: started.build.phases.map((p) => ({
+                    id: p.id,
+                    title: p.title,
+                    state: p.state,
+                    tasks: p.tasks,
+                  })),
+                  pullRequestUrl: started.pullRequestUrl,
+                  gaps: started.gaps,
+                  next: 'Tell the person, in one message: the project, the phase running and its tasks, the tools to link and when. The routine codes the tasks in order. show_project says where the build stands; when a phase is done, show its exit criteria and, on the person’s word, start the next with add_task (projectId, phase).',
+                },
+              }
+            : {}),
+          loops: {
+            proposed: watch.loops.map((l) => ({ id: l.id, name: l.name, level: l.level })),
+            uncovered: watch.uncovered,
+            link: `${deps.publicUrl ?? ''}/briefs/${framed.brief.id}#loops`,
+            next: 'Tell the person which loops Pono proposes for this project and give the link: they turn them on in the console. Name the uncovered needs plainly: no loop watches them yet.',
+          },
+        };
+      }),
   );
 
   server.registerTool(
@@ -2009,33 +2327,53 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'propose_release',
     {
       description:
-        "Proposes what was pushed to `dev` for production (opens the proposal dev → production branch, or finds it), then evaluates the project's open proposals: what ships next follows the project's mode, chosen by the person. Production shows an edit only once it ships. A proposal refused only for its preview is building at the hosting: call again in a minute. Give summary: what changes, in the person's words (« Nouveau titre d'accueil, formulaire de contact ajouté »), never code: the person reads it before validating, and it goes into the handover sheet.",
+        "Proposes what was pushed to `dev` for production (opens the proposal dev → production branch, or finds it), then evaluates the project's open proposals: what ships next follows the project's mode, chosen by the person. Production shows an edit only once it ships. A proposal refused only for its preview is building at the hosting: call again in a minute. Give summary: what changes, in the person's words (« Nouveau titre d'accueil, formulaire de contact ajouté »), never code: the person reads it before validating, and it goes into the handover sheet; its first sentence names the proposal. Give tasks: the plan task numbers this release finishes; once it reaches production they are accepted and closed, so the roadmap follows what is live.",
       inputSchema: {
         projectId: z.string(),
         summary: z.string().max(500).optional(),
+        tasks: z.array(z.number().int().positive()).max(30).optional(),
       },
       annotations: act,
     },
-    async ({ projectId, summary }) =>
+    async ({ projectId, summary, tasks }) =>
       acting(async () => {
-        const proposal = await proposeFromDev(deps, actor, projectId);
+        // 137: the values Pono filled reach the site before any release; a failure is said, not lost.
+        const unsent = await sendToHosting(deps, actor, projectId).then(
+          () => false,
+          (error: unknown) => {
+            reportError(error, {
+              where: 'variables:to-hosting',
+              organizationId: actor.organizationId,
+              extra: { projectId },
+            });
+            return true;
+          },
+        );
+        const proposal = await proposeFromDev(deps, actor, projectId, summary);
         const releases = await evaluateReleases(deps, actor, projectId, {
           waitForPreviewMs: deps.previewWaitMs ?? PREVIEW_WAIT_MS,
           summary: proposal && summary ? { number: proposal.number, text: summary } : null,
+          tasks: proposal && tasks?.length ? { number: proposal.number, list: tasks } : null,
         });
         const current = proposal ? releases.find((r) => r.number === proposal.number) : null;
         const failed = current?.guards.filter((g) => !g.passed).map((g) => g.guard) ?? [];
         return {
           proposal,
           releases,
+          ...(unsent
+            ? {
+                variables:
+                  "The site's hosting refused the values Pono filled (database address, keys): production may not run. Call propose_release again in a few minutes; if it stays, tell the person in plain words that the hosting refuses Pono's settings.",
+              }
+            : {}),
           next: !proposal
             ? 'Nothing to put online: dev holds nothing production lacks.'
             : current?.status === 'merged'
               ? 'Shipped by the project rule. Call list_releases in a minute or two: live tells whether production serves it.'
               : current?.status === 'waiting'
                 ? (await chatReleaseOn(deps.pool, actor.organizationId))
-                  ? 'Waiting for the person: show them the summary and ask. Only if they say yes in this chat, call decide_release; otherwise they validate in the console.'
-                  : 'Waiting for the person: tell them to validate it in the console (Mise en production). You never validate.'
+                  ? 'Waiting for the person: show them the summary in their words and ask. When they say yes in this chat, call decide_release (approve) at once; they may also validate in the console.'
+                  : 'Waiting for the person: they closed releasing from a chat, so they validate it in the console (Mise en production).'
                 : failed.length === 1 && failed[0] === 'preview'
                   ? 'The preview is still building at the hosting: call propose_release again in a minute.'
                   : failed.length
@@ -2049,7 +2387,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'decide_release',
     {
       description:
-        "The person's verdict on a release waiting for them (whats_waiting lists it, with its proposal number): approve puts exactly the evaluated version in production, decline refuses it. Only on the person's own words in this conversation (« mets-la en ligne », « refuse »), never on your own initiative, and never for a version you just proposed without asking them. Refused unless the person opened « releasing from a chat » in the console (Settings → Permissions); then tell them where. The guards stay the same: a version that changed since its evaluation is refused. On decline, pass note: what the person said is wrong, in their words.",
+        "The person's verdict on a release waiting for them (whats_waiting lists it, with its proposal number): approve puts exactly the evaluated version in production, decline refuses it. Only on the person's own words in this conversation (« mets-la en ligne », « refuse »), never on your own initiative, and never for a version you just proposed without asking them. On by default; if the person closed « releasing from a chat » in the console (Settings → Permissions), it is refused: then tell them where. The guards stay the same: a version that changed since its evaluation is refused. On decline, pass note: what the person said is wrong, in their words.",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
@@ -2227,7 +2565,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'show_project',
     {
       description:
-        "Shows the person their project's plan, live: their coding agent, the sandbox, their code, the release rule, their hosting, their database, the project's other tools (linked or not) and the loops watching it, each with its state now, and the next step (a release waiting, production down). Use it when they ask where things stand.",
+        "Shows the person their project's plan, live: the build (132: its phases, the one running, each one's features and exit criteria, tasks done; next names the phase to start once the current one is done), their coding agent, the sandbox, their code, the release rule, their hosting, their database, the project's other tools (linked or not) and the loops watching it, each with its state now, and the next step (a release waiting, production down). Use it when they ask where things stand.",
       inputSchema: { projectId: z.string() },
       annotations: read,
       _meta: {
@@ -2244,7 +2582,10 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             .query<{ name: string }>('SELECT name FROM projects WHERE id = $1', [projectId])
             .then((r) => r.rows[0]?.name ?? ''),
         );
-        const structured = { project: name, ...path };
+        const build = await projectBuild(deps, actor, projectId);
+        // 136: the link the person follows the plan with, given with every answer on where it stands.
+        const roadmap = `${deps.publicUrl ?? ''}/projects/${projectId}#roadmap`;
+        const structured = { project: name, ...path, build, roadmap };
         return {
           structuredContent: structured,
           content: [{ type: 'text' as const, text: JSON.stringify(structured, null, 2) }],
@@ -2263,7 +2604,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
  * When Pono's tools last changed (040): an agent that read the list before still uses the old one.
  * Move it forward with every change of a tool's name, input or description.
  */
-export const TOOLS_CHANGED_AT = new Date('2026-12-08T03:20:00Z');
+export const TOOLS_CHANGED_AT = new Date('2026-12-12T00:00:00Z');
 
 /** Whether a JSON-RPC body (one message or a batch) asks for the tool list. */
 export function listsTools(body: unknown): boolean {
@@ -2339,4 +2680,19 @@ export function mcpHandler(deps: McpDeps) {
     // 088: every line this request writes names the assistant (« ChatGPT », « Claude »…).
     return withOrigin(`chat:${agent.name}`, () => transport.handleRequest(c.req.raw));
   };
+}
+
+/** A repository name from the name the person gives (« Mon Pressing » → mon-pressing). */
+export function repositoryName(name: string): string {
+  const slug = name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '')
+    .slice(0, 39)
+    .replace(/-+$/u, '');
+  if (!/^[a-z0-9][a-z0-9-]{1,38}$/u.test(slug))
+    throw new AppError('request.invalid', 400, 'Give the project a name with letters or digits.');
+  return slug;
 }

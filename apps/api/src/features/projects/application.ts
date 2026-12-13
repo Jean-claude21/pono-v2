@@ -7,6 +7,8 @@ import { capabilitiesOf } from '../capabilities/index.js';
 import { activeCredentials } from '../connections/index.js';
 import { raiseSignal, resolveSignal } from '../signals/index.js';
 import { record } from '../journal/index.js';
+import { sendToHosting } from '../variables/provide.js';
+import { reportError } from '../../platform/monitor.js';
 import { projectState, type LinkStatus } from './domain/state.js';
 import type { CodeHost, Deployment, HostedSite, Repository, WorkshopAdapters } from './ports.js';
 
@@ -536,16 +538,15 @@ export async function putOnline(
     await code.adapter
       .addPushHook(code.credential, project.repository, created.pushHookUrl)
       .catch(() => undefined);
+  // The site is recorded, and receives the variables Pono filled (136), before anything builds.
+  const made = await siteCreated(deps, actor, projectId, h.id, created.site);
   if (!firstBuildAtRelease)
     await h.startBuild?.(hosting.credential, created.site.ref).catch(() => undefined);
   // dev may hold work pushed before the site existed: its preview is built now, not at the next push.
   if (project.default_branch !== 'dev')
     await h.buildBranch?.(hosting.credential, created.site.ref, 'dev').catch(() => undefined);
 
-  return {
-    ...(await siteCreated(deps, actor, projectId, h.id, created.site)),
-    productionBuilt: !firstBuildAtRelease,
-  };
+  return { ...made, productionBuilt: !firstBuildAtRelease };
 }
 
 async function siteCreated(
@@ -596,5 +597,13 @@ async function siteCreated(
       detail: { provider, url: site.productionUrl },
     });
   });
+  // 136: the database address and the secrets Pono made reach the site's environment.
+  await sendToHosting(deps, actor, projectId).catch((error: unknown) =>
+    reportError(error, {
+      where: 'variables:to-hosting',
+      organizationId: actor.organizationId,
+      extra: { projectId },
+    }),
+  );
   return { created: true, provider, productionUrl: site.productionUrl };
 }

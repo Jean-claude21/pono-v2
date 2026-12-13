@@ -52,14 +52,48 @@ const ALERT_SUBJECT: Record<string, { fr: string; en: string }> = {
 };
 const OTHER = { fr: 'Une alerte', en: 'An alert' };
 
+interface Alert {
+  id: string;
+  kind: string;
+  level: string;
+  key: string;
+  detail: Record<string, unknown> | null;
+  project: string | null;
+}
+
+/**
+ * What an alert is about, in a few words (140): the service and its meter with how full it is, or
+ * the project and the variable it asks for. Null when the alert says nothing more.
+ */
+export function alertWhich(
+  a: Pick<Alert, 'kind' | 'detail' | 'project'>,
+  lang: 'fr' | 'en',
+): string | null {
+  const d = a.detail ?? {};
+  const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const service = text(d.provider);
+  const named = service ? service.charAt(0).toUpperCase() + service.slice(1) : null;
+  if (a.kind === 'quota' && named) {
+    const subject = text(d.subject);
+    const ratio = typeof d.ratio === 'number' ? ` ${Math.round(d.ratio * 100)} %` : '';
+    return `${named}${subject ? ` · ${subject}` : ''}${ratio}`;
+  }
+  const name = text(d.name);
+  if (a.project && name)
+    return lang === 'fr' ? `${a.project} demande ${name}` : `${a.project} asks for ${name}`;
+  return a.project ?? named;
+}
+
 /** Tells the members of an organization about the alerts that opened since the last cycle. */
 async function notifyAlerts(deps: OperationsDeps, organizationId: string): Promise<number> {
   if (!deps.notifier) return 0;
   const { alerts, to } = await withOrganization(deps.pool, organizationId, async (client) => {
     const quiet = isQuiet(await summarySettings(client), deps.now());
     const alerts = (
-      await client.query<{ id: string; kind: string; level: string; key: string }>(
-        'SELECT id, kind, level, key FROM alerts WHERE resolved_at IS NULL AND notified_at IS NULL ORDER BY created_at',
+      await client.query<Alert>(
+        `SELECT a.id, a.kind, a.level, a.key, a.detail, p.name AS project FROM alerts a
+         LEFT JOIN projects p ON p.id::text = a.detail->>'projectId'
+         WHERE a.resolved_at IS NULL AND a.notified_at IS NULL ORDER BY a.created_at`,
       )
     ).rows.filter((a) => !quiet || a.level === 'bad');
     const to = (
@@ -75,8 +109,12 @@ async function notifyAlerts(deps: OperationsDeps, organizationId: string): Promi
     warn: { fr: 'à surveiller', en: 'warning' },
     bad: { fr: 'urgent', en: 'urgent' },
   };
+  // 140 (T2): each line says which service or project, so the person knows what to look at.
   const lines = (lang: 'fr' | 'en') =>
-    alerts.map((a) => `• ${say(a)[lang]} (${level[a.level as 'warn' | 'bad']?.[lang] ?? a.level})`);
+    alerts.map((a) => {
+      const which = alertWhich(a, lang);
+      return `• ${say(a)[lang]}${which ? ` : ${which}` : ''} (${level[a.level as 'warn' | 'bad']?.[lang] ?? a.level})`;
+    });
   // A period does not renew itself (D-023): the message says where to pay it again (D-044).
   const plan = alerts.some((a) => a.kind === 'plan');
   const first = say(alerts[0]!);

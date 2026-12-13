@@ -106,11 +106,13 @@ export async function listSignals(
     last_seen: Date;
     resolved_at: Date | null;
     detail: Record<string, unknown>;
+    name: string | null;
   }>(
-    `SELECT id, project_id, source, kind, title, level, occurrences, first_seen, last_seen, resolved_at, detail
-       FROM signals
-      WHERE ($1::uuid IS NULL OR project_id = $1) AND (NOT $2 OR resolved_at IS NULL)
-      ORDER BY resolved_at IS NOT NULL, last_seen DESC LIMIT $3`,
+    `SELECT s.id, s.project_id, s.source, s.kind, s.title, s.level, s.occurrences, s.first_seen, s.last_seen,
+            s.resolved_at, s.detail, p.name
+       FROM signals s LEFT JOIN projects p ON p.id = s.project_id
+      WHERE ($1::uuid IS NULL OR s.project_id = $1) AND (NOT $2 OR s.resolved_at IS NULL)
+      ORDER BY s.resolved_at IS NOT NULL, s.last_seen DESC LIMIT $3`,
     [options.projectId ?? null, options.open ?? false, Math.min(options.limit ?? 50, 200)],
   );
   return rows
@@ -125,7 +127,8 @@ export async function listSignals(
       firstSeen: r.first_seen.toISOString(),
       lastSeen: r.last_seen.toISOString(),
       resolved: r.resolved_at !== null,
-      detail: r.detail,
+      // 140: every signal names its project, even one raised without it.
+      detail: r.name && !r.detail.project ? { ...r.detail, project: r.name } : r.detail,
     }))
     .sort((a, b) => Number(a.resolved) - Number(b.resolved) || RANK[b.level] - RANK[a.level] || 0);
 }

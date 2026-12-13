@@ -92,7 +92,9 @@ export function AllTools({
     const ids = [
       ...new Set([...keyed, ...Object.keys(OFFICIAL_MCP), ...KNOWN_TOOLS, ...own].map(toolId)),
     ].filter((id) => id !== 'umami-self');
+    // 139: a service read with a key has its card above, by kind; here only the others.
     return ids
+      .filter((id) => !keyed.includes(id))
       .map((id) => {
         const server = servers.find((s) => s.name === id && s.status === 'active');
         const way: Way = keyed.includes(id) ? 'key' : OFFICIAL_MCP[id] ? 'official' : 'address';

@@ -47,6 +47,10 @@ import { keyRoutes, type KeyMinter } from './features/keys/index.js';
 import { taskSourceRoutes } from './features/tasks/source.js';
 import { loopRoutes } from './features/loops/index.js';
 import { goalRoutes } from './features/goals/index.js';
+import { briefRoutes } from './features/briefs/index.js';
+import { briefLoopRoutes } from './features/briefs/loops.js';
+import { planBuildRoutes } from './features/plan-build/index.js';
+import { calendarFeed, roadmapRoutes } from './features/roadmap/index.js';
 import { businessRoutes, type SalesReader } from './features/business/index.js';
 import { incidentRoutes } from './features/incidents/index.js';
 import { policyRoutes } from './features/policy/index.js';
@@ -169,6 +173,10 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   v1.route('/', measureRoutes(deps));
   v1.route('/', loopRoutes(deps));
   v1.route('/', goalRoutes(deps));
+  v1.route('/', briefRoutes(deps));
+  v1.route('/', briefLoopRoutes(deps));
+  v1.route('/', planBuildRoutes(deps));
+  v1.route('/', roadmapRoutes(deps));
   v1.route('/', businessRoutes(deps));
   v1.route('/', incidentRoutes(deps));
   v1.route('/', policyRoutes(deps));
@@ -184,6 +192,8 @@ export function createApp(appDeps: AppDeps): Hono<AppEnv> {
   app.route('/hooks', codeHook(deps));
   app.route('/hooks', jobHook(deps));
   app.route('/hooks', errorsHook(deps));
+  // 134: the roadmap's calendar, read by the person's calendar app with the address's secret.
+  app.route('/cal', calendarFeed(deps));
   // A shared preview at Pono's address (035): opened without an account, until its end.
   app.get('/s/:token', async (c) => c.redirect(await openSharedLink(deps, c.req.param('token'))));
 

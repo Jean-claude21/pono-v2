@@ -143,6 +143,11 @@ export function fakeServerHost(w: World): ProjectServerHost {
       w.servers.get(id)!.status = 'sleeping';
     },
     async wake(id) {
+      // 139: a sandbox already changing state answers 409 this many times first.
+      if (w.wakeConflicts > 0) {
+        w.wakeConflicts--;
+        throw new ProviderError('sandbox', 409, 'state changed');
+      }
       w.servers.get(id)!.status = 'running';
     },
     async monthSpend() {
@@ -295,6 +300,7 @@ export interface World {
   branchHeads: Map<string, string>;
   /** What each server spent this month at the host, by external id (D-040). */
   spend: Map<string, number>;
+  wakeConflicts: number;
   /** Licence keys a store sold (D-041), and the keys activated, with the device. */
   licences: Map<string, Licence>;
   activations: string[];
@@ -305,6 +311,8 @@ export interface World {
   statuses: { fullName: string; sha: string; state: string; description?: string }[];
   /** Pono's administrators; a test adds a login to read amounts (095). */
   admins: string[];
+  /** 134: like GitHub, a just-created issue is not listed yet while this is on. */
+  listLag: boolean;
   merged: string[];
   /** Commands sent to project servers, and how the fake shell answers them. */
   commands: { id: string; command: string; background: boolean }[];
@@ -323,6 +331,7 @@ export interface World {
   /** How dev stands against production per repository (034); absent: one new commit, one file. */
   comparisons: Map<string, BranchComparison>;
   realigned: string[];
+  branchMerges: string[];
   fastForwards: string[];
   /** Why a proposal cannot merge, per `fullName#number` (e.g. dirty), and merges that fail. */
   proposalStates: Map<string, string>;
@@ -342,6 +351,11 @@ export interface World {
   tool?: (url: string, init?: RequestInit) => Promise<Response>;
   deployments: Map<string, Deployment[]>;
   databases: Map<string, string>;
+  /** 136: databases Pono made at the database tool, by name; and the variables a site holds. */
+  provisioned: string[];
+  siteVariables: Map<string, { name: string; production: string; development: string }[]>;
+  /** 137: the hosting refuses the values Pono sends. */
+  variablesRefused: boolean;
   links: Map<string, 'up' | 'down'>;
   /** Credentials the adapters were called with: never anything else than the sealed one, opened. */
   seen: string[];
@@ -380,6 +394,7 @@ export function world(): World {
     checks: new Map(),
     branchHeads: new Map(),
     spend: new Map(),
+    wakeConflicts: 0,
     licences: new Map(),
     activations: [],
     checkouts: [],
@@ -389,6 +404,7 @@ export function world(): World {
     proposalFiles: new Map(),
     statuses: [],
     admins: ['operator'],
+    listLag: false,
     merged: [],
     commands: [],
     idle: new Map(),
@@ -400,6 +416,7 @@ export function world(): World {
     restores: [],
     comparisons: new Map(),
     realigned: [],
+    branchMerges: [],
     fastForwards: [],
     proposalStates: new Map(),
     failingMerges: new Set(),
@@ -410,6 +427,9 @@ export function world(): World {
     sites: new Map(),
     deployments: new Map(),
     databases: new Map(),
+    provisioned: [],
+    siteVariables: new Map(),
+    variablesRefused: false,
     links: new Map(),
     seen: [],
     keys: [],
@@ -431,6 +451,7 @@ export function world(): World {
 }
 
 export function fakeAdapters(w: World): AppDeps['adapters'] {
+  const issued = new Map<string, number>();
   const codeHost: CodeHost = {
     id: 'code',
     async listRepositories(credential) {
@@ -505,15 +526,22 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       return w.milestones.get(fullName) ?? [];
     },
     async listIssues(_c, fullName, label) {
-      return (w.issues.get(fullName) ?? []).filter((i) => i.labels.includes(label));
+      return (w.issues.get(fullName) ?? []).filter(
+        (i) =>
+          i.labels.includes(label) && !(w.listLag && Date.now() - i.createdAt.getTime() < 5000),
+      );
     },
     async createIssue(_c, fullName, input) {
       const list = w.issues.get(fullName) ?? [];
+      // A closed issue keeps its number: the next one never takes it again.
+      const number =
+        Math.max(list.length, ...list.map((i) => i.number), issued.get(fullName) ?? 0) + 1;
+      issued.set(fullName, number);
       const made = {
-        number: list.length + 1,
+        number,
         title: input.title,
         body: input.body,
-        url: `https://code.test/${fullName}/issues/${list.length + 1}`,
+        url: `https://code.test/${fullName}/issues/${number}`,
         labels: input.labels,
         due: null,
         createdAt: new Date(),
@@ -583,6 +611,12 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       if (c) w.comparisons.set(fullName, { ...c, behindBy: 0, baseOnly: [] });
       return 'realigned0000';
     },
+    async mergeBranch(_c, fullName, base, head) {
+      w.branchMerges.push(`${fullName}:${head}->${base}`);
+      const c = w.comparisons.get(fullName);
+      if (c) w.comparisons.set(fullName, { ...c, behindBy: 0, baseOnly: [] });
+      return 'merged0000';
+    },
     async fastForward(_c, fullName, branch, sha) {
       w.fastForwards.push(`${fullName}:${branch}@${sha}`);
       return true;
@@ -650,6 +684,12 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async buildBranch(_credential, ref, branch) {
       w.branchBuilds.push(`${ref}@${branch}`);
     },
+    async setVariables(_credential, ref, variables) {
+      if (w.variablesRefused) throw new Error('hosting answered 403');
+      const held = new Map((w.siteVariables.get(ref) ?? []).map((v) => [v.name, v]));
+      for (const v of variables) held.set(v.name, v);
+      w.siteVariables.set(ref, [...held.values()]);
+    },
     async startBuild(_credential, ref) {
       w.deployments.set(ref, [
         {
@@ -668,6 +708,16 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
     async findProject(_credential, name) {
       const ref = w.databases.get(name);
       return ref ? { ref } : null;
+    },
+    async provision(_credential, name) {
+      const ref = w.databases.get(name) ?? `db-${name}`;
+      if (!w.databases.has(name)) w.provisioned.push(name);
+      w.databases.set(name, ref);
+      return {
+        ref,
+        production: `postgres://owner:prod-secret@main.${name}.db.test/app`,
+        development: `postgres://owner:dev-secret@dev.${name}.db.test/app`,
+      };
     },
   };
   const links: LinkChecker = { check: async (url) => w.links.get(url) ?? 'up' };

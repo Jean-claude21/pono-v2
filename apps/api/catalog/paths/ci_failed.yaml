@@ -2,12 +2,14 @@ order: 6
 name: { fr: 'CI cassée', en: 'CI broken' }
 says:
   {
-    fr: 'un workflow échoue sur la branche principale',
-    en: 'a workflow fails on the default branch',
+    fr: 'un workflow échoue sur dev ou sur la branche principale',
+    en: 'a workflow fails on dev or on the default branch',
   }
 test: { fr: 'Le workflow passe ?', en: 'Does the workflow pass?' }
 measure: ci.failed
 when: { kind: event, signal: ci_failed, count: 1 }
 rhythm: event
 action: task
-criteria: ['The workflow passes again on the default branch']
+# 138 (D-143): a broken CI becomes a task the agent repairs in the next window, by default.
+level: act_window
+criteria: ['The workflow passes again on the branch where it failed']

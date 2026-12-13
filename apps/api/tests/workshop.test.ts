@@ -76,7 +76,10 @@ describe('US1 — entering one’s workshop', () => {
 
   it('refuses an expired session', async () => {
     const cookie = await signIn(t, login());
-    await owner.query("UPDATE sessions SET expires_at = now() - interval '1 minute'");
+    // A session is read with the app's clock, the one that opened it.
+    await owner.query('UPDATE sessions SET expires_at = $1', [
+      new Date(t.now.value.getTime() - 60_000),
+    ]);
     expect((await call(t, cookie, '/v1/me')).status).toBe(401);
   });
 });

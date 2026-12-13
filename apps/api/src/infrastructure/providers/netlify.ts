@@ -138,6 +138,47 @@ export function netlifyHosting(
       });
       return { site: site(created), pushHookUrl: created.deploy_hook ?? null };
     },
+    async setVariables(token, ref, variables) {
+      // Environment variables live on the account, scoped to the site (Netlify's API).
+      const owner = await fetchJson<{ account_id: string }>(fetchImpl, {
+        provider: ID,
+        url: `${API}/sites/${ref}`,
+        headers: headers(token),
+      });
+      const account = encodeURIComponent(owner.account_id);
+      for (const v of variables) {
+        const body = {
+          // No scopes: Netlify's free plan refuses chosen ones (403), and the default is all (137).
+          key: v.name,
+          values: [
+            { value: v.production, context: 'production' },
+            { value: v.development, context: 'branch-deploy' },
+            { value: v.development, context: 'deploy-preview' },
+          ],
+        };
+        const at = `${API}/accounts/${account}/env`;
+        const replaced = await fetchJson(fetchImpl, {
+          provider: ID,
+          url: `${at}/${encodeURIComponent(v.name)}?site_id=${ref}`,
+          method: 'PUT',
+          headers: headers(token),
+          body,
+        })
+          .then(() => true)
+          .catch((error: unknown) => {
+            if (error instanceof ProviderError && error.status === 404) return false;
+            throw error;
+          });
+        if (!replaced)
+          await fetchJson(fetchImpl, {
+            provider: ID,
+            url: `${at}?site_id=${ref}`,
+            method: 'POST',
+            headers: headers(token),
+            body: [body],
+          });
+      }
+    },
     async startBuild(token, ref) {
       await fetchJson(fetchImpl, {
         provider: ID,

@@ -42,7 +42,8 @@ const tool = async (client: Client, name: string, args: Record<string, unknown> 
 };
 
 async function workshop() {
-  const cookie = await signIn(t, `w${randomUUID().slice(0, 8)}`);
+  const login = `w${randomUUID().slice(0, 8)}`;
+  const cookie = await signIn(t, login);
   await call(t, cookie, '/v1/connections', {
     method: 'POST',
     body: { provider: 'code', fields: { token: 'good' } },
@@ -68,7 +69,7 @@ async function workshop() {
   ).json();
   const org = (await (await call(t, cookie, '/v1/me')).json()).organization.id as string;
   await call(t, cookie, '/v1/summary', { method: 'PUT', body: { timezone: 'UTC' } });
-  return { cookie, projects, token: key.token as string, org };
+  return { login, cookie, projects, token: key.token as string, org };
 }
 
 const at = (iso: string) => new Date(iso);
@@ -173,6 +174,8 @@ describe('windows in the routine (071)', () => {
     const before = t.now.value;
     try {
       t.now.value = at('2026-12-10T12:00:00Z');
+      // A session lasts 30 days on the app's clock: open one at the test's moment.
+      w.cookie = await signIn(t, w.login);
       const added = await call(t, w.cookie, '/v1/windows', {
         method: 'POST',
         body: { preset: 'custom', name: 'Soirée', days: [4], startHour: 20, endHour: 22 },

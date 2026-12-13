@@ -9,6 +9,8 @@ interface Variable {
   set: boolean;
   requestedReason: string | null;
   setAt: string | null;
+  /** 136: filled by the person, or by Pono (a generated secret, the project database's address). */
+  origin?: 'person' | 'generated' | 'database';
 }
 
 /**
@@ -56,7 +58,14 @@ export function ProjectVariables({ projectId }: Readonly<{ projectId: string }>)
                   )}
                 </td>
                 <td className="small">
-                  {v.set ? (
+                  {v.set && v.origin && v.origin !== 'person' ? (
+                    <span className="ok">
+                      {v.origin === 'database'
+                        ? m.variables_by_pono_database()
+                        : m.variables_by_pono_generated()}{' '}
+                      · {ago(v.setAt)}
+                    </span>
+                  ) : v.set ? (
                     <span className="ok">
                       {m.variables_set()} · {ago(v.setAt)}
                     </span>

@@ -85,6 +85,41 @@ describe('incidents and deployments (082)', () => {
     ).toBe(503);
   });
 
+  it('a project Pono launches sends its events from the first day (137)', async () => {
+    const live = {
+      ...t,
+      app: createApp({ ...t.deps, webhookSecret: SECRET, publicUrl: 'https://pono.test' }),
+    };
+    const launch = async (app: TestApp) => {
+      const cookie = await signIn(app, `l${randomUUID().slice(0, 8)}`);
+      await call(app, cookie, '/v1/connections', {
+        method: 'POST',
+        body: { provider: 'code', fields: { token: 'good' } },
+      });
+      const name = `lan-${randomUUID().slice(0, 6)}`;
+      const res = await call(app, cookie, '/v1/launch', {
+        method: 'POST',
+        body: { template: 'blank', name },
+      });
+      expect(res.status).toBe(201);
+      const { projectId } = await res.json();
+      return { cookie, name, id: projectId as string };
+    };
+    const p = await launch(live);
+    expect(
+      t.world.hooks.some(
+        (h) => h.startsWith('events:') && h.endsWith(`${p.name}:https://pono.test/hooks/code`),
+      ),
+    ).toBe(true);
+    const view = await (await call(live, p.cookie, `/v1/projects/${p.id}/incidents`)).json();
+    expect(view.hook).not.toBeNull();
+    // A local Pono (no https address) sets none: the code host could not reach it.
+    const local = await launch(h);
+    expect(t.world.hooks.some((x) => x.includes(local.name) && x.startsWith('events:'))).toBe(
+      false,
+    );
+  });
+
   it('a failed workflow on the default branch becomes a repair task, with its trace', async () => {
     const p = await workshop();
     await call(h, p.cookie, '/v1/loops/ci_failed', {
@@ -98,15 +133,31 @@ describe('incidents and deployments (082)', () => {
 
     expect(await loopCycle(t.deps as never, p.org)).toBe(1);
     const issue = (t.world.issues.get(p.repo) ?? []).at(-1)!;
-    expect(issue.title).toBe('Workflow « CI » failed on main');
+    expect(issue.title).toBe('Le contrôle « CI » échoue sur main');
     expect(issue.body).toContain(`https://code.test/${p.repo}/actions/runs/7`);
-    expect(issue.body).toContain('The workflow passes again on the default branch');
+    expect(issue.body).toContain('The workflow passes again on the branch where it failed');
     const next = await nextTask(t.deps as never, systemActor(p.org), { only: [p.id] });
     expect(next.task?.title).toBe(issue.title);
 
     // Green again: the signal closes.
     await event('workflow_run', run(p, 'success'));
     expect(await open(p)).toEqual([]);
+  });
+
+  it('138: a failed workflow on dev is a task by default, without any setting', async () => {
+    const p = await workshop();
+    expect(await (await event('workflow_run', run(p, 'failure', 'dev'))).json()).toEqual({
+      signals: 1,
+    });
+    expect(await loopCycle(t.deps as never, p.org)).toBe(1);
+    const issue = (t.world.issues.get(p.repo) ?? []).at(-1)!;
+    expect(issue.title).toBe('Le contrôle « CI » échoue sur dev');
+    // Green on dev closes it; another branch still says nothing.
+    await event('workflow_run', run(p, 'success', 'dev'));
+    expect(await open(p)).toEqual([]);
+    expect(await (await event('workflow_run', run(p, 'failure', 'feature-y'))).json()).toEqual({
+      signals: 0,
+    });
   });
 
   it('a failed production deployment is the deploy loop’s signal; a success closes it', async () => {

@@ -69,6 +69,50 @@ export const LABEL = 'pono';
 /** How long a project counts as « worked on tonight » once the routine took one of its tasks. */
 const NIGHT_MS = 12 * 3_600_000;
 
+/** 140 (T1): a task taken by a chat and left « in progress » this long, with no work of Pono's on it. */
+export const STALE_MS = 6 * 3_600_000;
+
+/**
+ * Gives back to the queue what a chat took and never reported on (140): a task « running » or
+ * « scheduled » for more than STALE_MS, with no job of Pono's running on it, is ready again. Not an
+ * attempt; the journal says so. Without this, one forgotten task blocks every task that depends on it.
+ */
+export async function releaseStale(
+  client: Client,
+  actor: Actor,
+  projectId: string,
+  now: Date,
+): Promise<number[]> {
+  const { rows } = await client.query<{ number: number; state: 'running' | 'scheduled' }>(
+    `SELECT r.number, r.state FROM task_runs r
+     WHERE r.project_id = $1 AND r.state IN ('running', 'scheduled')
+       AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.project_id = r.project_id AND j.number = r.number AND j.status = 'running')
+       AND COALESCE((SELECT max(e.created_at) FROM task_events e WHERE e.project_id = r.project_id AND e.number = r.number), r.claimed_at, '-infinity') < $2`,
+    [projectId, new Date(now.getTime() - STALE_MS)],
+  );
+  for (const r of rows) {
+    await transition(
+      client,
+      actor,
+      projectId,
+      r.number,
+      r.state === 'running' ? 'pause' : 'unclaim',
+      {
+        note: 'Prise sans nouvelles depuis plus de 6 heures : remise dans la file.',
+      },
+    );
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'task.released',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { number: r.number, from: r.state },
+    });
+  }
+  return rows.map((r) => r.number);
+}
+
 export type Outcome = 'done' | 'failed' | 'blocked';
 
 export interface TaskView {
@@ -345,6 +389,84 @@ export async function transition(
   return { from: row.state, to, attempts: row.attempts };
 }
 
+/**
+ * 136: the tasks the assistant's pushed work advances start (« En cours »), as when the routine takes
+ * one. A task already further along stays where it is; a number the project does not have is said.
+ */
+export async function startTasks(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  numbers: number[],
+): Promise<{ number: number; state: TaskState | null }[]> {
+  const known = new Set((await listTasks(deps, actor, projectId)).map((t) => t.number));
+  const out: { number: number; state: TaskState | null }[] = [];
+  for (const number of [...new Set(numbers)]) {
+    if (!known.has(number)) {
+      out.push({ number, state: null });
+      continue;
+    }
+    const state = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      const now = await client.query<{ state: TaskState }>(
+        'SELECT state FROM task_runs WHERE project_id = $1 AND number = $2',
+        [projectId, number],
+      );
+      const from = now.rows[0]?.state ?? 'ready';
+      if (from !== 'ready' && from !== 'scheduled' && from !== 'returned') return from;
+      return (await transition(client, actor, projectId, number, 'start')).to;
+    });
+    out.push({ number, state });
+  }
+  return out;
+}
+
+/**
+ * 138: a release that reached production finishes the plan tasks it names: each is accepted, its
+ * issue closed with a word saying which release carried it. A task already accepted keeps its state
+ * and only has its issue closed; the code host being away leaves the state right.
+ */
+export async function shipTasks(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  numbers: number[],
+  release: number,
+): Promise<number[]> {
+  const shipped: number[] = [];
+  for (const number of [...new Set(numbers)]) {
+    const moved = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      const now = await client.query<{ state: TaskState }>(
+        'SELECT state FROM task_runs WHERE project_id = $1 AND number = $2',
+        [projectId, number],
+      );
+      if (now.rows[0]?.state === 'accepted') return false;
+      // A number the project's runs never saw is still a task of the plan: it starts at ready.
+      await transition(client, actor, projectId, number, 'ship', {
+        note: `Mise en ligne n° ${release}`,
+      });
+      await record(client, {
+        organizationId: actor.organizationId,
+        projectId,
+        action: 'task.shipped',
+        actorPerson: actor.personId,
+        channel: actor.channel,
+        detail: { number, release },
+      });
+      return true;
+    });
+    if (moved) shipped.push(number);
+    const source = await issueSource(deps, actor, projectId).catch(() => null);
+    await source
+      ?.comment(
+        number,
+        `Pono · livrée en production avec la mise en ligne n° ${release}. Shipped to production with release #${release}.`,
+      )
+      .catch(() => undefined);
+    await source?.close?.(number).catch(() => undefined);
+  }
+  return shipped;
+}
+
 /** A project's open tasks, in the order the routine takes them. */
 export async function listTasks(
   deps: ProjectsDeps,
@@ -393,7 +515,7 @@ export async function addTask(
     /** What « done » means, as checkboxes the agent ticks (068). */
     criteria?: string[] | undefined;
   },
-): Promise<TaskView> {
+): Promise<TaskView & { existing?: boolean }> {
   const source = input.signalId
     ? 'signal'
     : input.source.trim().toLowerCase().slice(0, 60) || 'person';
@@ -425,6 +547,12 @@ export async function addTask(
     return projectRow(client, projectId);
   });
   const tasks = await issueSource(deps, actor, p.id);
+  // 138: the same task is never opened twice. An open task with the same title (case, spaces and
+  // punctuation aside) is the one asked for: it is answered as it is, marked existing.
+  const same = sameTitle(input.title);
+  const open = !input.signalId ? await tasks.list(LABEL).catch(() => [] as Issue[]) : [];
+  const twin = open.find((i) => sameTitle(i.title) === same);
+  if (twin) return { ...view(p, twin, undefined), source, existing: true };
   const origin =
     source === 'person'
       ? ''
@@ -459,6 +587,16 @@ export async function addTask(
     });
   });
   return { ...view(p, issue, undefined), source };
+}
+
+/** 138: a title as compared for twins: lower case, letters and digits only, accents kept apart. */
+export function sameTitle(title: string): string {
+  return title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 }
 
 /**
@@ -520,6 +658,8 @@ export async function nextTask(
       deps.pool,
       actor.organizationId,
       async (client) => ({
+        // 140: what a chat took and forgot goes back first, so it no longer blocks the plan.
+        released: await releaseStale(client, actor, p.id, now),
         runs: (
           await client.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM task_runs WHERE project_id = $1`, [
             p.id,
@@ -888,7 +1028,11 @@ export async function whenTaskReady(
     note: 'Acceptée par ta règle : les contrôles sont verts. Accepted by your rule: the checks are green.',
   });
   const proposed = await proposeFromDev(deps, system, projectId).catch(() => null);
-  if (proposed) await evaluateReleases(deps, system, projectId).catch(() => undefined);
+  // 138: the release carries the task it was proposed for, and closes it once in production.
+  if (proposed)
+    await evaluateReleases(deps, system, projectId, {
+      tasks: { number: proposed.number, list: [number] },
+    }).catch(() => undefined);
   await tellTaskReady(deps, organizationId, projectId, number, true);
 }
 
@@ -1142,8 +1286,12 @@ export async function planTask(
   projectId: string,
   number: number,
   input: z.infer<typeof planInput>,
+  /** A task Pono has just opened: the code host may not list it yet (134, real test). */
+  opened?: { title: string },
 ): Promise<{ plan: TaskPlan; line: string }> {
-  const task = (await listTasks(deps, actor, projectId)).find((t) => t.number === number);
+  const task = opened
+    ? { title: opened.title, plan: EMPTY_PLAN }
+    : (await listTasks(deps, actor, projectId)).find((t) => t.number === number);
   if (!task) throw new AppError('task.not_found', 404, 'No such open task in this project.');
   const plan: TaskPlan = { ...task.plan };
   for (const key of Object.keys(input) as (keyof typeof input)[]) {
