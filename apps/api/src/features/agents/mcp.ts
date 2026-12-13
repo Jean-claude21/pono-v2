@@ -198,13 +198,15 @@ export interface McpDeps extends LaunchDeps, UsageDeps, GatewayDeps {
 }
 
 const INSTRUCTIONS = `Pono is the person's workshop: their projects, what their services cost, a server for each
-project, and releases that obey the rule they chose. When the person says « launch a project with
+project, and releases that obey the rule they chose. Speak to the person in their words, about what they will see: never name a
+service provider, a branch, a pull request or a release number unless they used it first (say « le site
+en ligne », « la version d'essai », « la mise en ligne de ce matin »). When the person says « launch a project with
 Pono », call get_profile and follow its guidance, then launch_project (suggest a template from list_templates first). When they say « let's
 continue X », or « continue this project » inside a folder, call find_project with the name, or with
 the folder's git remote as repository, then resume_project. A repository Pono does not know yet, in any
 technology, joins with adopt_project. If find_project answers ambiguous, ask
 the person which one; never guess. Never ask for a key in the conversation: keys are set in the
-console. You never validate a release nor roll back: you propose, a person decides. Before
+console. You release only on the person's own word in this chat (« oui, mets en ligne ») with decide_release, never on your own; you never roll back. Before
 publishing, adding a database, counting visits or using AI, call what_is_missing: when a service is
 missing, explain in plain words what it is for, give its link, and continue once it is connected.
 
@@ -1623,7 +1625,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           };
         }
         if (!title) throw new AppError('request.invalid', 400, 'Expected a title, or a plan.');
-        return addTask(deps, actor, projectId, {
+        const task = await addTask(deps, actor, projectId, {
           title,
           detail,
           source: source === 'person' ? 'chat' : source,
@@ -1631,6 +1633,13 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           signalId,
           criteria,
         });
+        // 138: an open task with the same title is the one meant: say so, open nothing new.
+        return task.existing
+          ? {
+              ...task,
+              next: `This task is already open as #${task.number}: nothing new was opened. Work on #${task.number}, and name it in push_changes and propose_release.`,
+            }
+          : task;
       }),
   );
 
@@ -2318,14 +2327,15 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'propose_release',
     {
       description:
-        "Proposes what was pushed to `dev` for production (opens the proposal dev → production branch, or finds it), then evaluates the project's open proposals: what ships next follows the project's mode, chosen by the person. Production shows an edit only once it ships. A proposal refused only for its preview is building at the hosting: call again in a minute. Give summary: what changes, in the person's words (« Nouveau titre d'accueil, formulaire de contact ajouté »), never code: the person reads it before validating, and it goes into the handover sheet.",
+        "Proposes what was pushed to `dev` for production (opens the proposal dev → production branch, or finds it), then evaluates the project's open proposals: what ships next follows the project's mode, chosen by the person. Production shows an edit only once it ships. A proposal refused only for its preview is building at the hosting: call again in a minute. Give summary: what changes, in the person's words (« Nouveau titre d'accueil, formulaire de contact ajouté »), never code: the person reads it before validating, and it goes into the handover sheet; its first sentence names the proposal. Give tasks: the plan task numbers this release finishes; once it reaches production they are accepted and closed, so the roadmap follows what is live.",
       inputSchema: {
         projectId: z.string(),
         summary: z.string().max(500).optional(),
+        tasks: z.array(z.number().int().positive()).max(30).optional(),
       },
       annotations: act,
     },
-    async ({ projectId, summary }) =>
+    async ({ projectId, summary, tasks }) =>
       acting(async () => {
         // 137: the values Pono filled reach the site before any release; a failure is said, not lost.
         const unsent = await sendToHosting(deps, actor, projectId).then(
@@ -2339,10 +2349,11 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
             return true;
           },
         );
-        const proposal = await proposeFromDev(deps, actor, projectId);
+        const proposal = await proposeFromDev(deps, actor, projectId, summary);
         const releases = await evaluateReleases(deps, actor, projectId, {
           waitForPreviewMs: deps.previewWaitMs ?? PREVIEW_WAIT_MS,
           summary: proposal && summary ? { number: proposal.number, text: summary } : null,
+          tasks: proposal && tasks?.length ? { number: proposal.number, list: tasks } : null,
         });
         const current = proposal ? releases.find((r) => r.number === proposal.number) : null;
         const failed = current?.guards.filter((g) => !g.passed).map((g) => g.guard) ?? [];
@@ -2361,8 +2372,8 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
               ? 'Shipped by the project rule. Call list_releases in a minute or two: live tells whether production serves it.'
               : current?.status === 'waiting'
                 ? (await chatReleaseOn(deps.pool, actor.organizationId))
-                  ? 'Waiting for the person: show them the summary and ask. Only if they say yes in this chat, call decide_release; otherwise they validate in the console.'
-                  : 'Waiting for the person: tell them to validate it in the console (Mise en production). You never validate.'
+                  ? 'Waiting for the person: show them the summary in their words and ask. When they say yes in this chat, call decide_release (approve) at once; they may also validate in the console.'
+                  : 'Waiting for the person: they closed releasing from a chat, so they validate it in the console (Mise en production).'
                 : failed.length === 1 && failed[0] === 'preview'
                   ? 'The preview is still building at the hosting: call propose_release again in a minute.'
                   : failed.length
@@ -2376,7 +2387,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'decide_release',
     {
       description:
-        "The person's verdict on a release waiting for them (whats_waiting lists it, with its proposal number): approve puts exactly the evaluated version in production, decline refuses it. Only on the person's own words in this conversation (« mets-la en ligne », « refuse »), never on your own initiative, and never for a version you just proposed without asking them. Refused unless the person opened « releasing from a chat » in the console (Settings → Permissions); then tell them where. The guards stay the same: a version that changed since its evaluation is refused. On decline, pass note: what the person said is wrong, in their words.",
+        "The person's verdict on a release waiting for them (whats_waiting lists it, with its proposal number): approve puts exactly the evaluated version in production, decline refuses it. Only on the person's own words in this conversation (« mets-la en ligne », « refuse »), never on your own initiative, and never for a version you just proposed without asking them. On by default; if the person closed « releasing from a chat » in the console (Settings → Permissions), it is refused: then tell them where. The guards stay the same: a version that changed since its evaluation is refused. On decline, pass note: what the person said is wrong, in their words.",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),

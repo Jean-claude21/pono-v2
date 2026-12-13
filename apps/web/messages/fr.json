@@ -450,6 +450,7 @@
   "variables_add": "Ajouter",
   "variables_name_placeholder": "NOM_EN_MAJUSCULES",
   "variables_value": "Valeur",
+  "action_task_shipped": "Tâche livrée en production",
   "action_variable_set": "Variable remplie",
   "action_variable_removed": "Variable retirée",
   "action_variable_requested": "Variable demandée",
@@ -1168,8 +1169,8 @@
   "base_secrets_why": "Une clé publiée se vole vite. Aucun mode ne la laisse passer.",
   "base_malicious": "Un paquet malveillant bloque la mise en ligne",
   "base_malicious_why": "Un paquet connu comme malveillant n'est jamais mis en ligne, quel que soit le mode.",
-  "base_ai_never_validates": "Ton IA ne valide jamais une mise en ligne",
-  "base_ai_never_validates_why": "Ton IA propose. La validation vient de toi, dans la console.",
+  "base_ai_never_validates": "Ton IA ne met en ligne que sur ta parole",
+  "base_ai_never_validates_why": "Ton IA propose. Elle ne met en ligne que quand tu le lui dis, dans ton chat ou dans la console, et seulement la version qui a passé les contrôles.",
   "base_clients_isolated": "Tes données restent séparées de celles des autres",
   "base_clients_isolated_why": "Chaque compte ne voit que ses propres projets. La base de données le vérifie à chaque lecture.",
   "rule_critical_flaws": "Faille critique connue dans une dépendance",
@@ -2672,5 +2673,7 @@
   "variables_by_pono_database": "remplie par Pono : la base du projet (une branche pour le sandbox, une pour la production)",
   "variables_by_pono_generated": "générée par Pono (une autre valeur en production)",
   "action_variable_provided": "Variable remplie par Pono",
-  "action_variable_sent_to_hosting": "Variables envoyées à l'hébergeur"
+  "action_variable_sent_to_hosting": "Variables envoyées à l'hébergeur",
+  "release_finishes": "Termine : {tasks}",
+  "guard_remarks_folded": "{count} remarques, sans blocage"
 }

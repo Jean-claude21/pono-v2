@@ -252,7 +252,8 @@ describe('guarded releases (phase 5)', () => {
       await call(t, s.cookie, `/v1/projects/${s.id}/releases/evaluate`, { method: 'POST' })
     ).json();
     const deps = { pool: t.pool } as never;
-    // A chat may decide a release only once the person opens it (087): off by default.
+    // A chat may decide a release only while the person leaves it open (087); 138: open by default.
+    await call(t, s.cookie, '/v1/agents/chat-release', { method: 'PUT', body: { on: false } });
     await expect(approveRelease(deps, s.actor, releases[0].id)).rejects.toMatchObject({
       code: 'release.chat_closed',
     });
@@ -332,6 +333,9 @@ describe('releasing from a chat (087)', () => {
   it('is refused while off, then ships exactly the evaluated version once the person opens it', async () => {
     const s = await setup([additive]);
     await call(t, s.cookie, `/v1/projects/${s.id}/releases/evaluate`, { method: 'POST' });
+    // 138: open by default; the person closed it.
+    expect((await (await call(t, s.cookie, '/v1/agents')).json()).chatRelease).toBe(true);
+    await call(t, s.cookie, '/v1/agents/chat-release', { method: 'PUT', body: { on: false } });
     expect((await (await call(t, s.cookie, '/v1/agents')).json()).chatRelease).toBe(false);
     await expect(
       decideReleaseByNumber(t.deps as never, s.actor, s.id, 7, 'approve'),

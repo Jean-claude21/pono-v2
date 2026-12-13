@@ -135,13 +135,29 @@ describe('incidents and deployments (082)', () => {
     const issue = (t.world.issues.get(p.repo) ?? []).at(-1)!;
     expect(issue.title).toBe('Workflow « CI » failed on main');
     expect(issue.body).toContain(`https://code.test/${p.repo}/actions/runs/7`);
-    expect(issue.body).toContain('The workflow passes again on the default branch');
+    expect(issue.body).toContain('The workflow passes again on the branch where it failed');
     const next = await nextTask(t.deps as never, systemActor(p.org), { only: [p.id] });
     expect(next.task?.title).toBe(issue.title);
 
     // Green again: the signal closes.
     await event('workflow_run', run(p, 'success'));
     expect(await open(p)).toEqual([]);
+  });
+
+  it('138: a failed workflow on dev is a task by default, without any setting', async () => {
+    const p = await workshop();
+    expect(await (await event('workflow_run', run(p, 'failure', 'dev'))).json()).toEqual({
+      signals: 1,
+    });
+    expect(await loopCycle(t.deps as never, p.org)).toBe(1);
+    const issue = (t.world.issues.get(p.repo) ?? []).at(-1)!;
+    expect(issue.title).toBe('Workflow « CI » failed on dev');
+    // Green on dev closes it; another branch still says nothing.
+    await event('workflow_run', run(p, 'success', 'dev'));
+    expect(await open(p)).toEqual([]);
+    expect(await (await event('workflow_run', run(p, 'failure', 'feature-y'))).json()).toEqual({
+      signals: 0,
+    });
   });
 
   it('a failed production deployment is the deploy loop’s signal; a success closes it', async () => {

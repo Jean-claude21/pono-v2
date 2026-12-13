@@ -22,6 +22,8 @@ interface Release {
   createdAt: string;
   live: 'checking' | 'live' | 'not_live' | null;
   summary: string | null;
+  /** 138: the plan tasks it finishes, closed once it reaches production. */
+  tasks?: number[];
 }
 
 interface ReleasesView {
@@ -189,6 +191,11 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
                   <span className="figures">{r.headSha.slice(0, 7)}</span>
                   {` · ${ago(r.createdAt)}`}
                 </p>
+                {r.tasks && r.tasks.length > 0 && (
+                  <p className="small mute">
+                    {m.release_finishes({ tasks: r.tasks.map((n) => `#${n}`).join(', ') })}
+                  </p>
+                )}
               </div>
               {r.status === 'waiting' && (
                 <div className="release-actions">
@@ -219,15 +226,17 @@ export function Releases({ projectId }: Readonly<{ projectId: string }>) {
                     {g.passed ? m.guard_passed() : m.guard_failed()}
                   </span>
                   <span className="guard-detail">
-                    <ul>
-                      {g.findings.map((f, i) => (
-                        <li key={i}>
-                          {label('finding', f.code)}
-                          {f.file ? ` · ${f.file}${f.line ? `:${f.line}` : ''}` : ''}
-                          {f.what ? ` · ${f.what}` : ''}
-                        </li>
-                      ))}
-                    </ul>
+                    {/* 138: what passed with remarks folds into one line; a refusal shows them all. */}
+                    {g.passed && g.findings.length > 1 ? (
+                      <details>
+                        <summary>
+                          {m.guard_remarks_folded({ count: String(g.findings.length) })}
+                        </summary>
+                        <Findings findings={g.findings} />
+                      </details>
+                    ) : (
+                      <Findings findings={g.findings} />
+                    )}
                   </span>
                 </li>
               ))}
@@ -299,5 +308,19 @@ function ReleaseStep({
         {current ? m.releases_step_now({ branch: current, production }) : m.releases_step_direct()}
       </p>
     </form>
+  );
+}
+
+function Findings({ findings }: Readonly<{ findings: GuardResult['findings'] }>) {
+  return (
+    <ul>
+      {findings.map((f, i) => (
+        <li key={i}>
+          {label('finding', f.code)}
+          {f.file ? ` · ${f.file}${f.line ? `:${f.line}` : ''}` : ''}
+          {f.what ? ` · ${f.what}` : ''}
+        </li>
+      ))}
+    </ul>
   );
 }

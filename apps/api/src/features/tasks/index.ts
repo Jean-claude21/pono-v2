@@ -376,6 +376,53 @@ export async function startTasks(
   return out;
 }
 
+/**
+ * 138: a release that reached production finishes the plan tasks it names: each is accepted, its
+ * issue closed with a word saying which release carried it. A task already accepted keeps its state
+ * and only has its issue closed; the code host being away leaves the state right.
+ */
+export async function shipTasks(
+  deps: ProjectsDeps,
+  actor: Actor,
+  projectId: string,
+  numbers: number[],
+  release: number,
+): Promise<number[]> {
+  const shipped: number[] = [];
+  for (const number of [...new Set(numbers)]) {
+    const moved = await withOrganization(deps.pool, actor.organizationId, async (client) => {
+      const now = await client.query<{ state: TaskState }>(
+        'SELECT state FROM task_runs WHERE project_id = $1 AND number = $2',
+        [projectId, number],
+      );
+      if (now.rows[0]?.state === 'accepted') return false;
+      // A number the project's runs never saw is still a task of the plan: it starts at ready.
+      await transition(client, actor, projectId, number, 'ship', {
+        note: `Mise en ligne n° ${release}`,
+      });
+      await record(client, {
+        organizationId: actor.organizationId,
+        projectId,
+        action: 'task.shipped',
+        actorPerson: actor.personId,
+        channel: actor.channel,
+        detail: { number, release },
+      });
+      return true;
+    });
+    if (moved) shipped.push(number);
+    const source = await issueSource(deps, actor, projectId).catch(() => null);
+    await source
+      ?.comment(
+        number,
+        `Pono · livrée en production avec la mise en ligne n° ${release}. Shipped to production with release #${release}.`,
+      )
+      .catch(() => undefined);
+    await source?.close?.(number).catch(() => undefined);
+  }
+  return shipped;
+}
+
 /** A project's open tasks, in the order the routine takes them. */
 export async function listTasks(
   deps: ProjectsDeps,
@@ -424,7 +471,7 @@ export async function addTask(
     /** What « done » means, as checkboxes the agent ticks (068). */
     criteria?: string[] | undefined;
   },
-): Promise<TaskView> {
+): Promise<TaskView & { existing?: boolean }> {
   const source = input.signalId
     ? 'signal'
     : input.source.trim().toLowerCase().slice(0, 60) || 'person';
@@ -456,6 +503,12 @@ export async function addTask(
     return projectRow(client, projectId);
   });
   const tasks = await issueSource(deps, actor, p.id);
+  // 138: the same task is never opened twice. An open task with the same title (case, spaces and
+  // punctuation aside) is the one asked for: it is answered as it is, marked existing.
+  const same = sameTitle(input.title);
+  const open = !input.signalId ? await tasks.list(LABEL).catch(() => [] as Issue[]) : [];
+  const twin = open.find((i) => sameTitle(i.title) === same);
+  if (twin) return { ...view(p, twin, undefined), source, existing: true };
   const origin =
     source === 'person'
       ? ''
@@ -490,6 +543,16 @@ export async function addTask(
     });
   });
   return { ...view(p, issue, undefined), source };
+}
+
+/** 138: a title as compared for twins: lower case, letters and digits only, accents kept apart. */
+export function sameTitle(title: string): string {
+  return title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 }
 
 /**
@@ -919,7 +982,11 @@ export async function whenTaskReady(
     note: 'Acceptée par ta règle : les contrôles sont verts. Accepted by your rule: the checks are green.',
   });
   const proposed = await proposeFromDev(deps, system, projectId).catch(() => null);
-  if (proposed) await evaluateReleases(deps, system, projectId).catch(() => undefined);
+  // 138: the release carries the task it was proposed for, and closes it once in production.
+  if (proposed)
+    await evaluateReleases(deps, system, projectId, {
+      tasks: { number: proposed.number, list: [number] },
+    }).catch(() => undefined);
   await tellTaskReady(deps, organizationId, projectId, number, true);
 }
 

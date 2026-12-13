@@ -53,9 +53,14 @@ export async function onCodeEvent(pool: Pool, event: string, payload: unknown): 
       if (event === 'workflow_run') {
         const run = (payload as WorkflowRun).workflow_run;
         if ((payload as WorkflowRun).action !== 'completed' || !run) return;
-        if (run.head_branch !== p.default_branch) return;
+        // 138: dev too, where the agent's work lands: a broken CI there is a task, not only a refused release.
+        const branch = run.head_branch ?? '';
+        if (branch !== p.default_branch && branch !== 'dev') return;
         const name = (run.name ?? 'workflow').slice(0, 80);
-        const fingerprint = `ci_failed:${p.project_id}:${name}`;
+        const fingerprint =
+          branch === p.default_branch
+            ? `ci_failed:${p.project_id}:${name}`
+            : `ci_failed:${p.project_id}:${name}:${branch}`;
         if (FAILED_RUN.includes(run.conclusion ?? '')) {
           await raiseSignal(client, {
             organizationId: p.organization_id,
@@ -63,7 +68,7 @@ export async function onCodeEvent(pool: Pool, event: string, payload: unknown): 
             source: 'code_host',
             kind: 'ci_failed',
             fingerprint,
-            title: `${p.name}: workflow « ${name} » failed on ${p.default_branch}`,
+            title: `${p.name}: workflow « ${name} » failed on ${branch}`,
             level: 'bad',
             detail: {
               link: run.html_url ?? null,
