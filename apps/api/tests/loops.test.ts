@@ -90,7 +90,11 @@ describe('loop engine (081)', () => {
       'site_slow',
       'accessibility_low',
     ]);
-    expect(loops.slice(0, 7).every((l) => l.level === 'observe')).toBe(true);
+    // 138: a broken CI is a task in the next window by default; the others observe.
+    expect(loops.find((l) => l.id === 'ci_failed')!.level).toBe('act_window');
+    expect(loops.slice(0, 7).every((l) => l.id === 'ci_failed' || l.level === 'observe')).toBe(
+      true,
+    );
     // 120: the weekly business loops propose, as the weekly pass did before them.
     expect(loops.slice(7, 11).every((l) => l.level === 'propose')).toBe(true);
     // 124: the quality loops observe until the person raises them.

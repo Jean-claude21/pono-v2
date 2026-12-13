@@ -2573,3 +2573,22 @@ main contre la décision de généricité ; garde tout ce qu'elles montrent.
   a une adresse publique.
 - **Les fournisseurs réels ont leurs limites** : une réponse « occupé » se réessaie ; un refus de
   l'hébergeur est dit à l'assistant, jamais perdu dans un journal.
+
+## D-143 — Ce que l'audit du 13 décembre a corrigé dans le système (138)
+
+**Tranché le 2026-12-13**, par l'auteur, après l'audit de toutes les pages et des données réelles.
+
+- **Une mise en ligne termine les tâches qu'elle nomme** : `propose_release` reçoit les numéros des
+  tâches du plan ; quand la version arrive en production, elles sont acceptées et leur ticket fermé.
+  La validation de la mise en ligne vaut acceptation de ce travail.
+- **Une tâche n'est jamais ouverte deux fois** : une tâche ouverte au même titre (casse, accents et
+  ponctuation à part) est celle qu'on demande ; Pono la rend telle quelle.
+- **Le plan validé entre sans aperçu** : une proposition qui ne touche que `.pono/` ne change rien au
+  site ; elle n'attend pas d'aperçu et passe dès que ses contrôles sont verts, quel que soit le mode.
+- **Une CI cassée sur `dev` est une tâche** : la boucle « CI cassée » lit `dev` comme la branche
+  principale, agit par défaut dans un créneau, et un refus pour CI rouge lève son signal même sans
+  crochet.
+- **La parole de la personne dans son chat met en ligne**, par défaut. Elle peut le couper dans
+  Permissions. Remplace le « coupé par défaut » de D-093.
+- **L'assistant parle avec les mots de la personne** : ni fournisseur, ni branche, ni numéro de PR ; la
+  proposition sur le dépôt porte le résumé de la personne comme titre.

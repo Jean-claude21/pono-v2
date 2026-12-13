@@ -222,6 +222,7 @@ const tables: Record<string, Record<string, () => string>> = {
     'server.restored': m.action_server_restored,
     'server.restore_failed': m.action_server_restore_failed,
     'project.site_created': m.action_project_site_created,
+    'task.shipped': m.action_task_shipped,
     'variable.set': m.action_variable_set,
     'variable.removed': m.action_variable_removed,
     'variable.requested': m.action_variable_requested,
