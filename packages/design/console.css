@@ -2729,12 +2729,19 @@ select.rule-number { width: auto; text-align: left; }
   .road-strip { grid-template-columns: 1fr !important; }
   .road-strip > li + li { border-left: 0; border-top: 1px solid var(--hairline); }
   .road-phase, .road-phase-body { grid-template-columns: 1fr; gap: 16px; }
+  /* 140: a task's state wraps under its title on a phone, and never widens the page. */
+  .road-phase > *, .road-phase-body > * { min-width: 0; }
+  .road-list li { flex-wrap: wrap; row-gap: 2px; }
+  .road-list li > :last-child:not(.road-t) { flex-basis: 100%; padding-left: 48px; }
   .road-board { grid-template-columns: 1fr; }
   .road-lane { min-height: 0; }
   .road-status { flex-wrap: wrap; }
   .road-status .btn { margin-left: 0; }
   .road-bar > .small { margin-left: 0; }
   .road-bar .segmented { overflow-x: auto; max-width: 100%; }
+  /* 140: the seven views scroll inside the bar instead of widening the page. */
+  .road { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .road-bar [data-slot='segmented-control'] { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .road-cal > div { min-height: 64px; padding: 4px; }
   .road-ev { font-size: 10.5px; padding: 1px 3px; }
   .road-ms-list > li + li { border-left: 0; border-top: 1px solid var(--hairline); }
