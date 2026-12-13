@@ -353,6 +353,9 @@ async function breaker(deps: JobsDeps, organizationId: string, projectId: string
  * The hourly cycle's part (072): jobs past their deadline end as failed attempts, then, inside an
  * open window, one task is started on each eligible project.
  */
+/** How far past the hour a job's end may fall and still be closed by this hour's cycle (140). */
+export const EXPIRY_SLACK_MS = 10 * 60_000;
+
 export async function launchCycle(
   deps: JobsDeps,
   organizationId: string,
@@ -367,7 +370,9 @@ export async function launchCycle(
         await client.query<{ id: string; project_id: string; number: number }>(
           `UPDATE jobs SET status = 'expired', finished_at = $1, token_hash = NULL
          WHERE status = 'running' AND expires_at <= $1 RETURNING id, project_id, number`,
-          [now],
+          // 140 (T1): the cycle is hourly; a job ending within the next minutes would otherwise
+          // keep its sandbox, and its minutes, a whole hour more.
+          [new Date(now.getTime() + EXPIRY_SLACK_MS)],
         )
       ).rows,
   );

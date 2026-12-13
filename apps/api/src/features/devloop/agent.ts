@@ -31,8 +31,15 @@ export const envFor = (agent: CodingAgent, env: Record<string, string>): Record<
   return name && env[name] ? { [name]: env[name] } : {};
 };
 
-/** 112: the agents Pono installs on a sandbox the first time they work there. */
+/**
+ * 112: the agents Pono installs on a sandbox the first time they work there. 140 (T1): Claude Code
+ * and Codex too: a sandbox made without an agent had neither, and every launch stopped at once.
+ */
 const INSTALL: Partial<Record<CodingAgent, string>> = {
+  'claude-code':
+    'command -v claude >/dev/null 2>&1 || npm install -g --prefix "$HOME/.local" @anthropic-ai/claude-code >/dev/null 2>&1',
+  codex:
+    'command -v codex >/dev/null 2>&1 || npm install -g --prefix "$HOME/.local" @openai/codex >/dev/null 2>&1',
   'gemini-cli':
     'command -v gemini >/dev/null 2>&1 || npm install -g --prefix "$HOME/.local" @google/gemini-cli >/dev/null 2>&1',
   'copilot-cli':
@@ -43,9 +50,9 @@ const INSTALL: Partial<Record<CodingAgent, string>> = {
 function runLine(agent: CodingAgent, prompt: string, extra = ''): string {
   const install = INSTALL[agent] ? `${INSTALL[agent]}; ` : '';
   if (agent === 'claude-code')
-    return `${CLEAN} claude -p "$(cat ${prompt})" --dangerously-skip-permissions${extra}`;
+    return `${install}${CLEAN} claude -p "$(cat ${prompt})" --dangerously-skip-permissions${extra}`;
   if (agent === 'codex')
-    return `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat ${prompt})"`;
+    return `${install}${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat ${prompt})"`;
   if (agent === 'gemini-cli') return `${install}${CLEAN} gemini --yolo -p "$(cat ${prompt})"`;
   return `${install}${CLEAN} copilot --yolo --no-color -p "$(cat ${prompt})"`;
 }

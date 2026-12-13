@@ -32,7 +32,15 @@ export interface NightReport {
   tried: NightTask[];
   handedBack: NightTask[];
   waiting: { projectId: string; project: string; number: number; title: string }[];
-  signals: { projectId: string | null; title: string; level: string; occurrences: number }[];
+  signals: {
+    projectId: string | null;
+    title: string;
+    level: string;
+    occurrences: number;
+    /** 140 (T2): the project's name and the signal's words in both languages, when it has them. */
+    project?: string | null;
+    said?: { fr: string; en: string } | null;
+  }[];
 }
 
 export interface SummarySettings {
@@ -135,17 +143,28 @@ export async function nightReport(client: Client, since: Date): Promise<NightRep
       title: string;
       level: string;
       occurrences: number;
+      detail: Record<string, unknown> | null;
+      name: string | null;
     }>(
-      `SELECT project_id, title, level, occurrences FROM signals
-       WHERE resolved_at IS NULL AND first_seen >= $1 ORDER BY level = 'bad' DESC, last_seen DESC LIMIT 10`,
+      `SELECT s.project_id, s.title, s.level, s.occurrences, s.detail, p.name FROM signals s
+       LEFT JOIN projects p ON p.id = s.project_id
+       WHERE s.resolved_at IS NULL AND s.first_seen >= $1 ORDER BY s.level = 'bad' DESC, s.last_seen DESC LIMIT 10`,
       [since],
     )
-  ).rows.map((s) => ({
-    projectId: s.project_id,
-    title: s.title,
-    level: s.level,
-    occurrences: s.occurrences,
-  }));
+  ).rows.map((s) => {
+    const said = s.detail?.said as { fr?: unknown; en?: unknown } | undefined;
+    return {
+      projectId: s.project_id,
+      title: s.title,
+      level: s.level,
+      occurrences: s.occurrences,
+      project: s.name,
+      said:
+        said && typeof said.fr === 'string' && typeof said.en === 'string'
+          ? { fr: said.fr, en: said.en }
+          : null,
+    };
+  });
   return {
     since: since.toISOString(),
     done: runs.filter((t) => t.outcome === 'done'),
@@ -204,7 +223,11 @@ export function summaryText(
     block(fr ? 'Essayé, ton IA réessaiera' : 'Tried, your AI will try again', r.tried.map(task));
     block(
       fr ? 'Revenu de tes services' : 'Back from your services',
-      r.signals.map((s) => (s.occurrences > 1 ? `${s.title} (×${s.occurrences})` : s.title)),
+      r.signals.map((s) => {
+        // 140 (T2): the signal's own words in this part's language, with its project.
+        const words = s.said ? `${s.project ? `${s.project} : ` : ''}${s.said[lang]}` : s.title;
+        return s.occurrences > 1 ? `${words} (×${s.occurrences})` : words;
+      }),
     );
     if (alerts)
       lines.push(
