@@ -468,6 +468,22 @@ export async function shipTasks(
 }
 
 /** A project's open tasks, in the order the routine takes them. */
+/**
+ * 141 (P1): what to tell the assistant when a release names no plan task while some are open: they
+ * would stay open forever, and Pono's agent would redo work already live. Null when none is open.
+ */
+export function openTasksHint(
+  tasks: Pick<TaskView, 'number' | 'title' | 'state'>[],
+): string | null {
+  const open = tasks.filter((t) => t.state !== 'accepted').slice(0, 15);
+  if (!open.length) return null;
+  return `This release names no plan task, and these are open: ${open
+    .map((t) => `#${t.number} ${t.title}`)
+    .join(
+      ' · ',
+    )}. Before the person says yes, call propose_release again with tasks: the numbers this release finishes, so they close once it is live and nobody works on them again.`;
+}
+
 export async function listTasks(
   deps: ProjectsDeps,
   actor: Actor,

@@ -143,6 +143,8 @@ import {
   reportAttempt,
   startTasks,
   taskDetail,
+  listTasks,
+  openTasksHint,
 } from '../tasks/index.js';
 import { liveJob, stopJob } from '../jobs/index.js';
 import { minutesView } from '../minutes/index.js';
@@ -1647,7 +1649,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'decide_task',
     {
       description:
-        "The person's decision on a task, only when they say it: accept (the work is good), return (send it back to the agent, with note saying what to change: required), later (put it off), resume (bring it back from later), stop (end the agent Pono launched on it now; the task comes back to the person, its changes stay on the sandbox, not pushed). Relay the person's words in note. Refused when the task is not in a state that allows it (a task still running cannot be accepted).",
+        "The person's decision on a task, only when they say it: accept (the work is good; 141: from any open state, the person's word is enough, even for work already live or an attempt counted as failed), return (send it back to the agent, with note saying what to change: required), later (put it off), resume (bring it back from later), stop (end the agent Pono launched on it now; the task comes back to the person, its changes stay on the sandbox, not pushed). Relay the person's words in note. Refused when the task is not in a state that allows it (a task still running cannot be accepted).",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
@@ -2357,9 +2359,16 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         });
         const current = proposal ? releases.find((r) => r.number === proposal.number) : null;
         const failed = current?.guards.filter((g) => !g.passed).map((g) => g.guard) ?? [];
+        // 140 (P1): a release that names no task while plan tasks are open leaves them open forever,
+        // and Pono's agent would redo work already live. Say which ones are open.
+        const open =
+          proposal && current?.status === 'waiting' && !tasks?.length
+            ? openTasksHint(await listTasks(deps, actor, projectId).catch(() => []))
+            : null;
         return {
           proposal,
           releases,
+          ...(open ? { openTasks: open } : {}),
           ...(unsent
             ? {
                 variables:

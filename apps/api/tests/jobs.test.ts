@@ -197,6 +197,20 @@ describe('the launch by Pono (072)', () => {
     expect(journal.lines.map((l: { action: string }) => l.action)).toContain('launch.started');
   });
 
+  it('141 (P2): an agent that found nothing to change sends the task to verification, not to failure', async () => {
+    const p = await project({ files: false });
+    t.now.value = new Date();
+    await call(t, p.cookie, '/v1/windows', { method: 'POST', body: { preset: 'now' } });
+    expect((await launchCycle(deps(), p.org)).started).toBe(1);
+    const { id, token } = lastLaunch();
+    const ended = await hook(id, token, {
+      exit: 0,
+      report64: b64({ outcome: 'done', note: 'La page des tarifs était déjà en ligne.' }),
+    });
+    expect(await ended.json()).toEqual({ state: 'verifying' });
+    expect(await taskState(p.org, p.id)).toMatchObject({ state: 'verifying' });
+  });
+
   it('puts the project skills on the sandbox before the agent, and names them in its prompt (106)', async () => {
     const p = await project();
     t.now.value = new Date();

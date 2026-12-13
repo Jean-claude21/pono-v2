@@ -522,7 +522,11 @@ export async function jobEnded(
       }),
     );
     if (pushed.pushed && 'commit' in pushed) commit = pushed.commit;
-    else {
+    else if (pushed.files === 0 && report.outcome === 'done') {
+      // 140 (P2): the agent found it already done (it is live): nothing to push is not a failure.
+      // Pono still verifies, and the person decides, with the agent's own words.
+      note = `Rien à changer : c'était déjà fait. ${report.note?.trim() ?? ''}`.trim();
+    } else {
       outcome = 'failed';
       note =
         pushed.files === 0
