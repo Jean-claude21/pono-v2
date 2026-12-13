@@ -86,6 +86,9 @@ export async function summarySettings(client: Client): Promise<SummarySettings> 
 }
 
 /** What happened since `since`, for the organization of this client connection. */
+/** The states a task the agent called done can be in while that still holds. */
+const DONE_STATES = new Set(['verifying', 'to_decide', 'accepted']);
+
 export async function nightReport(client: Client, since: Date): Promise<NightReport> {
   const runs = (
     await client.query<{
@@ -97,8 +100,9 @@ export async function nightReport(client: Client, since: Date): Promise<NightRep
       last_note: string | null;
       handed_back: boolean;
       last_attempt_at: Date;
+      state: string;
     }>(
-      `SELECT r.project_id, p.name, r.number, r.title, r.last_outcome, r.last_note, r.handed_back, r.last_attempt_at
+      `SELECT r.project_id, p.name, r.number, r.title, r.last_outcome, r.last_note, r.handed_back, r.last_attempt_at, r.state
        FROM task_runs r JOIN projects p ON p.id = r.project_id
        WHERE r.last_attempt_at >= $1 ORDER BY r.last_attempt_at`,
       [since],
@@ -108,7 +112,8 @@ export async function nightReport(client: Client, since: Date): Promise<NightRep
     project: r.name,
     number: r.number,
     title: r.title,
-    outcome: r.last_outcome,
+    // 139 (T4): « done » only while the task's state agrees; checks that sent it back make it a try.
+    outcome: r.last_outcome === 'done' && !DONE_STATES.has(r.state) ? 'failed' : r.last_outcome,
     note: r.last_note,
     handedBack: r.handed_back,
     at: r.last_attempt_at.toISOString(),
