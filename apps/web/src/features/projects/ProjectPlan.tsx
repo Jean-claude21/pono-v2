@@ -579,12 +579,12 @@ export function ProjectPlan({
   const leaving = (id: string) => plan.links.find((l) => l.from === id && l.text);
 
   return (
-    <section className="plan" aria-label={m.nav_plan()}>
+    <section className="plan" aria-label={m.nav_overview()}>
       <div className="plan-status">
         <div className="plan-live">{status}</div>
         <div className="seg" role="group" aria-label={m.plan_view()}>
           <button type="button" aria-pressed={view === 'plan'} onClick={() => setView('plan')}>
-            {m.nav_plan()}
+            {m.nav_overview()}
           </button>
           <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
             {m.plan_view_list()}

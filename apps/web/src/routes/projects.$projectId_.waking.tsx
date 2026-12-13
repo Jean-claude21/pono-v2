@@ -20,6 +20,13 @@ export const Route = createFileRoute('/projects/$projectId_/waking')({
 
 type Step = 'waking' | 'starting' | 'ready';
 
+const TRANSIENT = new Set([
+  'provider.conflict',
+  'provider.unavailable',
+  'provider.unreachable',
+  'provider.rate_limited',
+]);
+
 /**
  * 136: the preview of a sandbox that slept. The person opened a link to see their app; Pono wakes
  * the sandbox, starts the app, then opens the preview by itself. Never a raw error for a nap.
@@ -29,12 +36,18 @@ function Waking({ id }: Readonly<{ id: string }>) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let stop = false;
+    // 139 (T6): a service busy changing state or slow to answer is waited for, a few times.
+    let patience = 15;
     const tick = async () => {
       const r = await api<{ ready: boolean; step: Step }>(`/v1/projects/${id}/preview/wake`, {
         method: 'POST',
       });
       if (stop) return;
       if (!r.ok) {
+        if (TRANSIENT.has(r.error.code) && patience-- > 0) {
+          setTimeout(() => void tick(), 4000);
+          return;
+        }
         setError(label('error', r.error.code));
         return;
       }

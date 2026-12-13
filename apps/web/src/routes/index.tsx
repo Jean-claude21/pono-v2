@@ -14,6 +14,7 @@ import { ago, hour, label } from '@/lib/labels';
 import { say, toolOf, toneOf, type TodoItem } from '@/lib/todo';
 import * as m from '@/paraglide/messages.js';
 import { ProjectMark, StateDot, StateText, type Tone } from '@/ui/kit';
+import { groupLines } from '@/features/journal/group';
 import { projectHue } from '@/ui/hue';
 
 export const Route = createFileRoute('/')({
@@ -48,6 +49,7 @@ interface DeskView {
     project: string | null;
     action: string;
     channel: string;
+    origin: string | null;
     createdAt: string;
   }[];
   away: { done: AwayTask[]; tried: AwayTask[]; handedBack: AwayTask[] };
@@ -369,17 +371,21 @@ function Desk() {
             </a>
           </header>
           <ul className="activity">
-            {d.activity.map((j) => (
-              <li key={j.id}>
-                <span className="figures">
-                  {sameDay(j.createdAt) ? hour(j.createdAt) : ago(j.createdAt)}
-                </span>
-                <span>
-                  {label('action', j.action)}
-                  {j.project && <span className="mute"> · {j.project}</span>}
-                </span>
-              </li>
-            ))}
+            {/* 139: the same gesture in a row shows once, with how many times. */}
+            {groupLines(d.activity)
+              .slice(0, 8)
+              .map((j) => (
+                <li key={j.id}>
+                  <span className="figures">
+                    {sameDay(j.createdAt) ? hour(j.createdAt) : ago(j.createdAt)}
+                  </span>
+                  <span>
+                    {label('action', j.action)}
+                    {j.times > 1 && <span className="figures"> × {j.times}</span>}
+                    {j.project && <span className="mute"> · {j.project}</span>}
+                  </span>
+                </li>
+              ))}
           </ul>
         </section>
       )}

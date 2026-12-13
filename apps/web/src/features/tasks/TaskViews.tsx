@@ -79,7 +79,11 @@ function Table({ projectId, tasks }: Readonly<{ projectId: string; tasks: TaskVi
 }
 
 /** A project's tasks (067): the list with its add form, the board by state, or the table. */
-export function TaskViews({ projectId }: Readonly<{ projectId: string }>) {
+/** 139: inside the roadmap, whose own board already shows the plan's tasks, without a second board. */
+export function TaskViews({
+  projectId,
+  board = true,
+}: Readonly<{ projectId: string; board?: boolean }>) {
   const [view, setView] = useState<View>('list');
   const data = useApi<{ tasks: TaskView[] }>(`/v1/projects/${projectId}/tasks`);
   return (
@@ -91,7 +95,7 @@ export function TaskViews({ projectId }: Readonly<{ projectId: string }>) {
           onChange={setView}
           items={[
             { value: 'list', label: m.ds_view_list() },
-            { value: 'board', label: m.ds_view_board() },
+            ...(board ? [{ value: 'board' as const, label: m.ds_view_board() }] : []),
             { value: 'table', label: m.task_view_table() },
           ]}
         />

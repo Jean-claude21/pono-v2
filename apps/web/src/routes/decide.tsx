@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { Shell } from '@/features/shell/Shell';
-import { PageHead, Loading } from '@/features/shell/ui';
+import { Icon, PageHead, Loading } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { ReleaseCompare } from '@/features/home/ReleaseCompare';
 import { QuotaBar, QuotaChoices, quotaFacts } from '@/features/home/Quota';
@@ -171,13 +171,21 @@ function Thumb({ item }: Readonly<{ item: TodoItem }>) {
  * À décider (066): the list on the left, the detail on the right. A blue dot marks what this person
  * has not opened yet; J and K move, Enter does the gesture.
  */
+const WEEK = 7 * 24 * 3_600_000;
+/** Opened more than a week ago and still waiting (139, N12). */
+const isOlder = (seenAt: string | null | undefined) =>
+  !!seenAt && Date.now() - new Date(seenAt).getTime() > WEEK;
+
 function Decide() {
   const data = useApi<{ decisions: TodoItem[] }>('/v1/decisions');
   const [current, setCurrent] = useState<string | null>(() =>
     typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('d'),
   );
   const [seen, setSeen] = useState<Set<string>>(new Set());
-  const list = data.result?.ok ? data.result.data.decisions : [];
+  // 139: what was opened more than a week ago and still waits goes under « Plus ancien ».
+  const all = data.result?.ok ? data.result.data.decisions : [];
+  const older = all.filter((d) => isOlder(d.seenAt));
+  const list = [...all.filter((d) => !isOlder(d.seenAt)), ...older];
   const selected = list.find((d) => d.id === current) ?? list[0];
 
   useEffect(() => {
@@ -205,6 +213,28 @@ function Decide() {
     return () => window.removeEventListener('keydown', onKey);
   }, [list, selected]);
 
+  const row = (d: TodoItem) => {
+    const unseen = !d.seen && !seen.has(d.id);
+    return (
+      <li key={d.id}>
+        <button
+          type="button"
+          aria-current={d.id === selected?.id ? 'true' : undefined}
+          onClick={() => setCurrent(d.id)}
+        >
+          <span className="decide-dot">
+            {unseen && <span className="ui-unseen" title={m.decide_unseen()} />}
+          </span>
+          <Thumb item={d} />
+          <span className="decide-line">
+            <span className="decide-what">{say(d.decision.title)}</span>
+            <span className="decide-kind">{say(d.decision.kind)}</span>
+          </span>
+        </button>
+      </li>
+    );
+  };
+
   return (
     <>
       <PageHead title={m.nav_decide()} intro={m.decide_intro()} />
@@ -219,29 +249,25 @@ function Decide() {
       )}
       {list.length > 0 && selected && (
         <div className="decide">
-          <ol className="decide-list" aria-label={m.nav_decide()}>
-            {list.map((d) => {
-              const unseen = !d.seen && !seen.has(d.id);
-              return (
-                <li key={d.id}>
-                  <button
-                    type="button"
-                    aria-current={d.id === selected.id ? 'true' : undefined}
-                    onClick={() => setCurrent(d.id)}
-                  >
-                    <span className="decide-dot">
-                      {unseen && <span className="ui-unseen" title={m.decide_unseen()} />}
-                    </span>
-                    <Thumb item={d} />
-                    <span className="decide-line">
-                      <span className="decide-what">{say(d.decision.title)}</span>
-                      <span className="decide-kind">{say(d.decision.kind)}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="decide-lists">
+            <ol className="decide-list" aria-label={m.nav_decide()}>
+              {list.slice(0, list.length - older.length).map(row)}
+            </ol>
+            {older.length > 0 && (
+              <details className="fold small-fold" open={older.some((d) => d.id === selected.id)}>
+                <summary>
+                  <Icon name="chevron" />
+                  <span>{m.decide_older({ count: String(older.length) })}</span>
+                </summary>
+                <ol
+                  className="decide-list"
+                  aria-label={m.decide_older({ count: String(older.length) })}
+                >
+                  {older.map(row)}
+                </ol>
+              </details>
+            )}
+          </div>
           <Detail
             item={selected}
             onChanged={() => {

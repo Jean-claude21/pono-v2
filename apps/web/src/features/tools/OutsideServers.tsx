@@ -1,6 +1,9 @@
 import { useContext, useEffect, useState, type FormEvent } from 'react';
 import { AskTool } from './AllTools';
+import { OFFICIAL_MCP } from './officialMcp';
+import { KNOWN_TOOLS, toolId } from '@/features/shell/ToolMark';
 import { useToast } from '@/features/shell/toast';
+import { Icon } from '@/features/shell/ui';
 import { api, useApi } from '@/lib/api';
 import { label, when } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -75,7 +78,10 @@ export function OutsideServers() {
     toast(m.outside_added({ name: r.data.server.name }));
     data.reload();
   };
-  const servers = data.result?.ok ? data.result.data.servers : [];
+  // 139: a known tool's server shows once, in the list above; here the person's own ones.
+  const servers = (data.result?.ok ? data.result.data.servers : []).filter(
+    (s) => !OFFICIAL_MCP[toolId(s.name)] && !KNOWN_TOOLS.includes(toolId(s.name)),
+  );
   return (
     <section className="block" aria-labelledby="outside-title">
       <div className="block-head">
@@ -93,43 +99,48 @@ export function OutsideServers() {
           ))}
         </div>
       )}
-      <form className="card outside-add" onSubmit={add}>
-        <h3>{m.outside_add_title()}</h3>
-        <div className="outside-fields">
-          <label>
-            <span>{m.outside_name()}</span>
-            <input
-              name="name"
-              required
-              pattern="[a-z0-9][a-z0-9\-]{0,39}"
-              placeholder={m.outside_name_example()}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
-          <label>
-            <span>{m.outside_url()}</span>
-            <input
-              name="url"
-              type="url"
-              required
-              placeholder={m.outside_url_example()}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
-          <label>
-            <span>{m.outside_key()}</span>
-            <input name="key" type="password" autoComplete="off" />
-          </label>
-        </div>
-        <p className="small soft">{m.outside_add_hint()}</p>
-        <div>
-          <Button variant="primary" type="submit" disabled={busy}>
-            {m.outside_add()}
-          </Button>
-        </div>
-      </form>
+      <details className="fold small-fold">
+        <summary>
+          <Icon name="chevron" />
+          <span>{m.outside_add_title()}</span>
+        </summary>
+        <form className="card outside-add" onSubmit={add}>
+          <div className="outside-fields">
+            <label>
+              <span>{m.outside_name()}</span>
+              <input
+                name="name"
+                required
+                pattern="[a-z0-9][a-z0-9\-]{0,39}"
+                placeholder={m.outside_name_example()}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+            <label>
+              <span>{m.outside_url()}</span>
+              <input
+                name="url"
+                type="url"
+                required
+                placeholder={m.outside_url_example()}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+            <label>
+              <span>{m.outside_key()}</span>
+              <input name="key" type="password" autoComplete="off" />
+            </label>
+          </div>
+          <p className="small soft">{m.outside_add_hint()}</p>
+          <div>
+            <Button variant="primary" type="submit" disabled={busy}>
+              {m.outside_add()}
+            </Button>
+          </div>
+        </form>
+      </details>
     </section>
   );
 }

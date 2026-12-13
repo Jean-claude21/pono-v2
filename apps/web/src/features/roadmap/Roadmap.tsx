@@ -5,6 +5,8 @@ import { api, useApi } from '@/lib/api';
 import { label } from '@/lib/labels';
 import { nameOf } from '@/lib/providers';
 import { STATE, type TaskView } from '@/features/tasks/Tasks';
+import { TaskViews } from '@/features/tasks/TaskViews';
+import { BuildCard } from '@/features/plans/PlanByUse';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Button, StateText } from '@/ui/kit';
@@ -48,7 +50,8 @@ interface Roadmap {
   file: { yaml: string; pending: number | null } | null;
 }
 
-type View = 'phases' | 'board' | 'calendar' | 'milestones' | 'text';
+/** 139: Tâches and « par usage » joined the roadmap: one place for the plan and its tasks. */
+export type View = 'phases' | 'uses' | 'tasks' | 'board' | 'calendar' | 'milestones' | 'text';
 type Tone = 'idle' | 'active' | 'warning' | 'healthy' | 'failing';
 
 const PHASE: Record<RoadmapPhase['state'], { tone: Tone; text: () => string }> = {
@@ -423,9 +426,12 @@ function PlanText({ road }: Readonly<{ road: Roadmap }>) {
   );
 }
 
-export function Roadmap({ projectId }: Readonly<{ projectId: string }>) {
+export function Roadmap({
+  projectId,
+  initial = 'phases',
+}: Readonly<{ projectId: string; initial?: View }>) {
   const data = useApi<Roadmap>(`/v1/projects/${projectId}/roadmap`);
-  const [view, setView] = useState<View>('phases');
+  const [view, setView] = useState<View>(initial);
   if (!data.result) return <p className="soft">{m.roadmap_loading()}</p>;
   if (!data.result.ok) return <p className="error">{label('error', data.result.error.code)}</p>;
   const road = data.result.data;
@@ -434,6 +440,7 @@ export function Roadmap({ projectId }: Readonly<{ projectId: string }>) {
       <section className="road">
         <h2>{m.roadmap_title()}</h2>
         <p className="soft">{m.roadmap_none()}</p>
+        <TaskViews projectId={projectId} />
       </section>
     );
   const current = road.phases.find((p) => p.id === road.current);
@@ -473,6 +480,8 @@ export function Roadmap({ projectId }: Readonly<{ projectId: string }>) {
           onChange={setView}
           options={[
             ['phases', m.planprop_phases()],
+            ['uses', m.roadmap_view_uses()],
+            ['tasks', m.tab_tasks()],
             ['board', m.roadmap_view_board()],
             ['calendar', m.roadmap_view_calendar()],
             ['milestones', m.roadmap_view_milestones()],
@@ -486,6 +495,8 @@ export function Roadmap({ projectId }: Readonly<{ projectId: string }>) {
         </span>
       </div>
       {view === 'phases' && <Phases road={road} />}
+      {view === 'uses' && <BuildCard projectId={projectId} inRoadmap />}
+      {view === 'tasks' && <TaskViews projectId={projectId} board={false} />}
       {view === 'board' && <Board road={road} />}
       {view === 'calendar' && <Calendar road={road} projectId={projectId} />}
       {view === 'milestones' && <Milestones road={road} />}

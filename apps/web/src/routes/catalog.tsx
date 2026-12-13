@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { SubNav } from '@/features/shell/SubNav';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { OwnSkills, type SkillCard } from '@/features/catalog/OwnSkills';
 import { SkillImport } from '@/features/catalog/SkillImport';
 import { LimitChooser, type LimitDetail } from '@/features/servers/LimitChooser';
@@ -14,7 +14,6 @@ import { getLocale } from '@/paraglide/runtime.js';
 export const Route = createFileRoute('/catalog')({
   component: () => (
     <Shell section="skills">
-      <SubNav group="new" current="catalog" />
       <Catalog />
     </Shell>
   ),
@@ -59,6 +58,15 @@ function Catalog() {
       return 'skills';
     return hash === 'skills' || hash === 'mine' ? hash : 'templates';
   });
+  // 139: the rail's « Skills » on this very page changes only the hash: the tab follows it.
+  useEffect(() => {
+    const onHash = () => {
+      const hash = window.location.hash.slice(1);
+      setTab(hash === 'skills' || hash === 'mine' ? hash : 'templates');
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   // 118: « ?skill=owner/repo/skill » (a chat card's link) opens the import panel on that skill.
   const [asked] = useState(() =>
     typeof window === 'undefined'
@@ -98,6 +106,8 @@ function Catalog() {
 
   return (
     <>
+      {/* 139: the ways to start a project show with the templates only; Skills is its own place. */}
+      {tab === 'templates' && <SubNav group="new" current="catalog" />}
       <PageHead title={m.catalog_title()} intro={m.catalog_intro()} />
       {chosen && <Launch template={chosen} locale={locale} onCancel={() => setChosen(null)} />}
 

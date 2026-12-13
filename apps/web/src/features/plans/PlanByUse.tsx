@@ -195,7 +195,10 @@ export function PlanByUse({
  * 136: above the task list, its detail is folded (the roadmap shows the same phases): one line of
  * progress, the detail on demand.
  */
-export function BuildCard({ projectId }: Readonly<{ projectId: string }>) {
+export function BuildCard({
+  projectId,
+  inRoadmap = false,
+}: Readonly<{ projectId: string; inRoadmap?: boolean }>) {
   const data = useApi<{ build: PlanProposal | null }>(`/v1/projects/${projectId}/build`);
   const build = data.result?.ok ? data.result.data.build : null;
   if (!build) return null;
@@ -225,10 +228,14 @@ export function BuildCard({ projectId }: Readonly<{ projectId: string }>) {
         <PlanByUse plan={build} />
       </details>
       <p className="small">
-        <a className="link" href={`/projects/${projectId}#roadmap`}>
-          {m.build_roadmap()}
-        </a>
-        {' · '}
+        {!inRoadmap && (
+          <>
+            <a className="link" href={`/projects/${projectId}#roadmap`}>
+              {m.build_roadmap()}
+            </a>
+            {' · '}
+          </>
+        )}
         <a className="link" href={`/plans/${build.id}`}>
           {m.build_open()}
         </a>

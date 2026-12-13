@@ -2592,3 +2592,24 @@ main contre la décision de généricité ; garde tout ce qu'elles montrent.
   Permissions. Remplace le « coupé par défaut » de D-093.
 - **L'assistant parle avec les mots de la personne** : ni fournisseur, ni branche, ni numéro de PR ; la
   proposition sur le dépôt porte le résumé de la personne comme titre.
+
+## D-144 — Une page par question, chaque chose une fois (139)
+
+**Tranché le 2026-12-13**, par l'auteur, après l'audit des pages (N1 à N12).
+
+- **« Plan » n'a plus qu'un sens** : le plan est `.pono/plan.yaml`, lu dans la Feuille de route. Le
+  canevas d'accueil d'un projet s'appelle « Vue d'ensemble ».
+- **Les tâches vivent dans la Feuille de route** : une vue « Tâches » à côté de Phases, Par usage,
+  Tableau, Calendrier, Jalons et Texte. L'ancien onglet `#tasks` y mène.
+- **Les boucles ont une seule page** : `/loops`. La page Règles y renvoie par une carte.
+- **Outils : chaque outil une fois**. D'abord les services par type, puis « Autres outils » sans eux,
+  puis les serveurs MCP de la personne ; l'ajout d'un serveur est replié.
+- **Le journal plie les gestes répétés** (« × 5 ») et dit pourquoi une mise en ligne est refusée. Le
+  Bureau fait de même.
+- **Les skills d'un projet sont repliés**, avec leur nombre.
+- **Travailler sans toi tient en un endroit** : la routine de nuit est sur la page Créneaux. Tes IA
+  y renvoie.
+- **À décider range sous « Plus ancien »** ce que la personne a ouvert il y a plus de 7 jours et qui
+  attend encore.
+- **Un réveil n'échoue pas sur « état changé »** : pendant qu'un sandbox change d'état, ce refus veut
+  dire « en route » ; la page de réveil attend (trouvé par le test réel T6).

@@ -298,6 +298,23 @@ describe('the dev loop through Pono', () => {
     expect((await asleep.json()).error.code).toBe('dev.server_asleep');
   });
 
+  it('139 (T6): keeps waking a sandbox that answers « state changed », never an error page', async () => {
+    const p = await withServer();
+    await call(t, p.cookie, `/v1/servers/${p.serverId}/sleep`, { method: 'POST' });
+    t.world.wakeConflicts = 2;
+    const wake = () => call(t, p.cookie, `/v1/projects/${p.id}/preview/wake`, { method: 'POST' });
+    for (let i = 0; i < 2; i++) {
+      const r = await wake();
+      expect(r.status).toBe(200);
+      expect(await r.json()).toMatchObject({ ready: false, step: 'waking' });
+    }
+    expect(await (await wake()).json()).toMatchObject({ ready: false, step: 'waking' });
+    expect(t.world.wakeConflicts).toBe(0);
+    expect(
+      (await (await call(t, p.cookie, `/v1/projects/${p.id}/dev`)).json()).error?.code,
+    ).not.toBe('dev.server_asleep');
+  });
+
   it('pulls a push to dev made elsewhere, on a signed event only', async () => {
     const p = await withServer();
     t.world.shell = (command) =>

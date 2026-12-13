@@ -35,6 +35,8 @@ export interface TodoItem {
   detail: Record<string, string | number | null>;
   href: string;
   decision: Decision;
+  /** 139: when this person first opened it, on « À décider ». */
+  seenAt?: string | null;
 }
 
 /** A gesture of a decision (127): a POST the console sends, or a page it opens. */
