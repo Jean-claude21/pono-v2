@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
-import { AppError } from '../../platform/errors.js';
+import { AppError, providerHint } from '../../platform/errors.js';
+import { ProviderError } from '../../platform/http.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import { readManifest } from '../manifest/domain.js';
@@ -373,17 +374,26 @@ export async function wakePreview(
   actor: Actor,
   projectId: string,
 ): Promise<{ ready: boolean; step: 'waking' | 'starting' | 'ready' }> {
+  // 139 (T6): the sandbox already changing state answers « conflict »: it is on its way, not a failure.
+  const moving = (error: unknown) =>
+    (error instanceof ProviderError && providerHint(error.status) === 'conflict') ||
+    (error instanceof AppError && error.code === 'provider.conflict');
   try {
     await target(deps, actor, projectId);
   } catch (error) {
+    if (moving(error)) return { ready: false, step: 'waking' };
     if (!(error instanceof AppError) || error.code !== 'dev.server_asleep') throw error;
-    await wakeServer(deps, actor, String(error.detail!.serverId));
+    await wakeServer(deps, actor, String(error.detail!.serverId)).catch((e: unknown) => {
+      if (!moving(e)) throw e;
+    });
     return { ready: false, step: 'waking' };
   }
   const status = await devStatus(deps, actor, projectId, 0).catch(() => null);
-  const moving = status && ['installing', 'starting', 'running'].includes(status.phase);
-  if (!moving) {
-    await startDev(deps, actor, projectId);
+  const started = status && ['installing', 'starting', 'running'].includes(status.phase);
+  if (!started) {
+    await startDev(deps, actor, projectId).catch((e: unknown) => {
+      if (!moving(e)) throw e;
+    });
     return { ready: false, step: 'starting' };
   }
   const ready = status.phase === 'running' && status.alive && status.http > 0;

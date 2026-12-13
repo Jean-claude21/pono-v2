@@ -2611,3 +2611,5 @@ main contre la décision de généricité ; garde tout ce qu'elles montrent.
   y renvoie.
 - **À décider range sous « Plus ancien »** ce que la personne a ouvert il y a plus de 7 jours et qui
   attend encore.
+- **Un réveil n'échoue pas sur « état changé »** : pendant qu'un sandbox change d'état, ce refus veut
+  dire « en route » ; la page de réveil attend (trouvé par le test réel T6).

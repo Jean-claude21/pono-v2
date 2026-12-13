@@ -143,6 +143,11 @@ export function fakeServerHost(w: World): ProjectServerHost {
       w.servers.get(id)!.status = 'sleeping';
     },
     async wake(id) {
+      // 139: a sandbox already changing state answers 409 this many times first.
+      if (w.wakeConflicts > 0) {
+        w.wakeConflicts--;
+        throw new ProviderError('sandbox', 409, 'state changed');
+      }
       w.servers.get(id)!.status = 'running';
     },
     async monthSpend() {
@@ -295,6 +300,7 @@ export interface World {
   branchHeads: Map<string, string>;
   /** What each server spent this month at the host, by external id (D-040). */
   spend: Map<string, number>;
+  wakeConflicts: number;
   /** Licence keys a store sold (D-041), and the keys activated, with the device. */
   licences: Map<string, Licence>;
   activations: string[];
@@ -387,6 +393,7 @@ export function world(): World {
     checks: new Map(),
     branchHeads: new Map(),
     spend: new Map(),
+    wakeConflicts: 0,
     licences: new Map(),
     activations: [],
     checkouts: [],

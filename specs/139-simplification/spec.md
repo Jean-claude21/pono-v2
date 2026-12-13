@@ -30,6 +30,12 @@ ou repliée, et l'ancien chemin y mène.
 | N11 « Travailler sans toi » à deux endroits            | La routine de nuit est sur Créneaux ; Tes IA y renvoie. Les textes donnent le bon chemin (Réglages → Règles)                   |
 | N12 Des décisions ouvertes depuis des semaines en tête | Ce que la personne a ouvert il y a plus de 7 jours et qui attend encore passe sous « Plus ancien (n) »                         |
 
+## Trouvé par le test réel T6
+
+Un sandbox endormi répondait « son état a changé » (409) pendant son réveil : la page de réveil
+affichait une erreur et s'arrêtait. Ce refus veut dire « en route » : l'API le compte comme un
+réveil en cours, et la page attend les refus passagers au lieu de s'arrêter.
+
 ## Grille UX (avant le code)
 
 | Personne                    | Moment                                  | Attendu                                                      |
@@ -48,4 +54,6 @@ ou repliée, et l'ancien chemin y mène.
 - Captures `proof/` (bureau et téléphone) : Feuille de route vue Tâches, Vue d'ensemble, Outils,
   Journal plié avec raisons, À décider avec « Plus ancien (1) », Créneaux avec la routine, Tes IA,
   réglages du projet avec les skills repliés, Bureau, Règles.
+- `apps/api/tests/devloop.test.ts` : un sandbox qui répond deux fois « état changé » continue de se
+  réveiller, sans page d'erreur.
 - `pnpm check` et la suite complète au vert.
