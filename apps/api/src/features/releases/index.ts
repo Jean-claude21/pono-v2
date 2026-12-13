@@ -37,6 +37,7 @@ export * from './guards.js';
 
 interface ProjectRow {
   id: string;
+  name: string;
   repository: string;
   default_branch: string;
   hosting_provider: string | null;
@@ -188,7 +189,7 @@ async function project(client: Client, id: string): Promise<ProjectRow> {
   if (!z.uuid().safeParse(id).success)
     throw new AppError('project.not_found', 404, 'No such project.');
   const { rows } = await client.query<ProjectRow>(
-    'SELECT id, repository, default_branch, hosting_provider, hosting_ref, release_mode, release_mode_until, release_branch, manifest FROM projects WHERE id = $1',
+    'SELECT id, name, repository, default_branch, hosting_provider, hosting_ref, release_mode, release_mode_until, release_branch, manifest FROM projects WHERE id = $1',
     [id],
   );
   if (!rows[0]) throw new AppError('project.not_found', 404, 'No such project.');
@@ -478,9 +479,15 @@ export async function evaluateReleases(
           source: 'pono',
           kind: 'ci_failed',
           fingerprint: `ci_failed:${p.id}:release:${proposal.branch}`,
-          title: `${p.repository.split('/').pop()}: the CI fails on ${proposal.branch}`,
+          title: `${p.name}: the CI fails on ${proposal.branch}`,
           level: 'bad',
           detail: {
+            project: p.name,
+            // 140 (T3): what the console and the task say, in the person's language.
+            said: {
+              fr: `La CI échoue sur ${proposal.branch}`,
+              en: `The CI fails on ${proposal.branch}`,
+            },
             release: proposal.number,
             branch: proposal.branch,
             commit: proposal.headSha.slice(0, 7),
