@@ -431,16 +431,20 @@ export function todoId(item: TodoItem): string {
 export async function decisions(
   deps: { pool: Pool; catalog: Catalog; now?: () => Date },
   actor: Actor,
-): Promise<(TodoItem & { id: string; seen: boolean })[]> {
+): Promise<(TodoItem & { id: string; seen: boolean; seenAt: string | null })[]> {
   const items = await todo(deps, actor);
   const seen = await withOrganization(deps.pool, actor.organizationId, async (client) => {
-    const { rows } = await client.query<{ decision_id: string }>(
-      'SELECT decision_id FROM decisions_seen WHERE person_id = $1',
+    const { rows } = await client.query<{ decision_id: string; seen_at: Date }>(
+      'SELECT decision_id, seen_at FROM decisions_seen WHERE person_id = $1',
       [actor.personId],
     );
-    return new Set(rows.map((r) => r.decision_id));
+    return new Map(rows.map((r) => [r.decision_id, r.seen_at.toISOString()]));
   });
-  return items.map((i) => ({ ...i, id: i.id ?? todoId(i), seen: seen.has(i.id ?? todoId(i)) }));
+  // 139: when the person first looked, so the console files what waits for long under « older ».
+  return items.map((i) => {
+    const id = i.id ?? todoId(i);
+    return { ...i, id, seen: seen.has(id), seenAt: seen.get(id) ?? null };
+  });
 }
 
 export function todoRoutes(deps: { pool: Pool; catalog: Catalog; now?: () => Date }): Hono<AppEnv> {

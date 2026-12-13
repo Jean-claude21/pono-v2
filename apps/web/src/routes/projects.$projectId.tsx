@@ -19,12 +19,10 @@ import { ProjectBusiness } from '@/features/projects/ProjectBusiness';
 import { ProjectGoals } from '@/features/projects/ProjectGoals';
 import { ProjectVisits } from '@/features/projects/ProjectVisits';
 import { Releases } from '@/features/releases/Releases';
-import { TaskViews } from '@/features/tasks/TaskViews';
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@/ui/parts';
 import { ADD_EVENT, Shell } from '@/features/shell/Shell';
 import { ProjectVersions } from '@/features/projects/ProjectVersions';
 import { Icon, PageHead, StateDot, Loading } from '@/features/shell/ui';
-import { BuildCard } from '@/features/plans/PlanByUse';
 import { Roadmap } from '@/features/roadmap/Roadmap';
 import { api, useApi, type DeploymentView, type JournalLine, type ProjectView } from '@/lib/api';
 import { ago, label, when } from '@/lib/labels';
@@ -49,12 +47,12 @@ interface Detail {
 }
 
 /** The project's tabs (067); old addresses (#variables, #dev…) open the right one. */
-type Tab =
-  'overview' | 'roadmap' | 'tasks' | 'releases' | 'sandbox' | 'settings' | 'visits' | 'journal';
+type Tab = 'overview' | 'roadmap' | 'releases' | 'sandbox' | 'settings' | 'visits' | 'journal';
+/** 139: Tâches is a view of the roadmap now; #tasks opens it there. */
 const TAB_OF_HASH: Record<string, Tab> = {
   overview: 'overview',
   roadmap: 'roadmap',
-  tasks: 'tasks',
+  tasks: 'roadmap',
   releases: 'releases',
   dev: 'sandbox',
   sandbox: 'sandbox',
@@ -231,9 +229,8 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
 
       <Tabs value={tab} onValueChange={(v) => v && reveal(v as Tab)} className="project-tabs">
         <TabsList aria-label={m.project_tabs()} className="project-tablist">
-          <TabsTab value="overview">{m.nav_plan()}</TabsTab>
+          <TabsTab value="overview">{m.nav_overview()}</TabsTab>
           <TabsTab value="roadmap">{m.roadmap_title()}</TabsTab>
-          <TabsTab value="tasks">{m.tab_tasks()}</TabsTab>
           <TabsTab value="releases">{m.tab_releases()}</TabsTab>
           <TabsTab value="sandbox">{m.tab_sandbox()}</TabsTab>
           <TabsTab value="settings">{m.tab_settings()}</TabsTab>
@@ -246,7 +243,9 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
             <>
               <ProjectPlan
                 projectId={id}
-                onPart={(part: PlanPart) => reveal(part)}
+                onPart={(part: PlanPart) =>
+                  part === 'tasks' ? (window.location.hash = 'tasks') : reveal(part)
+                }
                 onAsk={() => window.dispatchEvent(new Event(ADD_EVENT))}
                 status={
                   <StateDot
@@ -265,14 +264,15 @@ function Project({ id, onName }: Readonly<{ id: string; onName: (name: string) =
           <SignalsCard projectId={id} />
         </TabsPanel>
         <TabsPanel value="roadmap" className="tab-panel">
-          {tab === 'roadmap' && <Roadmap projectId={id} />}
-        </TabsPanel>
-        <TabsPanel value="tasks" className="tab-panel">
-          {tab === 'tasks' && (
-            <>
-              <BuildCard projectId={id} />
-              <TaskViews projectId={id} />
-            </>
+          {tab === 'roadmap' && (
+            <Roadmap
+              projectId={id}
+              initial={
+                typeof window !== 'undefined' && window.location.hash === '#tasks'
+                  ? 'tasks'
+                  : 'phases'
+              }
+            />
           )}
         </TabsPanel>
         <TabsPanel value="releases" className="tab-panel">

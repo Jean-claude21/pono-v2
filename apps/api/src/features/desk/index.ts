@@ -43,7 +43,8 @@ export async function deskView(deps: DeskDeps, actor: Actor) {
     const names = new Map(projects.map((p) => [p.id, p.name]));
     const activity = (await readJournal(client, { limit: 60 }))
       .filter((l) => l.channel !== 'system')
-      .slice(0, 8)
+      // 139: room for the console to fold repeats and still show eight gestures.
+      .slice(0, 40)
       .map((l) => ({ ...l, project: l.projectId ? (names.get(l.projectId) ?? null) : null }));
     const away = await nightReport(client, new Date(deps.now().getTime() - 24 * 3_600_000));
     // 074: the month's sandbox minutes, for the « Ce mois » tile.

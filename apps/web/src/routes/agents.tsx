@@ -5,7 +5,6 @@ import { Card, Icon, PageHead, StateDot } from '@/features/shell/ui';
 import { ClientMark, ConnectAgent, type Client } from '@/features/start/Start';
 import { ProjectAgent } from '@/features/projects/ProjectAgent';
 import { assistantId, ToolMark } from '@/features/shell/ToolMark';
-import { RoutineCard } from '@/features/tasks/Tasks';
 import { api, useApi } from '@/lib/api';
 import { ago, label } from '@/lib/labels';
 import * as m from '@/paraglide/messages.js';
@@ -280,7 +279,14 @@ function Agents() {
       <h2 className="ais-block" id="more">
         {m.ais_more_title()} <span>{m.ais_more_sub()}</span>
       </h2>
-      <RoutineCard />
+      {/* 139: working without you lives in one place, with the windows. */}
+      <p className="notice small agent-moved">
+        <Icon name="moon" />
+        <span>{m.agents_routine_moved()}</span>
+        <a className="link" href="/windows#routine">
+          {m.agents_routine_open()}
+        </a>
+      </p>
 
       <details className="fold">
         <summary>

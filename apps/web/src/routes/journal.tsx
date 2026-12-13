@@ -8,6 +8,7 @@ import * as m from '@/paraglide/messages.js';
 import { ProjectMark, Segments } from '@/ui/kit';
 import { projectHue } from '@/ui/hue';
 import { say, type Words } from '@/features/loops/words';
+import { groupLines, reasonOf } from '@/features/journal/group';
 
 export const Route = createFileRoute('/journal')({
   component: () => (
@@ -28,6 +29,7 @@ interface Line {
   channel: string;
   origin: string | null;
   from: From;
+  detail?: Record<string, unknown>;
   createdAt: string;
 }
 
@@ -117,11 +119,23 @@ function Journal() {
       {lines?.length === 0 && <p className="notice">{m.journal_empty()}</p>}
       {lines && lines.length > 0 && (
         <ul className="activity journal-lines">
-          {lines.map((j) => (
+          {/* 139: the same gesture in a row shows once, with how many times and why it was refused. */}
+          {groupLines(lines).map((j) => (
             <li key={j.id}>
               <span className="figures">{ago(j.createdAt)}</span>
               <span>
-                {label('action', j.action)} <span className="mute">· {originText(j, loops)}</span>
+                {label('action', j.action)}
+                {j.times > 1 && <span className="figures"> × {j.times}</span>}{' '}
+                <span className="mute">· {originText(j, loops)}</span>
+                {reasonOf(j).length > 0 && (
+                  <span className="small soft journal-reason">
+                    {m.journal_refused_because({
+                      reasons: reasonOf(j)
+                        .map((g) => label('guard', g))
+                        .join(', '),
+                    })}
+                  </span>
+                )}
               </span>
               {j.project && j.projectId && (
                 <a className="journal-project" href={`/projects/${j.projectId}`}>

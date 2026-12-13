@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Shell } from '@/features/shell/Shell';
 import { SubNav } from '@/features/shell/SubNav';
 import { Icon, PageHead, Loading } from '@/features/shell/ui';
+import { RoutineCard } from '@/features/tasks/Tasks';
 import { useToast } from '@/features/shell/toast';
 import { api, useApi, type ProjectView } from '@/lib/api';
 import { label, when } from '@/lib/labels';
@@ -385,6 +386,10 @@ function Windows() {
         </div>
       )}
       <Pauses pauses={pauses} projects={list} onChanged={data.reload} />
+      {/* 139: the night routine, here with the windows it works in (was on « Tes IA »). */}
+      <div id="routine">
+        <RoutineCard />
+      </div>
     </>
   );
 }
