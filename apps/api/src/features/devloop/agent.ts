@@ -47,14 +47,20 @@ const INSTALL: Partial<Record<CodingAgent, string>> = {
 };
 
 /** How each agent works alone on a prompt file, with every permission granted inside the sandbox. */
+/**
+ * 140: the agent's install, run before `timeout`: `timeout` cannot start a shell builtin, and an
+ * install inside it would leave the agent itself running without its time limit.
+ */
+export const installLine = (agent: CodingAgent): string =>
+  INSTALL[agent] ? `${INSTALL[agent]}; ` : '';
+
 function runLine(agent: CodingAgent, prompt: string, extra = ''): string {
-  const install = INSTALL[agent] ? `${INSTALL[agent]}; ` : '';
   if (agent === 'claude-code')
-    return `${install}${CLEAN} claude -p "$(cat ${prompt})" --dangerously-skip-permissions${extra}`;
+    return `${CLEAN} claude -p "$(cat ${prompt})" --dangerously-skip-permissions${extra}`;
   if (agent === 'codex')
-    return `${install}${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat ${prompt})"`;
-  if (agent === 'gemini-cli') return `${install}${CLEAN} gemini --yolo -p "$(cat ${prompt})"`;
-  return `${install}${CLEAN} copilot --yolo --no-color -p "$(cat ${prompt})"`;
+    return `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat ${prompt})"`;
+  if (agent === 'gemini-cli') return `${CLEAN} gemini --yolo -p "$(cat ${prompt})"`;
+  return `${CLEAN} copilot --yolo --no-color -p "$(cat ${prompt})"`;
 }
 
 /** Claude Code signs in with a subscription or an API account (Console); Codex with ChatGPT. */
@@ -387,7 +393,7 @@ export function taskCommand(
     'J=$(date +%s%N)',
     `printf %s ${q(data)} | base64 -d > .pono/jobs/$J.task`,
     `echo ${agent} > .pono/jobs/$J.agent`,
-    `(${vars}PONO_TASK=.pono/jobs/$J.task setsid nohup sh -c ${q(`${TOOLING}; timeout ${minutes * 60} ${run}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
+    `(${vars}PONO_TASK=.pono/jobs/$J.task setsid nohup sh -c ${q(`${TOOLING}; ${installLine(agent)}timeout ${minutes * 60} ${run}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
     'echo "<<<job>>>$J"',
   ].join('; ');
 }
@@ -428,7 +434,7 @@ export function launchCommand(input: {
     `U=$({ grep -a '"type":"result"' .pono/jobs/$PONO_JOB.log | tail -n 1 | head -c 20000; grep -ai 'tokens used' .pono/jobs/$PONO_JOB.log | tail -n 1; grep -aiE 'hit your .*limit|usage limit|rate limit reached' .pono/jobs/$PONO_JOB.log | tail -n 1 | head -c 500; } 2>/dev/null | base64 -w0)`,
     `curl -fsS -m 30 -X POST -H "authorization: Bearer $PONO_HOOK_TOKEN" -H 'content-type: application/json' --data "{\\"exit\\":$E,\\"report64\\":\\"$R\\",\\"usage64\\":\\"$U\\"}" ${q(input.hook.url)}`,
   ].join('; ');
-  const body = `${TOOLING}; timeout ${input.minutes * 60} ${run}; ${callBack}`;
+  const body = `${TOOLING}; ${installLine(input.agent)}timeout ${input.minutes * 60} ${run}; ${callBack}`;
   return [
     `cd "${workdir(input.repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }`,
     'mkdir -p .pono/jobs',

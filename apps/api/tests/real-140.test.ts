@@ -89,6 +89,9 @@ describe('140: a launch on a sandbox made without an agent', () => {
       });
       expect(command).toContain(`command -v ${bin} >/dev/null 2>&1 || npm install -g --prefix`);
       expect(command).toContain(pkg);
+      // Before timeout: timeout cannot start a builtin, and the agent must keep its time limit.
+      expect(command.indexOf(`command -v ${bin}`)).toBeLessThan(command.indexOf('timeout 2700'));
+      expect(command).not.toMatch(/timeout \d+ command -v/);
     }
   });
 });
