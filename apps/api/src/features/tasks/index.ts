@@ -69,6 +69,50 @@ export const LABEL = 'pono';
 /** How long a project counts as « worked on tonight » once the routine took one of its tasks. */
 const NIGHT_MS = 12 * 3_600_000;
 
+/** 140 (T1): a task taken by a chat and left « in progress » this long, with no work of Pono's on it. */
+export const STALE_MS = 6 * 3_600_000;
+
+/**
+ * Gives back to the queue what a chat took and never reported on (140): a task « running » or
+ * « scheduled » for more than STALE_MS, with no job of Pono's running on it, is ready again. Not an
+ * attempt; the journal says so. Without this, one forgotten task blocks every task that depends on it.
+ */
+export async function releaseStale(
+  client: Client,
+  actor: Actor,
+  projectId: string,
+  now: Date,
+): Promise<number[]> {
+  const { rows } = await client.query<{ number: number; state: 'running' | 'scheduled' }>(
+    `SELECT r.number, r.state FROM task_runs r
+     WHERE r.project_id = $1 AND r.state IN ('running', 'scheduled')
+       AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.project_id = r.project_id AND j.number = r.number AND j.status = 'running')
+       AND COALESCE((SELECT max(e.created_at) FROM task_events e WHERE e.project_id = r.project_id AND e.number = r.number), r.claimed_at, '-infinity') < $2`,
+    [projectId, new Date(now.getTime() - STALE_MS)],
+  );
+  for (const r of rows) {
+    await transition(
+      client,
+      actor,
+      projectId,
+      r.number,
+      r.state === 'running' ? 'pause' : 'unclaim',
+      {
+        note: 'Prise sans nouvelles depuis plus de 6 heures : remise dans la file.',
+      },
+    );
+    await record(client, {
+      organizationId: actor.organizationId,
+      projectId,
+      action: 'task.released',
+      actorPerson: actor.personId,
+      channel: actor.channel,
+      detail: { number: r.number, from: r.state },
+    });
+  }
+  return rows.map((r) => r.number);
+}
+
 export type Outcome = 'done' | 'failed' | 'blocked';
 
 export interface TaskView {
@@ -614,6 +658,8 @@ export async function nextTask(
       deps.pool,
       actor.organizationId,
       async (client) => ({
+        // 140: what a chat took and forgot goes back first, so it no longer blocks the plan.
+        released: await releaseStale(client, actor, p.id, now),
         runs: (
           await client.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM task_runs WHERE project_id = $1`, [
             p.id,

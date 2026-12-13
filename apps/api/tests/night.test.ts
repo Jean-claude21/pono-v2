@@ -103,8 +103,9 @@ describe('the night and the morning (057)', () => {
         [org, `jc/nuit-${randomUUID().slice(0, 6)}`],
       );
       await client.query(
-        `INSERT INTO task_runs (organization_id, project_id, number, title, attempts, last_outcome, last_note, last_attempt_at)
-         VALUES ($1, $2, 3, 'Formulaire', 1, 'done', 'Formulaire ajouté.', $3)`,
+        `INSERT INTO task_runs (organization_id, project_id, number, title, attempts, last_outcome, last_note, last_attempt_at, state)
+         VALUES ($1, $2, 3, 'Formulaire', 1, 'done', 'Formulaire ajouté.', $3, 'to_decide'),
+                ($1, $2, 4, 'Paiement', 1, 'done', 'Paiement ajouté.', $3, 'ready')`,
         [org, rows[0]!.id, t.now.value],
       );
       return rows[0]!.id;
@@ -119,6 +120,10 @@ describe('the night and the morning (057)', () => {
       const night = await (await call(t, cookie, '/v1/night')).json();
       expect(night.done).toEqual([
         expect.objectContaining({ projectId: project, number: 3, title: 'Formulaire' }),
+      ]);
+      // 139 (T4): called done by the agent, then sent back by red checks: a try, not done.
+      expect(night.tried).toEqual([
+        expect.objectContaining({ projectId: project, number: 4, outcome: 'failed' }),
       ]);
       const settingsView = await (await call(t, cookie, '/v1/summary')).json();
       expect(settingsView).toMatchObject({ summary: true, summaryHour: hour, timezone: 'UTC' });

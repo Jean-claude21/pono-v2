@@ -2684,5 +2684,6 @@
   "skills_folded": "Skills: {active} on out of {total}",
   "agents_routine_moved": "The night routine now sits with your windows, in the one place for work done without you.",
   "agents_routine_open": "Open windows",
-  "decide_older": "Older ({count})"
+  "decide_older": "Older ({count})",
+  "action_task_released": "Forgotten task put back in the queue"
 }

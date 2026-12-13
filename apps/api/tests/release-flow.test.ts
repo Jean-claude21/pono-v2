@@ -114,6 +114,20 @@ describe('two releases in a row (034)', () => {
     expect(detail.journal.map((j: { action: string }) => j.action)).toContain('dev.realigned');
   });
 
+  it('140 (T4): merges for real the plan Pono put in production, so dev never undoes it', async () => {
+    const p = await project(13);
+    t.world.comparisons.set(p.fullName, {
+      aheadBy: 1,
+      behindBy: 1,
+      filesChanged: 1,
+      baseOnly: [{ sha: 'b6cf62b', message: 'chore: .pono/plan.yaml by Pono' }],
+    });
+    const answer = await evaluate(p.cookie, p.id);
+    expect(t.world.branchMerges).toContain(`${p.fullName}:main->dev`);
+    expect(t.world.realigned.some((x) => x.startsWith(p.fullName))).toBe(false);
+    expect(answer.proposal).not.toBeNull();
+  });
+
   it('refuses to realign over a change made outside Pono, and says so', async () => {
     const p = await project(11);
     t.world.comparisons.set(p.fullName, {

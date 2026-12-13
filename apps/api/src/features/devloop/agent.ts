@@ -31,8 +31,15 @@ export const envFor = (agent: CodingAgent, env: Record<string, string>): Record<
   return name && env[name] ? { [name]: env[name] } : {};
 };
 
-/** 112: the agents Pono installs on a sandbox the first time they work there. */
+/**
+ * 112: the agents Pono installs on a sandbox the first time they work there. 140 (T1): Claude Code
+ * and Codex too: a sandbox made without an agent had neither, and every launch stopped at once.
+ */
 const INSTALL: Partial<Record<CodingAgent, string>> = {
+  'claude-code':
+    'command -v claude >/dev/null 2>&1 || npm install -g --prefix "$HOME/.local" @anthropic-ai/claude-code >/dev/null 2>&1',
+  codex:
+    'command -v codex >/dev/null 2>&1 || npm install -g --prefix "$HOME/.local" @openai/codex >/dev/null 2>&1',
   'gemini-cli':
     'command -v gemini >/dev/null 2>&1 || npm install -g --prefix "$HOME/.local" @google/gemini-cli >/dev/null 2>&1',
   'copilot-cli':
@@ -40,14 +47,20 @@ const INSTALL: Partial<Record<CodingAgent, string>> = {
 };
 
 /** How each agent works alone on a prompt file, with every permission granted inside the sandbox. */
+/**
+ * 140: the agent's install, run before `timeout`: `timeout` cannot start a shell builtin, and an
+ * install inside it would leave the agent itself running without its time limit.
+ */
+export const installLine = (agent: CodingAgent): string =>
+  INSTALL[agent] ? `${INSTALL[agent]}; ` : '';
+
 function runLine(agent: CodingAgent, prompt: string, extra = ''): string {
-  const install = INSTALL[agent] ? `${INSTALL[agent]}; ` : '';
   if (agent === 'claude-code')
     return `${CLEAN} claude -p "$(cat ${prompt})" --dangerously-skip-permissions${extra}`;
   if (agent === 'codex')
     return `${CLEAN} codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$(cat ${prompt})"`;
-  if (agent === 'gemini-cli') return `${install}${CLEAN} gemini --yolo -p "$(cat ${prompt})"`;
-  return `${install}${CLEAN} copilot --yolo --no-color -p "$(cat ${prompt})"`;
+  if (agent === 'gemini-cli') return `${CLEAN} gemini --yolo -p "$(cat ${prompt})"`;
+  return `${CLEAN} copilot --yolo --no-color -p "$(cat ${prompt})"`;
 }
 
 /** Claude Code signs in with a subscription or an API account (Console); Codex with ChatGPT. */
@@ -380,7 +393,7 @@ export function taskCommand(
     'J=$(date +%s%N)',
     `printf %s ${q(data)} | base64 -d > .pono/jobs/$J.task`,
     `echo ${agent} > .pono/jobs/$J.agent`,
-    `(${vars}PONO_TASK=.pono/jobs/$J.task setsid nohup sh -c ${q(`${TOOLING}; timeout ${minutes * 60} ${run}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
+    `(${vars}PONO_TASK=.pono/jobs/$J.task setsid nohup sh -c ${q(`${TOOLING}; ${installLine(agent)}timeout ${minutes * 60} ${run}; echo "<<<exit>>>$?"`)} > .pono/jobs/$J.log 2>&1 < /dev/null &)`,
     'echo "<<<job>>>$J"',
   ].join('; ');
 }
@@ -421,7 +434,7 @@ export function launchCommand(input: {
     `U=$({ grep -a '"type":"result"' .pono/jobs/$PONO_JOB.log | tail -n 1 | head -c 20000; grep -ai 'tokens used' .pono/jobs/$PONO_JOB.log | tail -n 1; grep -aiE 'hit your .*limit|usage limit|rate limit reached' .pono/jobs/$PONO_JOB.log | tail -n 1 | head -c 500; } 2>/dev/null | base64 -w0)`,
     `curl -fsS -m 30 -X POST -H "authorization: Bearer $PONO_HOOK_TOKEN" -H 'content-type: application/json' --data "{\\"exit\\":$E,\\"report64\\":\\"$R\\",\\"usage64\\":\\"$U\\"}" ${q(input.hook.url)}`,
   ].join('; ');
-  const body = `${TOOLING}; timeout ${input.minutes * 60} ${run}; ${callBack}`;
+  const body = `${TOOLING}; ${installLine(input.agent)}timeout ${input.minutes * 60} ${run}; ${callBack}`;
   return [
     `cd "${workdir(input.repository)}" 2>/dev/null || { echo '<<<not_ready>>>'; exit 0; }`,
     'mkdir -p .pono/jobs',
@@ -441,6 +454,29 @@ export function launchCommand(input: {
  */
 export const TOOLING =
   'export PATH="$HOME/.local/bin:$PATH" COREPACK_ENABLE_DOWNLOAD_PROMPT=0; command -v pnpm >/dev/null 2>&1 || { mkdir -p "$HOME/.local/bin" && corepack enable --install-directory "$HOME/.local/bin" pnpm >/dev/null 2>&1; }';
+
+/**
+ * The agent's own account refused the work (140, real test T1): Claude Code's result says so with an
+ * API error 401 or 403 (« Your organization has disabled Claude subscription access… »). Its words,
+ * or null when the run was not refused. Retrying cannot help: the person has to act.
+ */
+export function agentRefused(text: string): string | null {
+  for (const line of text.split('\n')) {
+    if (!line.includes('"type":"result"')) continue;
+    try {
+      const r = JSON.parse(line) as {
+        is_error?: boolean;
+        api_error_status?: number;
+        result?: string;
+      };
+      if (r.is_error && (r.api_error_status === 401 || r.api_error_status === 403))
+        return (r.result ?? '').slice(0, 300);
+    } catch {
+      /* a cut line: not a verdict */
+    }
+  }
+  return null;
+}
 
 /**
  * The agent stopped on its subscription's limit (102), in its own words: when it comes back, or

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Segmented } from '@/features/shell/ui';
 import { useToast } from '@/features/shell/toast';
 import { api, useApi } from '@/lib/api';
@@ -432,6 +432,15 @@ export function Roadmap({
 }: Readonly<{ projectId: string; initial?: View }>) {
   const data = useApi<Roadmap>(`/v1/projects/${projectId}/roadmap`);
   const [view, setView] = useState<View>(initial);
+  // 140: opened on « #tasks » (the old tasks tab), or the hash set after the first paint: that view.
+  useEffect(() => {
+    const read = () => {
+      if (window.location.hash === '#tasks') setView('tasks');
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
   if (!data.result) return <p className="soft">{m.roadmap_loading()}</p>;
   if (!data.result.ok) return <p className="error">{label('error', data.result.error.code)}</p>;
   const road = data.result.data;

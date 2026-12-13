@@ -206,6 +206,18 @@ export interface CodeHost {
     branch: string,
     onto: string,
   ): Promise<string>;
+  /**
+   * 140: merges `head` into `base` for real, files included (the code host's own merge). Used when
+   * production received a change that did not come from `base` (the plan Pono wrote on its own
+   * branch): `base` must carry it, or the next release from `base` would undo it. Answers the new
+   * head, or null when `base` already had everything.
+   */
+  mergeBranch?(
+    credential: string,
+    fullName: string,
+    base: string,
+    head: string,
+  ): Promise<string | null>;
   /** The repository's code at a ref, as an archive (036: the handover export). */
   archive?(credential: string, fullName: string, ref: string): Promise<Uint8Array>;
   /**

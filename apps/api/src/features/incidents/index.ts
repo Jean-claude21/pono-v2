@@ -71,6 +71,12 @@ export async function onCodeEvent(pool: Pool, event: string, payload: unknown): 
             title: `${p.name}: workflow « ${name} » failed on ${branch}`,
             level: 'bad',
             detail: {
+              project: p.name,
+              // 140 (T3): what the console and the task say, in the person's language.
+              said: {
+                fr: `Le contrôle « ${name} » échoue sur ${branch}`,
+                en: `The « ${name} » check fails on ${branch}`,
+              },
               link: run.html_url ?? null,
               commit: run.head_sha?.slice(0, 7) ?? null,
               branch: run.head_branch,
@@ -99,6 +105,10 @@ export async function onCodeEvent(pool: Pool, event: string, payload: unknown): 
           level: 'warn',
           detail: {
             project: p.name,
+            said: {
+              fr: 'Le déploiement de production a échoué',
+              en: 'The production deployment failed',
+            },
             link: d.deployment_status?.log_url ?? d.deployment_status?.target_url ?? null,
             commit: d.deployment?.sha?.slice(0, 7) ?? null,
           },

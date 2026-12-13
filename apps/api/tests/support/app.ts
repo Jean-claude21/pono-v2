@@ -331,6 +331,7 @@ export interface World {
   /** How dev stands against production per repository (034); absent: one new commit, one file. */
   comparisons: Map<string, BranchComparison>;
   realigned: string[];
+  branchMerges: string[];
   fastForwards: string[];
   /** Why a proposal cannot merge, per `fullName#number` (e.g. dirty), and merges that fail. */
   proposalStates: Map<string, string>;
@@ -415,6 +416,7 @@ export function world(): World {
     restores: [],
     comparisons: new Map(),
     realigned: [],
+    branchMerges: [],
     fastForwards: [],
     proposalStates: new Map(),
     failingMerges: new Set(),
@@ -608,6 +610,12 @@ export function fakeAdapters(w: World): AppDeps['adapters'] {
       const c = w.comparisons.get(fullName);
       if (c) w.comparisons.set(fullName, { ...c, behindBy: 0, baseOnly: [] });
       return 'realigned0000';
+    },
+    async mergeBranch(_c, fullName, base, head) {
+      w.branchMerges.push(`${fullName}:${head}->${base}`);
+      const c = w.comparisons.get(fullName);
+      if (c) w.comparisons.set(fullName, { ...c, behindBy: 0, baseOnly: [] });
+      return 'merged0000';
     },
     async fastForward(_c, fullName, branch, sha) {
       w.fastForwards.push(`${fullName}:${branch}@${sha}`);

@@ -155,7 +155,8 @@ describe('the weekly loops, as paths (120, 123)', () => {
     expect(await loopCycle(t.deps as never, w.org)).toBe(1);
     const tasks = (await (await call(t, w.cookie, `/v1/projects/${w.ids[0]}/tasks`)).json()).tasks;
     expect(tasks.map((x: { title: string }) => x.title)).toContain(
-      'Find why sales dropped 75 % last week',
+      // 140: a loop's task reads in French first (D-061).
+      'Trouver pourquoi les ventes ont baissé de 75 % la semaine dernière',
     );
     expect(await proposals(w.cookie)).toEqual([]);
 

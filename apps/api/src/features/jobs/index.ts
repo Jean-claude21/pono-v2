@@ -9,6 +9,7 @@ import {
   accountsCommand,
   envFor,
   agentLimit,
+  agentRefused,
   launchCommand,
   launchPrompt,
   liveCommand,
@@ -353,6 +354,9 @@ async function breaker(deps: JobsDeps, organizationId: string, projectId: string
  * The hourly cycle's part (072): jobs past their deadline end as failed attempts, then, inside an
  * open window, one task is started on each eligible project.
  */
+/** How far past the hour a job's end may fall and still be closed by this hour's cycle (140). */
+export const EXPIRY_SLACK_MS = 10 * 60_000;
+
 export async function launchCycle(
   deps: JobsDeps,
   organizationId: string,
@@ -367,7 +371,9 @@ export async function launchCycle(
         await client.query<{ id: string; project_id: string; number: number }>(
           `UPDATE jobs SET status = 'expired', finished_at = $1, token_hash = NULL
          WHERE status = 'running' AND expires_at <= $1 RETURNING id, project_id, number`,
-          [now],
+          // 140 (T1): the cycle is hourly; a job ending within the next minutes would otherwise
+          // keep its sandbox, and its minutes, a whole hour more.
+          [new Date(now.getTime() + EXPIRY_SLACK_MS)],
         )
       ).rows,
   );
@@ -479,6 +485,23 @@ export async function jobEnded(
         : 'La limite de ton abonnement est atteinte. La tâche repart au prochain créneau ; cet essai ne compte pas.',
     );
     return { state: 'ready' };
+  }
+  // 140 (T1): the agent's account refused the work: no retry can help, the person decides.
+  const refused = agentRefused(
+    body.usage64 ? Buffer.from(body.usage64, 'base64').toString('utf8') : '',
+  );
+  if (refused !== null && report.outcome !== 'done') {
+    await closeJob(deps, job.organization_id, job.id, 'failed', {
+      exit: body.exit ?? null,
+      refused,
+    });
+    await reportAttempt(deps, actor, job.project_id, {
+      number: job.number,
+      outcome: 'blocked',
+      note: `Le compte de ton agent refuse ce travail${refused ? ` : « ${refused} »` : ''}. Relie un compte qui l'autorise dans Tes IA, ou choisis un autre agent pour ce projet.`,
+      durationSeconds: Math.round((deps.now().getTime() - job.started_at.getTime()) / 1000),
+    });
+    return { state: 'handed_back' };
   }
   let outcome: Outcome = report.outcome ?? (body.exit === 0 ? 'done' : 'failed');
   let note =

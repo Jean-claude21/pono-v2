@@ -133,7 +133,7 @@ describe('incidents and deployments (082)', () => {
 
     expect(await loopCycle(t.deps as never, p.org)).toBe(1);
     const issue = (t.world.issues.get(p.repo) ?? []).at(-1)!;
-    expect(issue.title).toBe('Workflow « CI » failed on main');
+    expect(issue.title).toBe('Le contrôle « CI » échoue sur main');
     expect(issue.body).toContain(`https://code.test/${p.repo}/actions/runs/7`);
     expect(issue.body).toContain('The workflow passes again on the branch where it failed');
     const next = await nextTask(t.deps as never, systemActor(p.org), { only: [p.id] });
@@ -151,7 +151,7 @@ describe('incidents and deployments (082)', () => {
     });
     expect(await loopCycle(t.deps as never, p.org)).toBe(1);
     const issue = (t.world.issues.get(p.repo) ?? []).at(-1)!;
-    expect(issue.title).toBe('Workflow « CI » failed on dev');
+    expect(issue.title).toBe('Le contrôle « CI » échoue sur dev');
     // Green on dev closes it; another branch still says nothing.
     await event('workflow_run', run(p, 'success', 'dev'));
     expect(await open(p)).toEqual([]);

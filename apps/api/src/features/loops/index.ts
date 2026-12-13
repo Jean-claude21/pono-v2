@@ -198,8 +198,10 @@ async function taskFrom(
   s: OpenSignal & { loop: Loop },
 ): Promise<number> {
   const link = typeof s.detail.link === 'string' ? s.detail.link : null;
+  // 140 (T3): the task reads in French first, like every word Pono writes for the person (D-061).
+  const said = saidOf(s.detail);
   const task = await addTask(deps, actor, s.project_id, {
-    title: bare(s.title, s.name).slice(0, 200),
+    title: (said ? said.fr : bare(s.title, s.name)).slice(0, 200),
     detail: [
       `Pono's loop « ${s.loop.name.en} » raised this (seen ${s.occurrences} time(s)).`,
       link ? `Details: ${link}` : '',

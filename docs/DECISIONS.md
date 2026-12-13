@@ -2613,3 +2613,27 @@ main contre la décision de généricité ; garde tout ce qu'elles montrent.
   attend encore.
 - **Un réveil n'échoue pas sur « état changé »** : pendant qu'un sandbox change d'état, ce refus veut
   dire « en route » ; la page de réveil attend (trouvé par le test réel T6).
+
+## D-145 — Ce que les tests réels du 13 décembre ont corrigé (140)
+
+**Tranché le 2026-12-13**, par l'auteur (« corrige ce que tu dois corriger »), après les tests réels
+T1 à T6 sur les vrais services.
+
+- **« Fait sans toi » lit l'état vérifié**, pas la déclaration de l'agent : une tâche que les
+  contrôles ont renvoyée compte comme « essayée ».
+- **Une tâche prise par un chat et oubliée revient dans la file** après 6 heures sans travail de
+  Pono dessus. Ce n'est pas un essai ; le journal le dit. Sans cela, une tâche oubliée bloquait
+  toutes celles qui en dépendent.
+- **Claude Code et Codex s'installent au premier usage** dans un sandbox qui ne les a pas, comme
+  Gemini et Copilot.
+- **Un compte d'agent qui refuse le travail** (401, 403) rend la tâche à la personne dès la
+  première fois, avec le message du compte et le geste à faire. Réessayer ne servirait à rien.
+- **Le cycle horaire ferme un travail qui finit dans les 10 minutes suivantes**, au lieu de lui
+  laisser son sandbox une heure de plus.
+- **Le plan que Pono met en production est fusionné dans dev** (une vraie fusion, fichiers
+  compris). Avant, toute mise en ligne suivante depuis dev était refusée.
+- **Les signaux « CI cassée » et « déploiement en échec » parlent la langue de la personne** et
+  nomment leur projet ; la tâche qu'une boucle ouvre prend le titre en français d'abord (D-061).
+- **Les e-mails disent quoi regarder** : chaque alerte nomme le service et son remplissage, ou le
+  projet et ce qu'il demande ; le compte rendu reprend les mots du signal.
+- **La feuille de route tient sur un téléphone**, et `#tasks` ouvre la vue Tâches.
