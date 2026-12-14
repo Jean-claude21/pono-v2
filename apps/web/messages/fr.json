@@ -2686,5 +2686,6 @@
   "agents_routine_open": "Ouvrir les créneaux",
   "decide_older": "Plus ancien ({count})",
   "action_task_released": "Tâche oubliée remise dans la file",
-  "action_task_settled": "Tâche réglée toute seule"
+  "action_task_settled": "Tâche réglée toute seule",
+  "action_skill_read": "Skill de design lu"
 }

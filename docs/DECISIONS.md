@@ -2676,3 +2676,20 @@ deux tâches (#8, #9) ; la CI réparée a fermé les signaux, mais les tâches s
   quiconque y travaille** (tâche prête, plus tard ou rendue, sans aucun essai). La raison est écrite
   sur le ticket ; le journal dit « Tâche réglée toute seule ».
 - Une tâche qu'un agent ou la personne a déjà prise reste la sienne.
+
+## D-149 — La qualité vérifiée comme la sécurité (144)
+
+**Tranché le 2026-12-14**, par l'auteur, après le site d'essai « Atelier Fil d'Or » : propre mais
+moyen (une colonne étroite, aucune image). L'historique a montré que l'assistant avait reçu
+l'instruction de lire les skills de design et l'avait sautée : il suit ce qu'un contrôle vérifie.
+
+- **Les règles essentielles sont dans les réponses de Pono**, au lancement et à chaque revue de
+  page : une vraie image du sujet au premier écran (photos de la personne, sinon une banque libre de
+  droits créditée), toute la largeur utilisée, un univers tiré du métier, ce qui rassure visible.
+- **La revue de page mesure** ce qu'un visiteur voit d'abord, sur ordinateur : la part du premier
+  écran couverte par une image, la part de la largeur utilisée. En dessous de 12 % et de 60 %, elle
+  le signale (`quality.no_image`, `quality.narrow`).
+- **Pono note les skills de design lues** (un jour) et rappelle à chaque revue celles qui manquent.
+- **Avant le « oui »**, la proposition de mise en ligne dit ce que la dernière revue trouve encore,
+  ou qu'aucune revue n'a eu lieu. Ce sont des avertissements : l'assistant corrige ou le dit à la
+  personne ; rien n'est bloqué (un site éditorial très soigné peut être signalé à tort).

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { DESIGN_ESSENTIALS } from '../quality/index.js';
 import type { Actor, AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
 import { AppError } from '../../platform/errors.js';
@@ -121,6 +122,8 @@ export function nextSteps(input: {
     ...(input.design
       ? [
           'Read the impeccable skill with get_skill before any visible change (its references with get_skill and their path when it points to them): a visual world from the audience, real fonts, a palette, a layout specific to this subject.',
+          // 144: the essentials, here, not only behind « read the skill »: an assistant skipped them.
+          `What the site must reach, checked by review_design before the first release: ${DESIGN_ESSENTIALS.join(' ')}`,
         ]
       : []),
     ...(input.hasDemo
