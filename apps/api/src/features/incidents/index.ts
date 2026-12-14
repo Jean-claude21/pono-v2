@@ -6,7 +6,7 @@ import { AppError } from '../../platform/errors.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import type { ProjectsDeps } from '../projects/index.js';
-import { raiseSignal, resolveSignal } from '../signals/index.js';
+import { ciBranchFingerprint, raiseSignal, resolveSignal } from '../signals/index.js';
 
 /**
  * Incidents and deployments (082, D-088). The code host tells Pono, signed, when a workflow ends
@@ -60,7 +60,8 @@ export async function onCodeEvent(pool: Pool, event: string, payload: unknown): 
         const fingerprint =
           branch === p.default_branch
             ? `ci_failed:${p.project_id}:${name}`
-            : `ci_failed:${p.project_id}:${name}:${branch}`;
+            : // 142: one broken CI per working branch, the same signal the release evaluation raises.
+              ciBranchFingerprint(p.project_id, branch);
         if (FAILED_RUN.includes(run.conclusion ?? '')) {
           await raiseSignal(client, {
             organizationId: p.organization_id,

@@ -2652,3 +2652,17 @@ T1 à T6 sur les vrais services.
 - **« Rien à changer, c'était déjà fait »** n'est plus un échec : quand l'agent l'écrit dans son
   rapport, la tâche passe en vérification puis à la décision de la personne, avec ses mots. Un agent
   qui n'écrit rien reste un essai échoué.
+
+## D-147 — Les critères que l'agent a vérifiés comptent (142)
+
+**Tranché le 2026-12-14**, sur ce que le test réel en production a montré : l'agent a fait seul la
+tâche « Retouche de veste », Pono l'a poussée et l'a construite, puis l'a refusée pour « 4 critères
+sur 4 non remplis ». Les critères sont des cases sur le ticket ; aucun agent ne peut les cocher.
+
+- **L'agent nomme dans son rapport les critères qu'il a vérifiés lui-même**, mot pour mot (`met`,
+  dans `.pono/report.json` pour l'agent lancé par Pono, dans `report_attempt` pour un chat).
+- **La vérification compte un critère rempli** quand il est coché sur le ticket **ou** nommé par
+  l'agent (sans tenir compte de la casse, des accents ni de la ponctuation).
+- La personne décide toujours à la fin, avec ce que l'agent a fait et ce qu'il a vérifié.
+- **Une CI cassée sur une branche de travail est un seul signal** : le crochet du dépôt et
+  l'évaluation de la mise en ligne lèvent le même (vu en production : deux signaux pour une panne).

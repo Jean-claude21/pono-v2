@@ -1510,7 +1510,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'report_attempt',
     {
       description:
-        "How the attempt on a task went: done (pushed and proposed; Pono then checks it, with the project's latest verify verdict and the ticked criteria, and only a green check reaches the person), failed (tried and did not succeed: the routine tries again another night, up to the person's limit), or blocked (it needs the person: a decision, a key, an access). The note, short and in the person's words, is written on the issue. A blocked task, or one out of attempts, goes back to the person. Tick the task's « Critères » checkboxes on the issue as you meet them, and fill done, doubts and notDone: the person decides from them.",
+        "How the attempt on a task went: done (pushed and proposed; Pono then checks it, with the project's latest verify verdict and the ticked criteria, and only a green check reaches the person), failed (tried and did not succeed: the routine tries again another night, up to the person's limit), or blocked (it needs the person: a decision, a key, an access). The note, short and in the person's words, is written on the issue. A blocked task, or one out of attempts, goes back to the person. Name in met the criteria you checked (or tick them on the issue), and fill done, doubts and notDone: the person decides from them.",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
@@ -1533,6 +1533,13 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         durationSeconds: z.number().int().min(0).optional(),
         commit: z.string().max(64).optional(),
         agentLogUrl: z.string().url().max(500).optional(),
+        met: z
+          .array(z.string().max(300))
+          .max(20)
+          .optional()
+          .describe(
+            "142: the task's criteria you checked yourself, copied word for word: they count as met even unticked on the issue.",
+          ),
       },
       annotations: act,
     },
@@ -1545,6 +1552,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       doubts,
       notDone,
       lesson,
+      met,
       durationSeconds,
       commit,
       agentLogUrl,
@@ -1556,6 +1564,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           note,
           report: { done, doubts, notDone },
           lesson,
+          met,
           durationSeconds,
           commit,
           agentLogUrl,
