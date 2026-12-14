@@ -2686,5 +2686,6 @@
   "agents_routine_open": "Open windows",
   "decide_older": "Older ({count})",
   "action_task_released": "Forgotten task put back in the queue",
-  "action_task_settled": "Task settled by itself"
+  "action_task_settled": "Task settled by itself",
+  "action_skill_read": "Design skill read"
 }

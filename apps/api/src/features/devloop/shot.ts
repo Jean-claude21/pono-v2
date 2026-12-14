@@ -55,6 +55,33 @@ with sync_playwright() as p:
             imagesWithoutAlt: imgs.filter((i) => !i.hasAttribute("alt")).length,
             h1Count: document.querySelectorAll("h1").length,
             text: (document.body.innerText || "").slice(0, 20000),
+            heroImage: (() => {
+              const W = window.innerWidth, H = window.innerHeight;
+              let best = 0;
+              for (const el of document.querySelectorAll("img, picture, video, svg, canvas, [style*='background-image'], section, header, div")) {
+                const cs = getComputedStyle(el);
+                const media = ["IMG", "PICTURE", "VIDEO", "CANVAS"].includes(el.tagName) || (el.tagName === "svg" && el.getBoundingClientRect().width > 200) || (cs.backgroundImage && cs.backgroundImage.startsWith("url("));
+                if (!media || cs.visibility === "hidden" || cs.display === "none") continue;
+                const b = el.getBoundingClientRect();
+                const w = Math.max(0, Math.min(b.right, W) - Math.max(b.left, 0));
+                const h = Math.max(0, Math.min(b.bottom, H) - Math.max(b.top, 0));
+                best = Math.max(best, (w * h) / (W * H));
+              }
+              return Math.round(best * 1000) / 1000;
+            })(),
+            contentWidth: (() => {
+              const W = window.innerWidth;
+              let left = W, right = 0;
+              for (const el of document.querySelectorAll("h1, h2, h3, p, li, img, form, table, figure, picture, video")) {
+                if (el.closest("header, nav, footer")) continue;
+                let b = el.getBoundingClientRect();
+                if (["H1", "H2", "H3", "P", "LI"].includes(el.tagName)) { const r = document.createRange(); r.selectNodeContents(el); b = r.getBoundingClientRect(); }
+                if (b.width < 2 || b.height < 2 || b.top > window.innerHeight * 3) continue;
+                left = Math.min(left, Math.max(0, b.left));
+                right = Math.max(right, Math.min(W, b.right));
+              }
+              return right > left ? Math.round(((right - left) / W) * 1000) / 1000 : 0;
+            })(),
           };
         }""")
     except Exception as e:
@@ -151,6 +178,10 @@ export interface PageFacts {
   imagesWithoutAlt: number;
   h1Count: number;
   text: string;
+  /** 144: the largest image's share of the first screen (0 to 1); absent from older captures. */
+  heroImage?: number;
+  /** 144: the share of the width the content spans over the first three screens (0 to 1). */
+  contentWidth?: number;
 }
 
 export type ShotReading =

@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { lastQuality, recordSkillRead } from '../quality/index.js';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
@@ -2008,6 +2009,8 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         const skill = skills.find((s) => s.name === name);
         if (!path) {
           if (!skill) throw new AppError('skill.not_found', 404, 'No such skill.');
+          // 144: a design skill read is kept a day, so review_design reminds what is still unread.
+          await recordSkillRead(deps.pool, actor, skill.name).catch(() => undefined);
           const { files, ...rest } = skill;
           // 114: the card shows the skill to the person; the text keeps everything for the agent.
           return {
@@ -2370,6 +2373,19 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         const failed = current?.guards.filter((g) => !g.passed).map((g) => g.guard) ?? [];
         // 140 (P1): a release that names no task while plan tasks are open leaves them open forever,
         // and Pono's agent would redo work already live. Say which ones are open.
+        // 144: what the last review found on quality, said to the person before the yes.
+        const reviewed =
+          proposal && current?.status === 'waiting'
+            ? await withOrganization(deps.pool, actor.organizationId, (client) =>
+                lastQuality(client, projectId),
+              ).catch(() => [] as string[])
+            : [];
+        const quality =
+          reviewed === null
+            ? 'The pages were never reviewed: call review_design (desktop and phone) and fix its quality findings before asking the person.'
+            : reviewed.length
+              ? `The last review still finds: ${reviewed.join(', ')}. Fix them, or tell the person plainly before they say yes (what a visitor will see).`
+              : null;
         const open =
           proposal && current?.status === 'waiting' && !tasks?.length
             ? openTasksHint(await listTasks(deps, actor, projectId).catch(() => []))
@@ -2378,6 +2394,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           proposal,
           releases,
           ...(open ? { openTasks: open } : {}),
+          ...(quality ? { quality } : {}),
           ...(unsent
             ? {
                 variables:
