@@ -1168,10 +1168,13 @@ export async function reviewDesign(
   // 144: what a visitor sees first, measured like the rest.
   const findings = [
     ...found,
-    ...qualityFindings([
-      { device: 'desktop', facts: desktop.facts },
-      { device: 'mobile', facts: mobile.facts },
-    ]),
+    // 145: what a visitor sees first is the home page; a legal or text page needs no image.
+    ...(path === '/'
+      ? qualityFindings([
+          { device: 'desktop', facts: desktop.facts },
+          { device: 'mobile', facts: mobile.facts },
+        ])
+      : []),
   ];
   const unread = await withOrganization(deps.pool, actor.organizationId, unreadDesignSkills).catch(
     () => [] as string[],

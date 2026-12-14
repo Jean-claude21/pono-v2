@@ -2693,3 +2693,12 @@ l'instruction de lire les skills de design et l'avait sautée : il suit ce qu'un
 - **Avant le « oui »**, la proposition de mise en ligne dit ce que la dernière revue trouve encore,
   ou qu'aucune revue n'a eu lieu. Ce sont des avertissements : l'assistant corrige ou le dit à la
   personne ; rien n'est bloqué (un site éditorial très soigné peut être signalé à tort).
+
+## D-150 — La qualité se mesure sur l'accueil ; la construction passe par IPv4 (145)
+
+**Tranché le 2026-12-14**, sur le site refait avec 144 et sur deux déploiements.
+
+- **Les points de qualité (`quality.*`) ne se mesurent que sur la page d'accueil** : c'est ce qu'un
+  visiteur voit d'abord. Une page de mentions légales était signalée « sans image » à tort.
+- **La construction de l'image de Pono passe par IPv4 d'abord**, avec plus de nouvelles tentatives
+  vers le registre npm : deux déploiements de production ont échoué sur un délai IPv6 du serveur.

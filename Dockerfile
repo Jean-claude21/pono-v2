@@ -3,6 +3,8 @@
 FROM node:22-bookworm-slim
 
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
+# 145: the build server's IPv6 route to the npm registry timed out twice; IPv4 first, more retries.
+ENV NODE_OPTIONS=--dns-result-order=ipv4first npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=20000
 RUN corepack enable
 
 WORKDIR /app

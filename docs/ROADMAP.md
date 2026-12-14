@@ -320,3 +320,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 142  | Tests en production : les critères vérifiés par l'agent comptent, la tâche faite seule arrive à la personne  | fait (D-147) |
 | 143  | Tests en production : la tâche d'une boucle dont la cause a disparu se ferme seule                           | fait (D-148) |
 | 144  | La qualité vérifiée comme la sécurité : règles dans les réponses, image et largeur mesurées, skills lues     | fait (D-149) |
+| 145  | Qualité mesurée sur l'accueil seulement ; construction par IPv4 avec nouvelles tentatives                    | fait (D-150) |
