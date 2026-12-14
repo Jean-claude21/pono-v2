@@ -2685,5 +2685,6 @@
   "agents_routine_moved": "La routine de nuit est maintenant avec tes créneaux, au même endroit que le travail sans toi.",
   "agents_routine_open": "Ouvrir les créneaux",
   "decide_older": "Plus ancien ({count})",
-  "action_task_released": "Tâche oubliée remise dans la file"
+  "action_task_released": "Tâche oubliée remise dans la file",
+  "action_task_settled": "Tâche réglée toute seule"
 }
