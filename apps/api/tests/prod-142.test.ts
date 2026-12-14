@@ -29,3 +29,10 @@ describe('142: the criteria the agent checked count as met', () => {
     });
   });
 });
+
+describe('142: one broken CI on dev is one signal', () => {
+  it('gives the hook and the release evaluation the same fingerprint for a working branch', async () => {
+    const { ciBranchFingerprint } = await import('../src/features/signals/index.js');
+    expect(ciBranchFingerprint('p1', 'dev')).toBe('ci_failed:p1:branch:dev');
+  });
+});

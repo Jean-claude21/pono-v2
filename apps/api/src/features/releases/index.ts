@@ -7,7 +7,7 @@ import { AppError } from '../../platform/errors.js';
 import { activeCredentials } from '../connections/index.js';
 import { record } from '../journal/index.js';
 import { loopSettings } from '../loops/index.js';
-import { raiseSignal, resolveSignal } from '../signals/index.js';
+import { ciBranchFingerprint, raiseSignal, resolveSignal } from '../signals/index.js';
 import { windowGate } from '../windows/index.js';
 import { shipTasks } from '../tasks/index.js';
 import { refreshProject, type ProjectsDeps } from '../projects/application.js';
@@ -488,7 +488,7 @@ export async function evaluateReleases(
           projectId: p.id,
           source: 'pono',
           kind: 'ci_failed',
-          fingerprint: `ci_failed:${p.id}:release:${proposal.branch}`,
+          fingerprint: ciBranchFingerprint(p.id, proposal.branch),
           title: `${p.name}: the CI fails on ${proposal.branch}`,
           level: 'bad',
           detail: {
@@ -506,7 +506,7 @@ export async function evaluateReleases(
           },
         });
       else if (guards.some((g) => g.guard === 'ci' && g.passed))
-        await resolveSignal(client, `ci_failed:${p.id}:release:${proposal.branch}`);
+        await resolveSignal(client, ciBranchFingerprint(p.id, proposal.branch));
       return rows[0]!.id;
     });
     // Refused only because the preview is still building: pending on the code host, read again.

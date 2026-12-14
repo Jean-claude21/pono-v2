@@ -2664,3 +2664,5 @@ sur 4 non remplis ». Les critères sont des cases sur le ticket ; aucun agent n
 - **La vérification compte un critère rempli** quand il est coché sur le ticket **ou** nommé par
   l'agent (sans tenir compte de la casse, des accents ni de la ponctuation).
 - La personne décide toujours à la fin, avec ce que l'agent a fait et ce qu'il a vérifié.
+- **Une CI cassée sur une branche de travail est un seul signal** : le crochet du dépôt et
+  l'évaluation de la mise en ligne lèvent le même (vu en production : deux signaux pour une panne).
