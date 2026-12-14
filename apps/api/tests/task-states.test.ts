@@ -13,14 +13,15 @@ import {
 // 068: the task's states and the only moves between them, written once and checked exhaustively.
 
 const ALLOWED: Record<TaskState, Partial<Record<TaskMove, TaskState>>> = {
-  ready: { claim: 'scheduled', later: 'later', start: 'running' },
-  scheduled: { start: 'running', unclaim: 'ready', later: 'later' },
+  // 141: the person's word accepts from any open state but running.
+  ready: { claim: 'scheduled', later: 'later', start: 'running', accept: 'accepted' },
+  scheduled: { start: 'running', unclaim: 'ready', later: 'later', accept: 'accepted' },
   running: { report_done: 'verifying', report_failed: 'ready', report_blocked: 'handed_back' },
-  verifying: { checks_green: 'to_decide', checks_red: 'ready' },
+  verifying: { checks_green: 'to_decide', checks_red: 'ready', accept: 'accepted' },
   to_decide: { accept: 'accepted', return: 'returned', later: 'later' },
-  returned: { claim: 'scheduled', start: 'running', later: 'later' },
-  handed_back: { retry: 'ready', later: 'later' },
-  later: { resume: 'ready' },
+  returned: { claim: 'scheduled', start: 'running', later: 'later', accept: 'accepted' },
+  handed_back: { retry: 'ready', later: 'later', accept: 'accepted' },
+  later: { resume: 'ready', accept: 'accepted' },
   accepted: {},
 };
 const MOVES: TaskMove[] = [

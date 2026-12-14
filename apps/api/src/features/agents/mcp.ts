@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { lastQuality, recordSkillRead } from '../quality/index.js';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
@@ -143,6 +144,8 @@ import {
   reportAttempt,
   startTasks,
   taskDetail,
+  listTasks,
+  openTasksHint,
 } from '../tasks/index.js';
 import { liveJob, stopJob } from '../jobs/index.js';
 import { minutesView } from '../minutes/index.js';
@@ -1508,7 +1511,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'report_attempt',
     {
       description:
-        "How the attempt on a task went: done (pushed and proposed; Pono then checks it, with the project's latest verify verdict and the ticked criteria, and only a green check reaches the person), failed (tried and did not succeed: the routine tries again another night, up to the person's limit), or blocked (it needs the person: a decision, a key, an access). The note, short and in the person's words, is written on the issue. A blocked task, or one out of attempts, goes back to the person. Tick the task's « Critères » checkboxes on the issue as you meet them, and fill done, doubts and notDone: the person decides from them.",
+        "How the attempt on a task went: done (pushed and proposed; Pono then checks it, with the project's latest verify verdict and the ticked criteria, and only a green check reaches the person), failed (tried and did not succeed: the routine tries again another night, up to the person's limit), or blocked (it needs the person: a decision, a key, an access). The note, short and in the person's words, is written on the issue. A blocked task, or one out of attempts, goes back to the person. Name in met the criteria you checked (or tick them on the issue), and fill done, doubts and notDone: the person decides from them.",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
@@ -1531,6 +1534,13 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         durationSeconds: z.number().int().min(0).optional(),
         commit: z.string().max(64).optional(),
         agentLogUrl: z.string().url().max(500).optional(),
+        met: z
+          .array(z.string().max(300))
+          .max(20)
+          .optional()
+          .describe(
+            "142: the task's criteria you checked yourself, copied word for word: they count as met even unticked on the issue.",
+          ),
       },
       annotations: act,
     },
@@ -1543,6 +1553,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
       doubts,
       notDone,
       lesson,
+      met,
       durationSeconds,
       commit,
       agentLogUrl,
@@ -1554,6 +1565,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
           note,
           report: { done, doubts, notDone },
           lesson,
+          met,
           durationSeconds,
           commit,
           agentLogUrl,
@@ -1647,7 +1659,7 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
     'decide_task',
     {
       description:
-        "The person's decision on a task, only when they say it: accept (the work is good), return (send it back to the agent, with note saying what to change: required), later (put it off), resume (bring it back from later), stop (end the agent Pono launched on it now; the task comes back to the person, its changes stay on the sandbox, not pushed). Relay the person's words in note. Refused when the task is not in a state that allows it (a task still running cannot be accepted).",
+        "The person's decision on a task, only when they say it: accept (the work is good; 141: from any open state, the person's word is enough, even for work already live or an attempt counted as failed), return (send it back to the agent, with note saying what to change: required), later (put it off), resume (bring it back from later), stop (end the agent Pono launched on it now; the task comes back to the person, its changes stay on the sandbox, not pushed). Relay the person's words in note. Refused when the task is not in a state that allows it (a task still running cannot be accepted).",
       inputSchema: {
         projectId: z.string(),
         number: z.number().int().positive(),
@@ -1997,6 +2009,8 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         const skill = skills.find((s) => s.name === name);
         if (!path) {
           if (!skill) throw new AppError('skill.not_found', 404, 'No such skill.');
+          // 144: a design skill read is kept a day, so review_design reminds what is still unread.
+          await recordSkillRead(deps.pool, actor, skill.name).catch(() => undefined);
           const { files, ...rest } = skill;
           // 114: the card shows the skill to the person; the text keeps everything for the agent.
           return {
@@ -2357,9 +2371,30 @@ function buildServer(deps: McpDeps, actor: Actor, scope: 'read' | 'act'): McpSer
         });
         const current = proposal ? releases.find((r) => r.number === proposal.number) : null;
         const failed = current?.guards.filter((g) => !g.passed).map((g) => g.guard) ?? [];
+        // 140 (P1): a release that names no task while plan tasks are open leaves them open forever,
+        // and Pono's agent would redo work already live. Say which ones are open.
+        // 144: what the last review found on quality, said to the person before the yes.
+        const reviewed =
+          proposal && current?.status === 'waiting'
+            ? await withOrganization(deps.pool, actor.organizationId, (client) =>
+                lastQuality(client, projectId),
+              ).catch(() => [] as string[])
+            : [];
+        const quality =
+          reviewed === null
+            ? 'The pages were never reviewed: call review_design (desktop and phone) and fix its quality findings before asking the person.'
+            : reviewed.length
+              ? `The last review still finds: ${reviewed.join(', ')}. Fix them, or tell the person plainly before they say yes (what a visitor will see).`
+              : null;
+        const open =
+          proposal && current?.status === 'waiting' && !tasks?.length
+            ? openTasksHint(await listTasks(deps, actor, projectId).catch(() => []))
+            : null;
         return {
           proposal,
           releases,
+          ...(open ? { openTasks: open } : {}),
+          ...(quality ? { quality } : {}),
           ...(unsent
             ? {
                 variables:

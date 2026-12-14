@@ -54,6 +54,10 @@ export interface SignalView {
 const RANK: Record<SignalLevel, number> = { info: 0, warn: 1, bad: 2 };
 
 /** Opens a signal, or counts one more arrival of the open one; the level only rises. */
+/** 142: one broken CI per working branch: the code host's hook and the release evaluation raise the same signal. */
+export const ciBranchFingerprint = (projectId: string, branch: string): string =>
+  `ci_failed:${projectId}:branch:${branch}`;
+
 export async function raiseSignal(
   client: Client,
   s: NewSignal,

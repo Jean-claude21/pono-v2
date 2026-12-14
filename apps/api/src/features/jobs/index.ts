@@ -413,6 +413,8 @@ const reportShape = z.object({
   doubts: z.string().max(2000).optional(),
   notDone: z.string().max(2000).optional(),
   lesson: z.string().max(500).optional(),
+  /** 142: the criteria of .pono/tache.md the agent checked itself, word for word. */
+  met: z.array(z.string().max(300)).max(20).optional(),
 });
 
 /** What the agent left in `.pono/report.json`, or nothing when it is missing or broken. */
@@ -522,7 +524,11 @@ export async function jobEnded(
       }),
     );
     if (pushed.pushed && 'commit' in pushed) commit = pushed.commit;
-    else {
+    else if (pushed.files === 0 && report.outcome === 'done') {
+      // 140 (P2): the agent found it already done (it is live): nothing to push is not a failure.
+      // Pono still verifies, and the person decides, with the agent's own words.
+      note = `Rien à changer : c'était déjà fait. ${report.note?.trim() ?? ''}`.trim();
+    } else {
       outcome = 'failed';
       note =
         pushed.files === 0
@@ -540,6 +546,7 @@ export async function jobEnded(
     note,
     report: { done: report.done, doubts: report.doubts, notDone: report.notDone },
     lesson: report.lesson,
+    met: report.met,
     durationSeconds: Math.round((deps.now().getTime() - job.started_at.getTime()) / 1000),
     commit,
   });

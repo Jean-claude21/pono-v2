@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { DESIGN_ESSENTIALS, qualityFindings, unreadDesignSkills } from '../quality/index.js';
 import { systemActor, type Actor, type AppEnv } from '../../platform/context.js';
 import { withOrganization } from '../../platform/db.js';
 import { AppError, providerHint } from '../../platform/errors.js';
@@ -1164,7 +1165,17 @@ export async function reviewDesign(
     ],
     declaredDemo(manifest || null)?.markers ?? [],
   );
-  const findings = found;
+  // 144: what a visitor sees first, measured like the rest.
+  const findings = [
+    ...found,
+    ...qualityFindings([
+      { device: 'desktop', facts: desktop.facts },
+      { device: 'mobile', facts: mobile.facts },
+    ]),
+  ];
+  const unread = await withOrganization(deps.pool, actor.organizationId, unreadDesignSkills).catch(
+    () => [] as string[],
+  );
   await journal(deps, actor, projectId, 'design.reviewed', {
     path,
     findings: findings.map((f) => f.code),
@@ -1177,8 +1188,16 @@ export async function reviewDesign(
       errors: s.errors,
     })),
     findings,
-    say: findings.length
-      ? 'Fix these findings, look at both captures with the impeccable skill in mind (hierarchy, spacing, contrast, a layout specific to this subject), then call review_design again.'
-      : 'No mechanical finding. Still judge both captures against the brief and the impeccable skill before showing the person.',
+    say: [
+      unread.length
+        ? `Not read yet: ${unread.join(', ')}. Read them with get_skill now, before changing anything visible.`
+        : '',
+      findings.length
+        ? 'Fix these findings, look at both captures with the impeccable skill in mind (hierarchy, spacing, contrast, a layout specific to this subject), then call review_design again.'
+        : 'No finding. Still judge both captures against the brief and the essentials below before showing the person.',
+      `Essentials: ${DESIGN_ESSENTIALS.join(' ')}`,
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 }

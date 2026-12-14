@@ -2637,3 +2637,59 @@ T1 à T6 sur les vrais services.
 - **Les e-mails disent quoi regarder** : chaque alerte nomme le service et son remplissage, ou le
   projet et ce qu'il demande ; le compte rendu reprend les mots du signal.
 - **La feuille de route tient sur un téléphone**, et `#tasks` ouvre la vue Tâches.
+
+## D-146 — Ce que les tests en production du 13 décembre ont corrigé (141)
+
+**Tranché le 2026-12-13**, par l'auteur (« ok, finalise »), après les premiers tests réels sur
+`pono.kete.digital`.
+
+- **La parole de la personne accepte une tâche depuis tout état ouvert**, sauf pendant que l'agent
+  y travaille. Avant, « je les accepte » était refusé pour une tâche déjà en ligne mais revenue
+  « prête » après un essai compté comme échoué (règle validée : dans le chat, la parole suffit).
+- **Une mise en ligne qui ne nomme aucune tâche du plan** répond à l'assistant la liste des tâches
+  encore ouvertes et lui demande de les nommer avant le « oui ». Sinon elles restaient ouvertes et
+  l'agent de Pono refaisait un travail déjà en ligne.
+- **« Rien à changer, c'était déjà fait »** n'est plus un échec : quand l'agent l'écrit dans son
+  rapport, la tâche passe en vérification puis à la décision de la personne, avec ses mots. Un agent
+  qui n'écrit rien reste un essai échoué.
+
+## D-147 — Les critères que l'agent a vérifiés comptent (142)
+
+**Tranché le 2026-12-14**, sur ce que le test réel en production a montré : l'agent a fait seul la
+tâche « Retouche de veste », Pono l'a poussée et l'a construite, puis l'a refusée pour « 4 critères
+sur 4 non remplis ». Les critères sont des cases sur le ticket ; aucun agent ne peut les cocher.
+
+- **L'agent nomme dans son rapport les critères qu'il a vérifiés lui-même**, mot pour mot (`met`,
+  dans `.pono/report.json` pour l'agent lancé par Pono, dans `report_attempt` pour un chat).
+- **La vérification compte un critère rempli** quand il est coché sur le ticket **ou** nommé par
+  l'agent (sans tenir compte de la casse, des accents ni de la ponctuation).
+- La personne décide toujours à la fin, avec ce que l'agent a fait et ce qu'il a vérifié.
+- **Une CI cassée sur une branche de travail est un seul signal** : le crochet du dépôt et
+  l'évaluation de la mise en ligne lèvent le même (vu en production : deux signaux pour une panne).
+
+## D-148 — Une tâche de boucle dont la cause a disparu se ferme seule (143)
+
+**Tranché le 2026-12-14**, sur le test réel en production : une vraie CI cassée sur dev a ouvert
+deux tâches (#8, #9) ; la CI réparée a fermé les signaux, mais les tâches sont restées ouvertes.
+
+- **Au cycle suivant, Pono ferme la tâche d'une boucle** dont le signal s'est fermé **avant que
+  quiconque y travaille** (tâche prête, plus tard ou rendue, sans aucun essai). La raison est écrite
+  sur le ticket ; le journal dit « Tâche réglée toute seule ».
+- Une tâche qu'un agent ou la personne a déjà prise reste la sienne.
+
+## D-149 — La qualité vérifiée comme la sécurité (144)
+
+**Tranché le 2026-12-14**, par l'auteur, après le site d'essai « Atelier Fil d'Or » : propre mais
+moyen (une colonne étroite, aucune image). L'historique a montré que l'assistant avait reçu
+l'instruction de lire les skills de design et l'avait sautée : il suit ce qu'un contrôle vérifie.
+
+- **Les règles essentielles sont dans les réponses de Pono**, au lancement et à chaque revue de
+  page : une vraie image du sujet au premier écran (photos de la personne, sinon une banque libre de
+  droits créditée), toute la largeur utilisée, un univers tiré du métier, ce qui rassure visible.
+- **La revue de page mesure** ce qu'un visiteur voit d'abord, sur ordinateur : la part du premier
+  écran couverte par une image, la part de la largeur utilisée. En dessous de 12 % et de 60 %, elle
+  le signale (`quality.no_image`, `quality.narrow`).
+- **Pono note les skills de design lues** (un jour) et rappelle à chaque revue celles qui manquent.
+- **Avant le « oui »**, la proposition de mise en ligne dit ce que la dernière revue trouve encore,
+  ou qu'aucune revue n'a eu lieu. Ce sont des avertissements : l'assistant corrige ou le dit à la
+  personne ; rien n'est bloqué (un site éditorial très soigné peut être signalé à tort).
