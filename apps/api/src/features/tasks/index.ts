@@ -724,6 +724,8 @@ export async function reportAttempt(
     agentLogUrl?: string | undefined;
     /** One thing the next agent on this project should know (084). */
     lesson?: string | undefined;
+    /** 142: the criteria the agent checked itself, word for word. */
+    met?: string[] | undefined;
   },
 ): Promise<{
   handedBack: boolean;
@@ -733,6 +735,20 @@ export async function reportAttempt(
   next: string;
 }> {
   const note = input.note.trim().slice(0, 2000);
+  // 142: what the agent says it checked counts for the criteria, kept before they are read.
+  if (input.outcome === 'done' && input.met?.length)
+    await withOrganization(deps.pool, actor.organizationId, (client) =>
+      client.query(
+        `INSERT INTO task_runs (organization_id, project_id, number, criteria_met) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (project_id, number) DO UPDATE SET criteria_met = EXCLUDED.criteria_met`,
+        [
+          actor.organizationId,
+          projectId,
+          input.number,
+          (input.met ?? []).slice(0, 20).map((m) => m.slice(0, 300)),
+        ],
+      ),
+    );
   // A done attempt is checked against the task's criteria: read them before the transaction.
   const criteria =
     input.outcome === 'done' ? await criteriaOf(deps, actor, projectId, input.number) : [];
@@ -870,7 +886,22 @@ export async function reportAttempt(
   };
 }
 
-/** The task's criteria, read from its issue; none when the code host cannot be read. */
+/** 142: a criterion's words, compared without case, accents or punctuation. */
+const criterionKey = (text: string): string => sameTitle(text);
+
+/**
+ * 142: the issue's criteria, each met when ticked on the issue OR named by the agent as checked
+ * (`met`, from its report): no agent can tick an issue's boxes.
+ */
+export function withMet(
+  criteria: Criterion[],
+  met: readonly string[] | null | undefined,
+): Criterion[] {
+  const said = new Set((met ?? []).map(criterionKey).filter(Boolean));
+  return criteria.map((c) => (c.done || said.has(criterionKey(c.text)) ? { ...c, done: true } : c));
+}
+
+/** The task's criteria, read from its issue, with those the agent reported met; none when unread. */
 async function criteriaOf(
   deps: ProjectsDeps,
   actor: Actor,
@@ -881,7 +912,19 @@ async function criteriaOf(
     const issue = (await (await issueSource(deps, actor, projectId)).list(LABEL)).find(
       (i) => i.number === number,
     );
-    return issue ? readCriteria(issue.body) : [];
+    if (!issue) return [];
+    const met = await withOrganization(
+      deps.pool,
+      actor.organizationId,
+      async (client) =>
+        (
+          await client.query<{ criteria_met: string[] | null }>(
+            'SELECT criteria_met FROM task_runs WHERE project_id = $1 AND number = $2',
+            [projectId, number],
+          )
+        ).rows[0]?.criteria_met ?? null,
+    );
+    return withMet(readCriteria(issue.body), met);
   } catch {
     return [];
   }
