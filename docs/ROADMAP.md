@@ -318,3 +318,4 @@ l’essai sur Struo en mode Demander) ; phase 6 commencée par 058, outils MCP a
 | 140  | Tests réels : tâches oubliées remises, agent installé, refus de compte, plan fusionné dans dev, e-mails      | fait (D-145) |
 | 141  | Tests en production : la parole accepte, la mise en ligne nomme ses tâches, « déjà fait » n'est pas un échec | fait (D-146) |
 | 142  | Tests en production : les critères vérifiés par l'agent comptent, la tâche faite seule arrive à la personne  | fait (D-147) |
+| 143  | Tests en production : la tâche d'une boucle dont la cause a disparu se ferme seule                           | fait (D-148) |

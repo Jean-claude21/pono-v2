@@ -15,7 +15,8 @@ import type { FetchLike } from '../gateway/outside.js';
 export type LoopsDeps = ProjectsDeps & { outsideFetch?: FetchLike | undefined };
 import type { SignalKind } from '../signals/index.js';
 import { rollbackProduction } from '../releases/index.js';
-import { addTask } from '../tasks/index.js';
+import { addTask, transition } from '../tasks/index.js';
+import { issueSource } from '../tasks/source.js';
 import { measureOf } from '../measures/catalog.js';
 import {
   catalogLoops,
@@ -290,8 +291,68 @@ async function callFrom(
  * The engine's hourly pass, before Pono launches the work: at « act in a window », each signal past
  * its threshold becomes a ready task, done in the next window like any other. Nothing else runs.
  */
+/**
+ * 143 (real test on production): a loop's task whose cause went away before anyone worked on it (the
+ * CI passes again, the site answers) is closed: its signal closed, the task is still waiting. The
+ * reason is written on the task. A task an agent or the person already took stays theirs.
+ */
+export async function settleLoopTasks(deps: LoopsDeps, organizationId: string): Promise<number> {
+  const actor = systemActor(organizationId);
+  const settled = await withOrganization(
+    deps.pool,
+    organizationId,
+    async (client) =>
+      (
+        await client.query<{ id: string; project_id: string; task: string }>(
+          `SELECT s.id, s.project_id, s.detail->>'task' AS task FROM signals s
+         LEFT JOIN task_runs r ON r.project_id = s.project_id AND r.number = (s.detail->>'task')::int
+         WHERE s.resolved_at IS NOT NULL AND s.resolved_at > now() - interval '7 days'
+           AND s.project_id IS NOT NULL AND s.detail->>'task' ~ '^[0-9]+$'
+           AND s.detail->>'taskSettled' IS NULL
+           AND COALESCE(r.state, 'ready') IN ('ready', 'later', 'handed_back')
+           AND COALESCE(r.attempts, 0) = 0`,
+        )
+      ).rows,
+  );
+  let closed = 0;
+  for (const s of settled) {
+    const number = Number(s.task);
+    const ok = await withOrganization(deps.pool, organizationId, async (client) => {
+      await transition(client, actor, s.project_id, number, 'accept', {
+        note: 'Réglé : la cause du signal a disparu avant que quiconque y travaille.',
+      }).catch(() => null);
+      await client.query(
+        `UPDATE signals SET detail = detail || '{"taskSettled": true}'::jsonb WHERE id = $1`,
+        [s.id],
+      );
+      await record(client, {
+        organizationId,
+        projectId: s.project_id,
+        action: 'task.settled',
+        actorPerson: null,
+        channel: 'system',
+        detail: { number, signal: s.id },
+      });
+      return true;
+    }).catch(() => false);
+    if (!ok) continue;
+    const source = await issueSource(deps, actor, s.project_id).catch(() => null);
+    await source
+      ?.comment(
+        number,
+        'Pono · réglé tout seul : la cause du signal a disparu (par exemple, la CI passe de nouveau) avant que quiconque y travaille. Settled: the cause went away before anyone worked on it.',
+      )
+      .catch(() => undefined);
+    await source?.close?.(number).catch(() => undefined);
+    closed++;
+  }
+  return closed;
+}
+
 export async function loopCycle(deps: LoopsDeps, organizationId: string): Promise<number> {
   const actor = systemActor(organizationId);
+  // 143: what settled by itself since the last cycle closes first.
+  await settleLoopTasks(deps, organizationId).catch(() => 0);
   const due = await withOrganization(deps.pool, organizationId, (client) =>
     actionable(client, 'act_window'),
   );

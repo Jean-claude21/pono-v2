@@ -2666,3 +2666,13 @@ sur 4 non remplis ». Les critères sont des cases sur le ticket ; aucun agent n
 - La personne décide toujours à la fin, avec ce que l'agent a fait et ce qu'il a vérifié.
 - **Une CI cassée sur une branche de travail est un seul signal** : le crochet du dépôt et
   l'évaluation de la mise en ligne lèvent le même (vu en production : deux signaux pour une panne).
+
+## D-148 — Une tâche de boucle dont la cause a disparu se ferme seule (143)
+
+**Tranché le 2026-12-14**, sur le test réel en production : une vraie CI cassée sur dev a ouvert
+deux tâches (#8, #9) ; la CI réparée a fermé les signaux, mais les tâches sont restées ouvertes.
+
+- **Au cycle suivant, Pono ferme la tâche d'une boucle** dont le signal s'est fermé **avant que
+  quiconque y travaille** (tâche prête, plus tard ou rendue, sans aucun essai). La raison est écrite
+  sur le ticket ; le journal dit « Tâche réglée toute seule ».
+- Une tâche qu'un agent ou la personne a déjà prise reste la sienne.

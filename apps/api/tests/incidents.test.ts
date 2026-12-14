@@ -155,6 +155,14 @@ describe('incidents and deployments (082)', () => {
     // Green on dev closes it; another branch still says nothing.
     await event('workflow_run', run(p, 'success', 'dev'));
     expect(await open(p)).toEqual([]);
+    // 143: nobody worked on its task yet: the next cycle closes it, with the reason on the issue.
+    await loopCycle(t.deps as never, p.org);
+    expect(
+      t.world.comments.some(
+        (c) => c.fullName === p.repo && c.number === issue.number && /réglé tout seul/.test(c.body),
+      ),
+    ).toBe(true);
+    expect((t.world.issues.get(p.repo) ?? []).some((i) => i.number === issue.number)).toBe(false);
     expect(await (await event('workflow_run', run(p, 'failure', 'feature-y'))).json()).toEqual({
       signals: 0,
     });
